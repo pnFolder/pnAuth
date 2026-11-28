@@ -5,12 +5,10 @@ import org.pnfolder.pnlibrary.api.diagnostics.report.DiagnosticContainer
 import org.pnfolder.pnlibrary.api.logging.PnLogger
 import org.pnfolder.pnlibrary.api.plugin.ModuleContext
 import org.pnfolder.pnlibrary.api.plugin.PluginRegistration
-import org.pnfolder.pnlibrary.api.remote.PolicyErrorAction
+import org.pnfolder.pnlibrary.api.remote.result.PolicyErrorAction
 import org.pnfolder.pnlibrary.api.remote.RemotePolicySettings
 import org.pnfolder.pnlibrary.api.runtime.PnLibrary
-import org.pnfolder.pnlibrary.api.runtime.PnLibraryIdentity
 import org.pnfolder.pnlibrary.api.runtime.PnLibraryProvider
-import org.pnfolder.pnlibrary.api.updates.product.UpdateChannel
 import ru.privatenull.pnauth.log.Log
 import java.nio.file.Path
 import java.util.function.Supplier
@@ -42,7 +40,6 @@ class PnLibraryRuntime private constructor(
                         RemotePolicySettings.builder()
                             .source(POLICY_SOURCE)
                             .onError(PolicyErrorAction.KEEP_RUNNING)
-                            .support(PnLibraryIdentity.SUPPORT_URL)
                             .build()
                     )
                     .diagnostics(
@@ -59,8 +56,6 @@ class PnLibraryRuntime private constructor(
                     )
                     .updates("pnFolder", "pnAuth") { updater ->
                         updater
-                            .channel(UpdateChannel.STABLE)
-                            .automaticDownload(false)
                             .artifact(ARTIFACT_PATTERN, 17)
                     }
             }
@@ -102,7 +97,7 @@ class PnLibraryRuntime private constructor(
     }
 
     companion object {
-        const val MINIMUM_VERSION = "0.1.0-dev.6"
+        const val MINIMUM_VERSION = "0.1.0-dev.7"
         private const val MODULE_ID = "pnauth"
         // Ключ - название платформы, которое передаёт плагин; у каждой платформы свой проект в bStats.
         private val BSTATS_PROJECT_IDS: Map<String, Int> = mapOf("Paper" to 35046, "BungeeCord" to 35051, "Velocity" to 35052)
