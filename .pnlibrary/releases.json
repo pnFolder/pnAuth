@@ -3,6 +3,29 @@
   "product": "pnauth",
   "releases": [
     {
+      "version": "1.3.2",
+      "channel": "stable",
+      "description": "Переход на pnLibrary 0.1.0-dev.7 (API 3): нужна новая библиотека; плагин не будет обновляться на старой.",
+      "changelogUrl": "https://github.com/PnFolder/pnAuth/blob/main/.pnlibrary/changelogs/1.3.2.md",
+      "publishedAt": "2026-11-28T17:28:31Z",
+      "api": {
+        "minimum": 3,
+        "maximum": 3
+      },
+      "artifacts": [
+        {
+          "file": "pnAuth-1.3.2-universal-java17.jar",
+          "platform": "UNIVERSAL",
+          "java": {
+            "minimum": 17
+          },
+          "url": "https://github.com/PnFolder/pnAuth/releases/download/v1.3.2/pnAuth-1.3.2-universal-java17.jar",
+          "sha256": "20e16cd07d29e572726095ff0e846c1a8747402e8786325d8e387c0b8b170cca",
+          "size": 35162475
+        }
+      ]
+    },
+    {
       "version": "1.3.0",
       "channel": "stable",
       "description": "Переход на pnLibrary 0.1.0-dev.6 (API 2): нужна новая библиотека.",
