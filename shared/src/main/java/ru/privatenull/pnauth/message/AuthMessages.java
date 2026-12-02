@@ -1,16 +1,11 @@
 package ru.privatenull.pnauth.message;
 
+import ru.privatenull.pnauth.api.AuthStatus;
+import ru.privatenull.pnauth.config.AuthMessagesYamlConfig;
 import ru.privatenull.pnauth.message.render.MessageRenderer;
 import ru.privatenull.pnauth.message.render.MessageRenderers;
 
-import ru.privatenull.pnauth.api.AuthStatus;
-import ru.privatenull.pnauth.config.yaml.SafeYaml;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -56,8 +51,7 @@ public final class AuthMessages {
         if (direct != null) {
             return direct;
         }
-        String kebab = key.replace('_', '-');
-        Object kebabValue = values.get(kebab);
+        Object kebabValue = values.get(key.replace('_', '-'));
         if (kebabValue != null) {
             return kebabValue;
         }
@@ -80,33 +74,11 @@ public final class AuthMessages {
         return new AuthMessages(values != null ? values : Map.of(), format != null ? format : MessageFormat.LEGACY);
     }
 
-    public static AuthMessages load(String locale) throws IOException {
+    public static AuthMessages load(String locale) {
         return load(locale, MessageFormat.LEGACY);
     }
 
-    public static AuthMessages load(String locale, MessageFormat format) throws IOException {
-        return new AuthMessages(MessageCatalog.defaults(locale), format != null ? format : MessageFormat.LEGACY);
-    }
-
-    public static AuthMessages load(Path directory, String locale, MessageFormat format) throws IOException {
-        MessageFileGenerator.ensureAll(directory);
-        Path file = MessageFileGenerator.ensure(directory, locale);
-        Object root = SafeYaml.create().load(Files.readString(file, StandardCharsets.UTF_8));
-        Map<String, Object> flattened = new HashMap<>(MessageCatalog.defaults(locale));
-        flatten("", root, flattened);
-        return new AuthMessages(flattened, format != null ? format : MessageFormat.LEGACY);
-    }
-
-    private static void flatten(String prefix, Object value, Map<String, Object> output) {
-        if (value instanceof Map<?, ?> map) {
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                String key = String.valueOf(entry.getKey());
-                flatten(prefix.isEmpty() ? key : prefix + "." + key, entry.getValue(), output);
-            }
-            return;
-        }
-        if (value != null) {
-            output.put(prefix, value);
-        }
+    public static AuthMessages load(String locale, MessageFormat format) {
+        return AuthMessagesYamlConfig.forLocale(locale).toAuthMessages(format != null ? format : MessageFormat.LEGACY);
     }
 }

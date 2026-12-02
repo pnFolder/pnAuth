@@ -7,11 +7,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import net.kyori.adventure.text.Component;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AuthMessagesTest {
     @Test
-    void loadsRussianAndEnglishBundles() throws IOException {
+    void loadsRussianAndEnglishBundles() {
         assertTrue(AuthMessages.load("ru").text("prompt.unregistered").contains("Аккаунт"));
         assertTrue(AuthMessages.load("en").text("access.blocked").contains("Authenticate first."));
     }
@@ -113,49 +110,5 @@ class AuthMessagesTest {
         assertEquals(MessageFormat.MINI_MESSAGE, MessageFormat.parse("mini-message"));
         assertEquals(MessageFormat.JSON, MessageFormat.parse("component"));
         assertEquals(MessageFormat.PLAIN, MessageFormat.parse("plain_text"));
-    }
-
-    @Test
-    void preservesEditableLocalesAndUsesBuiltInFallbacksForNewKeys(@TempDir Path directory) throws IOException {
-        MessageFileGenerator.ensureAll(directory);
-        Path file = directory.resolve("messages_en.yml");
-        Files.writeString(
-            file,
-            "# Keep this administrator comment\n" + Files.readString(file)
-                .replace("Usage: /login <password>", "Custom login text")
-                .replaceAll("(?m)^  \"?register-single\"?:.*(?:\\R|$)", "")
-        );
-        MessageFileGenerator.ensure(directory, "en");
-        String updated = Files.readString(file);
-        assertTrue(updated.contains("# Keep this administrator comment"));
-        assertTrue(updated.contains("Custom login text"));
-        assertFalse(updated.contains("register-single"));
-        assertTrue(
-            AuthMessages.load(directory, "en", MessageFormat.LEGACY)
-                .text("usage.register-single").contains("Usage: /register <password>")
-        );
-        assertTrue(Files.exists(directory.resolve("messages_ru.yml")));
-    }
-
-    @Test
-    void combinesLegacyDialogFieldsWithoutLosingCustomText(@TempDir Path directory) throws IOException {
-        Path file = directory.resolve("messages_ru.yml");
-        Files.writeString(
-            file,
-            "dialog:\n  error: '&cСвоя ошибка: {error}'\n  retry: '&d[Ещё раз]'\n"
-                + "  retry_hover: '&7Снова открыть форму'\n"
-        );
-
-        MessageFileGenerator.ensure(directory, "ru");
-
-        String migrated = Files.readString(file);
-        assertTrue(migrated.contains("Своя ошибка"));
-        assertTrue(migrated.contains("Ещё раз"));
-        assertTrue(migrated.contains("<auth:open_dialog>"));
-        assertFalse(migrated.contains("retry_hover"));
-        assertTrue(Files.exists(directory.resolve("messages_ru.yml.bak")));
-        String rendered = AuthMessages.load(directory, "ru", MessageFormat.MINI_MESSAGE)
-            .text("dialog.error", Map.of("error", "Неверный пароль"));
-        assertTrue(rendered.contains("Снова открыть форму"));
     }
 }

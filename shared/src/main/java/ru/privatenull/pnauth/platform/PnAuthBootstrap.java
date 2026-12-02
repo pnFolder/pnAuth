@@ -385,7 +385,6 @@ public class PnAuthBootstrap implements AutoCloseable {
                     );
                 } else {
                     messages = AuthMessages.load(
-                        dataFolder.resolve("messages"),
                         config.locale(),
                         config.messageFormat()
                     );

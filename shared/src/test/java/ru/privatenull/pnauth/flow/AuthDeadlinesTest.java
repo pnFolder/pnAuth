@@ -16,8 +16,6 @@ import ru.privatenull.pnauth.display.NoopPlayerDisplay;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -177,11 +175,7 @@ class AuthDeadlinesTest {
                     defaults.titleEnabled(),
                     defaults.actionBarEnabled()
             );
-            try {
-                return new AuthDeadlines(auth, AuthMessages.load("en"), settings);
-            } catch (IOException exception) {
-                throw new UncheckedIOException(exception);
-            }
+            return new AuthDeadlines(auth, AuthMessages.load("en"), settings);
         }
     }
 
