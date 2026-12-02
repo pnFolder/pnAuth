@@ -1,0 +1,285 @@
+package ru.privatenull.pnauth.hub.client;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import ru.privatenull.pnauth.cluster.ClusterEvent;
+import ru.privatenull.pnauth.config.settings.ClusterSettings;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.InvalidKeyException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
+/** Подписанный HTTPS-клиент Hub. Credential-ответы принципиально не содержат password hash. */
+public class HubApiClient implements AutoCloseable {
+    private final ClusterSettings.Hub settings;
+    private final Executor background;
+    private final ObjectMapper json = new ObjectMapper();
+    private final SecureRandom random = new SecureRandom();
+    private final Set<CompletableFuture<?>> requests = ConcurrentHashMap.newKeySet();
+    private final HttpClient client;
+
+    public HubApiClient(ClusterSettings.Hub settings) {
+        this(settings, null);
+    }
+
+    public HubApiClient(ClusterSettings.Hub settings, Executor background) {
+        this.settings = settings;
+        this.background = background;
+        HttpClient.Builder builder = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofMillis(settings.connectTimeoutMillis()));
+        if (background != null) {
+            builder.executor(background);
+        }
+        this.client = builder.build();
+    }
+
+    public CompletableFuture<HubCredentialResult> lookup(UUID uniqueId, String username) {
+        return post("/api/v1/auth/lookup", Map.of("uniqueId", uniqueId.toString(), "username", username));
+    }
+
+    public CompletableFuture<HubCredentialResult> register(UUID uniqueId, String username, String password, String ip) {
+        return post(
+                "/api/v1/auth/register",
+                Map.of(
+                        "uniqueId", uniqueId.toString(),
+                        "username", username,
+                        "password", password,
+                        "ip", ip != null ? ip : ""
+                )
+        );
+    }
+
+    public CompletableFuture<HubCredentialResult> verify(UUID uniqueId, String username, String password, String ip) {
+        return post(
+                "/api/v1/auth/verify",
+                Map.of(
+                        "uniqueId", uniqueId.toString(),
+                        "username", username,
+                        "password", password,
+                        "ip", ip != null ? ip : ""
+                )
+        );
+    }
+
+    public CompletableFuture<HubCredentialResult> changePassword(UUID uniqueId, String current, String replacement) {
+        return post(
+                "/api/v1/auth/change-password",
+                Map.of(
+                        "uniqueId", uniqueId.toString(),
+                        "currentPassword", current,
+                        "newPassword", replacement
+                )
+        );
+    }
+
+    public CompletableFuture<HubTotpResult> beginTotp(UUID uniqueId, String password, String issuer) {
+        return post(
+                "/api/v1/totp/begin",
+                Map.of(
+                        "uniqueId", uniqueId.toString(),
+                        "password", password,
+                        "issuer", issuer
+                ),
+                HubTotpResult.class
+        );
+    }
+
+    public CompletableFuture<HubCredentialResult> confirmTotp(UUID uniqueId, String code) {
+        return post("/api/v1/totp/confirm", Map.of("uniqueId", uniqueId.toString(), "code", code));
+    }
+
+    public CompletableFuture<HubCredentialResult> verifyTotp(UUID uniqueId, String code) {
+        return post("/api/v1/totp/verify", Map.of("uniqueId", uniqueId.toString(), "code", code));
+    }
+
+    public CompletableFuture<HubCredentialResult> disableTotp(UUID uniqueId, String password, String code) {
+        return post(
+                "/api/v1/totp/disable",
+                Map.of(
+                        "uniqueId", uniqueId.toString(),
+                        "password", password,
+                        "code", code
+                )
+        );
+    }
+
+    public CompletableFuture<HubCredentialResult> unregister(UUID uniqueId, String password) {
+        return post("/api/v1/account/unregister", Map.of("uniqueId", uniqueId.toString(), "password", password));
+    }
+
+    public CompletableFuture<HubCredentialResult> adminUnregister(String username) {
+        return post("/api/v1/admin/unregister", Map.of("username", username));
+    }
+
+    public CompletableFuture<HubCredentialResult> adminChangePassword(String username, String password) {
+        return post("/api/v1/admin/change-password", Map.of("username", username, "password", password));
+    }
+
+    public CompletableFuture<HubCredentialResult> forceRegister(String username, String password) {
+        return post("/api/v1/admin/register", Map.of("username", username, "password", password));
+    }
+
+    public CompletableFuture<HubCredentialResult> togglePremium(String username) {
+        return post("/api/v1/admin/toggle-premium", Map.of("username", username));
+    }
+
+    public CompletableFuture<HubPremiumResult> premium(String username) {
+        return post("/api/v1/account/premium", Map.of("username", username), HubPremiumResult.class);
+    }
+
+    public CompletableFuture<HubAdmissionResult> admission(
+            String username,
+            String ip,
+            int online,
+            int maxOnline,
+            int maxRegistered,
+            boolean excluded
+    ) {
+        return post(
+                "/api/v1/admission/check",
+                Map.of(
+                        "username", username,
+                        "ip", ip,
+                        "onlineAccounts", online,
+                        "maxOnline", maxOnline,
+                        "maxRegistered", maxRegistered,
+                        "excluded", excluded
+                ),
+                HubAdmissionResult.class
+        );
+    }
+
+    public CompletableFuture<Long> publishEvent(ClusterEvent event) {
+        return post("/api/v1/events/publish", HubEventWire.from(event), HubEventAck.class)
+                .thenApply(ack -> ack.sequence);
+    }
+
+    public CompletableFuture<HubEventBatch> pollEvents(long after) {
+        String path = "/api/v1/events/poll";
+        SignedRequest signed = signature("GET", path, new byte[0]);
+        HttpRequest request = HttpRequest.newBuilder(URI.create(settings.url() + path + "?after=" + after))
+                .timeout(Duration.ofSeconds(30))
+                .header("X-PnAuth-Client", settings.clientId())
+                .header("X-PnAuth-Timestamp", signed.timestamp())
+                .header("X-PnAuth-Nonce", signed.nonce())
+                .header("X-PnAuth-Signature", signed.value())
+                .GET()
+                .build();
+        return track(client.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray())).thenApply(response -> {
+            if (response.statusCode() != 200) {
+                throw new IllegalStateException("Hub poll failed with HTTP " + response.statusCode());
+            }
+            try {
+                return json.readValue(response.body(), HubEventBatch.class);
+            } catch (IOException exception) {
+                throw new UncheckedIOException(exception);
+            }
+        });
+    }
+
+    private CompletableFuture<HubCredentialResult> post(String path, Object value) {
+        return post(path, value, HubCredentialResult.class);
+    }
+
+    private <T> CompletableFuture<T> post(String path, Object value, Class<T> responseType) {
+        byte[] body;
+        try {
+            body = json.writeValueAsBytes(value);
+        } catch (JsonProcessingException exception) {
+            throw new UncheckedIOException(exception);
+        }
+        SignedRequest signed = signature("POST", path, body);
+        HttpRequest request = HttpRequest.newBuilder(URI.create(settings.url() + path))
+                .timeout(Duration.ofMillis(Math.max((long) settings.connectTimeoutMillis(), 1000L) * 2L))
+                .header("Content-Type", "application/json")
+                .header("X-PnAuth-Client", settings.clientId())
+                .header("X-PnAuth-Timestamp", signed.timestamp())
+                .header("X-PnAuth-Nonce", signed.nonce())
+                .header("X-PnAuth-Signature", signed.value())
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body))
+                .build();
+        return track(client.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray())).thenApply(response -> {
+            if (response.statusCode() != 200) {
+                throw new IllegalStateException("Hub request failed with HTTP " + response.statusCode());
+            }
+            try {
+                return json.readValue(response.body(), responseType);
+            } catch (IOException exception) {
+                throw new UncheckedIOException(exception);
+            }
+        });
+    }
+
+    private SignedRequest signature(String method, String path, byte[] body) {
+        String timestamp = Long.toString(System.currentTimeMillis() / 1000L);
+        byte[] nonceBytes = new byte[24];
+        random.nextBytes(nonceBytes);
+        String nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(nonceBytes);
+        String digest;
+        try {
+            digest = toHex(MessageDigest.getInstance("SHA-256").digest(body));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
+        }
+        String canonical = method + "\n" + path + "\n" + timestamp + "\n" + nonce + "\n" + digest;
+        return new SignedRequest(timestamp, nonce, hmac(settings.clientSecret(), canonical));
+    }
+
+    private String hmac(String secret, String value) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return toHex(mac.doFinal(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException | InvalidKeyException exception) {
+            throw new IllegalStateException("HmacSHA256 failed", exception);
+        }
+    }
+
+    private static String toHex(byte[] bytes) {
+        StringBuilder hex = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            hex.append(Character.forDigit((b >> 4) & 0xF, 16));
+            hex.append(Character.forDigit(b & 0xF, 16));
+        }
+        return hex.toString();
+    }
+
+    private <T> CompletableFuture<T> track(CompletableFuture<T> future) {
+        requests.add(future);
+        future.whenComplete((ignored, failure) -> requests.remove(future));
+        return future;
+    }
+
+    @Override
+    public void close() {
+        for (CompletableFuture<?> future : List.copyOf(requests)) {
+            future.cancel(false);
+        }
+        if (background instanceof ExecutorService executorService) {
+            executorService.shutdownNow();
+        }
+    }
+
+    private record SignedRequest(String timestamp, String nonce, String value) {
+    }
+}

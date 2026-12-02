@@ -1,0 +1,57 @@
+package ru.privatenull.pnauth.bungee;
+
+import net.md_5.bungee.api.ProxyServer;
+import net.md_5.bungee.api.connection.ProxiedPlayer;
+import net.md_5.bungee.api.event.PreLoginEvent;
+import ru.privatenull.pnauth.flow.PreLoginRequest;
+import ru.privatenull.pnauth.message.MessageFormat;
+
+/** Обёртка над {@link PreLoginEvent} BungeeCord: общая логика видит только {@link PreLoginRequest}. */
+@SuppressWarnings("deprecation")
+public class BungeePreLoginRequest implements PreLoginRequest {
+    private final PreLoginEvent event;
+    private final MessageFormat messageFormat;
+    private final String username;
+    private final String ip;
+    private final int onlineFromIp;
+
+    public BungeePreLoginRequest(PreLoginEvent event, ProxyServer proxy, MessageFormat messageFormat) {
+        this.event = event;
+        this.messageFormat = messageFormat;
+        this.username = event.getConnection().getName();
+        this.ip = BungeeRequests.bungeeIp(event.getConnection().getSocketAddress());
+        int count = 0;
+        for (ProxiedPlayer player : proxy.getPlayers()) {
+            if (BungeeRequests.bungeeIp(player.getAddress()).equals(this.ip)) {
+                count++;
+            }
+        }
+        this.onlineFromIp = count;
+    }
+
+    @Override
+    public String getUsername() {
+        return username;
+    }
+
+    @Override
+    public String getIp() {
+        return ip;
+    }
+
+    @Override
+    public int getOnlineFromIp() {
+        return onlineFromIp;
+    }
+
+    @Override
+    public void deny(String message) {
+        event.setCancelled(true);
+        event.setReason(BungeeMessages.component(message, messageFormat));
+    }
+
+    @Override
+    public void setOnlineMode(boolean onlineMode) {
+        event.getConnection().setOnlineMode(onlineMode);
+    }
+}

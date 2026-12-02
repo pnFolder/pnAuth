@@ -1,0 +1,31 @@
+package ru.privatenull.pnauth.limbo.picolimbo;
+
+import ru.privatenull.pnauth.limbo.LimboServer;
+import ru.privatenull.pnauth.limbo.LimboServerContext;
+import ru.privatenull.pnauth.limbo.LimboServerProvider;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+public class PicoLimboProvider implements LimboServerProvider {
+    @Override
+    public String id() {
+        return "pico";
+    }
+
+    @Override
+    public LimboServer create(LimboServerContext context) {
+        try {
+            PicoLimboConfigStore store = new PicoLimboConfigStore();
+            Path limboFolder = context.dataDirectory().resolve("limbo");
+            Files.createDirectories(limboFolder);
+            Path configFile = limboFolder.resolve("pico_limbo.toml");
+            PicoLimboConfig config = Files.exists(configFile) ? store.load(configFile) : new PicoLimboConfig();
+            return new PicoLimboServer(limboFolder, limboFolder, context.settings(), config, context.executor());
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+}

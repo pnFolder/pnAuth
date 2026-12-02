@@ -1,0 +1,847 @@
+package ru.privatenull.pnauth.service;
+
+import at.favre.lib.crypto.bcrypt.BCrypt;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import ru.privatenull.pnauth.api.AdmissionDecision;
+import ru.privatenull.pnauth.api.AuthResult;
+import ru.privatenull.pnauth.api.AuthStatus;
+import ru.privatenull.pnauth.api.DialogPreference;
+import ru.privatenull.pnauth.api.TotpSetup;
+import ru.privatenull.pnauth.command.AuthCommandRequest;
+import ru.privatenull.pnauth.command.AuthCommandService;
+import ru.privatenull.pnauth.config.settings.AuthSettings;
+import ru.privatenull.pnauth.config.settings.FeatureSettings;
+import ru.privatenull.pnauth.display.DisplayHandle;
+import ru.privatenull.pnauth.extension.AuthExtensionRegistration;
+import ru.privatenull.pnauth.extension.AuthPolicyDecision;
+import ru.privatenull.pnauth.extension.DefaultAuthExtensionRegistry;
+import ru.privatenull.pnauth.message.AuthMessages;
+import ru.privatenull.pnauth.security.totp.TotpService;
+import ru.privatenull.pnauth.service.core.AuthState;
+import ru.privatenull.pnauth.storage.AuthRecord;
+import ru.privatenull.pnauth.storage.AuthRepository;
+import ru.privatenull.pnauth.storage.PasswordHash;
+
+import java.io.IOException;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static ru.privatenull.pnauth.event.AuthEvents.authEvents;
+
+class AuthServiceTest {
+    private InMemoryRepository repository;
+    private AuthService service;
+
+    @BeforeEach
+    void setUp() {
+        repository = new InMemoryRepository();
+        service = new AuthService(
+            repository,
+            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            new TotpService(repository, new byte[32]),
+            FeatureSettings.defaults(),
+            Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
+            authEvents(),
+            new DefaultAuthExtensionRegistry()
+        );
+    }
+
+    @AfterEach
+    void tearDown() {
+        service.close();
+    }
+
+    @Test
+    void diagnosticSnapshotContainsOnlyAggregateSessionState() {
+        UUID id = UUID.randomUUID();
+        service.onJoin(id, "PrivateAccount").join();
+        service.register(id, "PrivateAccount", "private-password", "private-password").join();
+        Map<String, Object> snapshot = service.diagnosticSnapshot();
+        assertEquals(1, snapshot.get("sessions"));
+        assertEquals(Map.of("AUTHENTICATED", 1), snapshot.get("sessionsByStatus"));
+        for (String privateValue : List.of(id.toString(), "PrivateAccount", "private-password")) {
+            assertFalse(snapshot.toString().contains(privateValue));
+        }
+        service.onQuit(id);
+        assertEquals(0, service.diagnosticSnapshot().get("sessions"));
+        service.close();
+        assertEquals(true, service.diagnosticSnapshot().get("closed"));
+    }
+
+    @Test
+    void failingDisplayCleanupStillStopsWorkersAndClosesRepository() {
+        AtomicInteger repositoryCloses = new AtomicInteger();
+        AuthRepository ownedRepository = new DelegatingRepository(repository) {
+            @Override
+            public void close() {
+                repositoryCloses.incrementAndGet();
+            }
+        };
+        AuthState state = new AuthState(
+            ownedRepository,
+            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            new TotpService(ownedRepository, new byte[32]),
+            FeatureSettings.defaults(),
+            Clock.systemUTC(),
+            authEvents(),
+            new DefaultAuthExtensionRegistry()
+        );
+        IllegalStateException failure = new IllegalStateException("display close failed");
+        Class<DisplayHandle> handleType = DisplayHandle.class;
+        DisplayHandle handle = (DisplayHandle) Proxy.newProxyInstance(
+            handleType.getClassLoader(),
+            new Class<?>[]{handleType},
+            (proxy, method, args) -> {
+                if ("close".equals(method.getName())) {
+                    throw failure;
+                }
+                return null;
+            }
+        );
+        state.verificationDisplays.put("test", List.of(handle));
+
+        assertSame(
+            failure,
+            assertThrows(IllegalStateException.class, state::close)
+        );
+        assertEquals(1, repositoryCloses.get());
+        assertTrue(state.verificationDisplays.isEmpty());
+        assertTrue(state.workers.submit(() -> 42).isCompletedExceptionally());
+        state.close();
+        assertEquals(1, repositoryCloses.get());
+    }
+
+    @Test
+    void policyApprovalCannotMoveRegistrationToAnotherConnection() {
+        UUID id = UUID.randomUUID();
+        service.onJoin(id, "PolicyUser").join();
+        CompletableFuture<AuthPolicyDecision> decision = new CompletableFuture<>();
+        AuthExtensionRegistration hook = service.extensions().register("delayed", 0, context -> decision);
+        CompletableFuture<AuthResult> registration = service.register(id, "PolicyUser", "password123", "password123");
+        service.onQuit(id);
+        service.onJoin(id, "PolicyUser").join();
+        decision.complete(AuthPolicyDecision.allow());
+        assertEquals(AuthResult.NOT_JOINED, registration.join());
+        assertFalse(repository.findByUniqueId(id).isPresent());
+        assertEquals(AuthStatus.UNREGISTERED, service.status(id));
+        hook.close();
+    }
+
+    @Test
+    void delayedLoginCannotAuthenticateANewConnection() throws InterruptedException {
+        UUID id = UUID.randomUUID();
+        service.onJoin(id, "Reconnect").join();
+        service.register(id, "Reconnect", "password123", "password123").join();
+        service.close();
+        AtomicBoolean block = new AtomicBoolean(false);
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AuthRepository delayed = new DelegatingRepository(repository) {
+            @Override
+            public Optional<AuthRecord> findByUniqueId(UUID uniqueId) {
+                if (block.compareAndSet(true, false)) {
+                    started.countDown();
+                    try {
+                        if (!release.await(5, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("Timed out waiting for release");
+                        }
+                    } catch (InterruptedException exception) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(exception);
+                    }
+                }
+                return super.findByUniqueId(uniqueId);
+            }
+        };
+        service = new AuthService(delayed, new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000), authEvents());
+        service.onJoin(id, "Reconnect").join();
+        block.set(true);
+        CompletableFuture<AuthResult> login = service.login(id, "password123");
+        try {
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            service.onQuit(id);
+            service.onJoin(id, "Reconnect").join();
+        } finally {
+            release.countDown();
+        }
+        assertThrows(RuntimeException.class, login::join);
+        assertEquals(AuthStatus.UNAUTHENTICATED, service.status(id));
+    }
+
+    @Test
+    void revokedSessionCannotBeRestoredByInFlightLogin() throws InterruptedException {
+        UUID id = UUID.randomUUID();
+        service.onJoin(id, "Revoked").join();
+        service.register(id, "Revoked", "password123", "password123").join();
+        service.logout(id).join();
+        AtomicBoolean block = new AtomicBoolean(false);
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        service.close();
+        AuthRepository delayed = new DelegatingRepository(repository) {
+            @Override
+            public Optional<AuthRecord> findByUniqueId(UUID uniqueId) {
+                if (block.compareAndSet(true, false)) {
+                    started.countDown();
+                    try {
+                        if (!release.await(5, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("Timed out waiting for release");
+                        }
+                    } catch (InterruptedException exception) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(exception);
+                    }
+                }
+                return super.findByUniqueId(uniqueId);
+            }
+        };
+        service = new AuthService(delayed, new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000), authEvents());
+        service.onJoin(id, "Revoked").join();
+        block.set(true);
+        CompletableFuture<AuthResult> login = service.login(id, "password123");
+        try {
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            service.revokeClusterSession(id);
+        } finally {
+            release.countDown();
+        }
+        assertThrows(RuntimeException.class, login::join);
+        assertFalse(service.isAuthenticated(id));
+    }
+
+    @Test
+    void registersAndAuthenticatesUser() {
+        UUID uniqueId = UUID.randomUUID();
+        assertEquals(AuthStatus.NOT_LOADED, service.status(uniqueId));
+
+        service.onJoin(uniqueId, "TestUser").join();
+        assertEquals(AuthStatus.UNREGISTERED, service.status(uniqueId));
+
+        AuthResult regResult = service.register(uniqueId, "TestUser", "password123", "password123").join();
+        assertEquals(AuthResult.SUCCESS, regResult);
+        assertEquals(AuthStatus.AUTHENTICATED, service.status(uniqueId));
+        assertTrue(service.isAuthenticated(uniqueId));
+
+        service.onQuit(uniqueId);
+        assertEquals(AuthStatus.NOT_LOADED, service.status(uniqueId));
+        assertFalse(service.isAuthenticated(uniqueId));
+
+        service.onJoin(uniqueId, "TestUser").join();
+        assertEquals(AuthStatus.UNAUTHENTICATED, service.status(uniqueId));
+
+        AuthResult loginResult = service.login(uniqueId, "password123").join();
+        assertEquals(AuthResult.SUCCESS, loginResult);
+        assertEquals(AuthStatus.AUTHENTICATED, service.status(uniqueId));
+    }
+
+    @Test
+    void rejectsRegistrationMismatch() {
+        UUID uniqueId = UUID.randomUUID();
+        service.onJoin(uniqueId, "TestUser").join();
+        AuthResult result = service.register(uniqueId, "TestUser", "password123", "mismatch").join();
+        assertEquals(AuthResult.PASSWORDS_DO_NOT_MATCH, result);
+        assertEquals(AuthStatus.UNREGISTERED, service.status(uniqueId));
+    }
+
+    @Test
+    void locksOutUserAfterMaxFailedAttempts() {
+        UUID uniqueId = UUID.randomUUID();
+        service.onJoin(uniqueId, "LockoutUser").join();
+        service.register(uniqueId, "LockoutUser", "correct", "correct").join();
+
+        service.onQuit(uniqueId);
+        service.onJoin(uniqueId, "LockoutUser").join();
+
+        for (int i = 0; i < 2; i++) {
+            assertEquals(AuthResult.INVALID_PASSWORD, service.login(uniqueId, "wrong").join());
+        }
+
+        assertEquals(AuthResult.LOCKED_OUT, service.login(uniqueId, "wrong").join());
+        assertEquals(AuthResult.LOCKED_OUT, service.login(uniqueId, "correct").join());
+    }
+
+    @Test
+    void changesPasswordWhenAuthenticated() {
+        UUID uniqueId = UUID.randomUUID();
+        service.onJoin(uniqueId, "User").join();
+        service.register(uniqueId, "User", "oldPass", "oldPass").join();
+
+        assertEquals(AuthResult.SUCCESS, service.changePassword(uniqueId, "oldPass", "newPass").join());
+
+        assertEquals(AuthStatus.UNAUTHENTICATED, service.status(uniqueId));
+        assertEquals(AuthResult.INVALID_PASSWORD, service.login(uniqueId, "oldPass").join());
+        assertEquals(AuthResult.SUCCESS, service.login(uniqueId, "newPass").join());
+
+        service.onQuit(uniqueId);
+        service.onJoin(uniqueId, "User").join();
+
+        assertEquals(AuthResult.INVALID_PASSWORD, service.login(uniqueId, "oldPass").join());
+        assertEquals(AuthResult.SUCCESS, service.login(uniqueId, "newPass").join());
+    }
+
+    @Test
+    @DisplayName("password change revokes trusted ip session")
+    void passwordChangeRevokesTrustedIpSession() {
+        try (AuthService restoreService = new AuthService(
+            repository,
+            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            new TotpService(repository, new byte[32]),
+            restoreSessionSettings(),
+            authEvents()
+        )) {
+            UUID uniqueId = UUID.randomUUID();
+            assertEquals(AuthStatus.UNREGISTERED, restoreService.onJoin(uniqueId, "SecureUser", "127.0.0.1").join());
+            assertEquals(AuthResult.SUCCESS, restoreService.register(uniqueId, "SecureUser", "oldPass", "oldPass").join());
+            assertEquals(AuthResult.SUCCESS, restoreService.changePassword(uniqueId, "oldPass", "newPass").join());
+            assertEquals(AuthStatus.UNAUTHENTICATED, restoreService.status(uniqueId));
+
+            restoreService.onQuit(uniqueId);
+            assertEquals(AuthStatus.UNAUTHENTICATED, restoreService.onJoin(uniqueId, "SecureUser", "127.0.0.1").join());
+            assertEquals(AuthResult.SUCCESS, restoreService.login(uniqueId, "newPass").join());
+        }
+    }
+
+    @Test
+    void restoresSessionWithinConfiguredLifetime() {
+        FeatureSettings restoreSettings = restoreSessionSettings();
+        AuthService firstService = new AuthService(
+            repository,
+            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            new TotpService(repository, new byte[32]),
+            restoreSettings,
+            Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
+            authEvents(),
+            new DefaultAuthExtensionRegistry()
+        );
+        UUID uniqueId = UUID.randomUUID();
+        firstService.onJoin(uniqueId, "SessionUser", "203.0.113.10").join();
+        assertEquals(AuthResult.SUCCESS, firstService.register(uniqueId, "SessionUser", "pass", "pass").join());
+
+        firstService.onQuit(uniqueId);
+
+        Clock clockPlus30s = Clock.fixed(Instant.ofEpochMilli(31_000), ZoneOffset.UTC);
+        AuthService secondService = new AuthService(
+            repository,
+            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            new TotpService(repository, new byte[32]),
+            restoreSettings,
+            clockPlus30s,
+            authEvents(),
+            new DefaultAuthExtensionRegistry()
+        );
+
+        secondService.onJoin(uniqueId, "SessionUser", "203.0.113.10").join();
+        assertEquals(AuthStatus.AUTHENTICATED, secondService.status(uniqueId));
+        assertTrue(secondService.isAuthenticated(uniqueId));
+    }
+
+    @Test
+    void doesNotRestoreSessionWhenIpDiffers() {
+        FeatureSettings restoreSettings = restoreSessionSettings();
+        AuthService firstService = new AuthService(
+            repository,
+            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            new TotpService(repository, new byte[32]),
+            restoreSettings,
+            Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
+            authEvents(),
+            new DefaultAuthExtensionRegistry()
+        );
+        UUID uniqueId = UUID.randomUUID();
+        firstService.onJoin(uniqueId, "SessionUser", "203.0.113.10").join();
+        assertEquals(AuthResult.SUCCESS, firstService.register(uniqueId, "SessionUser", "pass", "pass").join());
+
+        firstService.onQuit(uniqueId);
+        firstService.onJoin(uniqueId, "SessionUser", "203.0.113.11").join();
+
+        assertEquals(AuthStatus.UNAUTHENTICATED, firstService.status(uniqueId));
+        assertFalse(firstService.isAuthenticated(uniqueId));
+    }
+
+    @Test
+    void restoresSessionAcrossMojangAndOfflineUuidForSameUsername() {
+        FeatureSettings restoreSettings = restoreSessionSettings();
+        AuthService firstService = new AuthService(
+            repository,
+            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            new TotpService(repository, new byte[32]),
+            restoreSettings,
+            Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
+            authEvents(),
+            new DefaultAuthExtensionRegistry()
+        );
+        UUID offlineId = UUID.nameUUIDFromBytes("OfflinePlayer:SameUser".getBytes(StandardCharsets.UTF_8));
+        UUID mojangId = UUID.randomUUID();
+
+        firstService.onJoin(offlineId, "SameUser", "198.51.100.5").join();
+        assertEquals(AuthResult.SUCCESS, firstService.register(offlineId, "SameUser", "secret123", "secret123").join());
+        firstService.onQuit(offlineId);
+
+        AuthStatus status = firstService.onJoin(mojangId, "SameUser", "198.51.100.5").join();
+        assertEquals(AuthStatus.AUTHENTICATED, status);
+        assertEquals(AuthStatus.AUTHENTICATED, firstService.status(mojangId));
+        assertTrue(repository.findByUniqueId(mojangId).isPresent());
+        assertFalse(repository.findByUniqueId(offlineId).isPresent());
+    }
+
+    @Test
+    void enforcesSingleSessionPerAccountAcrossRejoins() {
+        FeatureSettings restoreSettings = restoreSessionSettings();
+        AuthService sessionService = new AuthService(
+            repository,
+            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            new TotpService(repository, new byte[32]),
+            restoreSettings,
+            Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
+            authEvents(),
+            new DefaultAuthExtensionRegistry()
+        );
+        UUID uniqueId = UUID.randomUUID();
+        sessionService.onJoin(uniqueId, "UserA", "1.1.1.1").join();
+        sessionService.register(uniqueId, "UserA", "pass", "pass").join();
+
+        sessionService.onJoin(uniqueId, "UserA", "1.1.1.1").join();
+        assertEquals(AuthStatus.AUTHENTICATED, sessionService.status(uniqueId));
+    }
+
+    @Test
+    void blocksRegistrationWhenIpLimitExceeded() {
+        FeatureSettings defaults = FeatureSettings.defaults();
+        FeatureSettings limitSettings = new FeatureSettings(
+            defaults.premiumEnabled(), defaults.restoreSessionOnSameIp(), defaults.sessionLifetime(), defaults.authTimeout(),
+            defaults.reminderInterval(), defaults.banOnFailedLogin(), defaults.banDuration(),
+            defaults.maxOnlineAccountsPerIp(), 2, defaults.excludedIps(),
+            defaults.totpEnabled(), defaults.totpMaxAttempts(), defaults.totpLockoutDuration(),
+            defaults.totpSetupLifetime(), defaults.totpIssuer(), defaults.recoveryCodesAmount(),
+            defaults.repeatPasswordWhenRegister(), defaults.dialogs(), defaults.captcha(),
+            defaults.titleEnabled(), defaults.actionBarEnabled()
+        );
+        AuthService limitedService = new AuthService(
+            repository,
+            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            new TotpService(repository, new byte[32]),
+            limitSettings,
+            Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
+            authEvents(),
+            new DefaultAuthExtensionRegistry()
+        );
+        for (int i = 0; i < 2; i++) {
+            UUID uid = UUID.randomUUID();
+            limitedService.onJoin(uid, "User" + i, "198.51.100.20").join();
+            assertEquals(AuthResult.SUCCESS, limitedService.register(uid, "User" + i, "pass", "pass").join());
+        }
+
+        AdmissionDecision admission = limitedService.checkAdmission("UserBlocked", "198.51.100.20", 0).join();
+        assertFalse(admission.allowed());
+        assertEquals(AdmissionDecision.Reason.REGISTERED_IP_LIMIT, admission.reason());
+    }
+
+    @Test
+    void unregistersUserAndClearsState() {
+        UUID uniqueId = UUID.randomUUID();
+        service.onJoin(uniqueId, "UserToDel").join();
+        service.register(uniqueId, "UserToDel", "pass", "pass").join();
+
+        assertEquals(AuthResult.SUCCESS, service.unregister(uniqueId, "pass").join());
+        assertEquals(AuthStatus.NOT_LOADED, service.status(uniqueId));
+        assertFalse(repository.findByUsername("usertodel").isPresent());
+    }
+
+    @Test
+    void rejectsOperationsWithInvalidInput() {
+        UUID uniqueId = UUID.randomUUID();
+        service.onJoin(uniqueId, "ShortUser").join();
+        assertEquals(AuthResult.INVALID_PASSWORD_FORMAT, service.register(uniqueId, "ShortUser", "12", "12").join());
+
+        String longPass = "a".repeat(33);
+        assertEquals(AuthResult.INVALID_PASSWORD_FORMAT, service.register(uniqueId, "ShortUser", longPass, longPass).join());
+    }
+
+    @Test
+    void respectsLegacyBcryptHashDuringLogin() {
+        UUID uniqueId = UUID.randomUUID();
+        String bcryptHashString = BCrypt.withDefaults().hashToString(10, "legacyPass".toCharArray());
+        PasswordHash legacyHash = new PasswordHash("BCRYPT", "", bcryptHashString, 10);
+        repository.create(
+            new AuthRecord(
+                uniqueId, "legacyuser", "LegacyUser", legacyHash, 1_000, 1_000L,
+                false, "127.0.0.1", "127.0.0.1", null, DialogPreference.AUTO
+            )
+        );
+
+        service.onJoin(uniqueId, "LegacyUser").join();
+        assertEquals(AuthResult.SUCCESS, service.login(uniqueId, "legacyPass").join());
+
+        AuthRecord updatedRecord = repository.findByUniqueId(uniqueId).orElseThrow();
+        assertNotEquals("BCRYPT", updatedRecord.passwordHash().algorithm());
+    }
+
+    @Test
+    void logoutRevokesRestorableIpSession() {
+        FeatureSettings restoreSessions = restoreSessionSettings();
+        TotpService totpService = new TotpService(repository, new byte[32]);
+        service = new AuthService(
+            repository,
+            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            totpService,
+            restoreSessions,
+            Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
+            authEvents(),
+            new DefaultAuthExtensionRegistry()
+        );
+        UUID uniqueId = UUID.randomUUID();
+        service.onJoin(uniqueId, "SessionUser", "203.0.113.10").join();
+        assertEquals(AuthResult.SUCCESS, service.register(uniqueId, "SessionUser", "pass", "pass").join());
+
+        assertEquals(AuthResult.SUCCESS, service.logout(uniqueId).join());
+        service.onQuit(uniqueId);
+
+        Clock clockPlus30s = Clock.fixed(Instant.ofEpochMilli(31_000), ZoneOffset.UTC);
+        AuthService secondService = new AuthService(
+            repository,
+            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            totpService,
+            restoreSessions,
+            clockPlus30s,
+            authEvents(),
+            new DefaultAuthExtensionRegistry()
+        );
+
+        secondService.onJoin(uniqueId, "SessionUser", "203.0.113.10").join();
+        assertEquals(AuthStatus.UNAUTHENTICATED, secondService.status(uniqueId));
+        assertFalse(secondService.isAuthenticated(uniqueId));
+    }
+
+    @Test
+    void verifiesPendingTotpSetupAndClearsItOnLogout() {
+        UUID uniqueId = UUID.randomUUID();
+        service.onJoin(uniqueId, "TwoFactorUser").join();
+        assertEquals(AuthResult.SUCCESS, service.register(uniqueId, "TwoFactorUser", "pass", "pass").join());
+
+        TotpSetup setup = service.beginTotpSetup(uniqueId, "pass", "pnAuth").join();
+        assertFalse(setup.secret().isBlank());
+        assertEquals(AuthResult.TOTP_INVALID, service.verifyTotp(uniqueId, "not-a-code").join());
+
+        assertEquals(AuthResult.SUCCESS, service.logout(uniqueId).join());
+        assertEquals(AuthResult.TOTP_NOT_ENABLED, service.verifyTotp(uniqueId, "not-a-code").join());
+    }
+
+    @Test
+    void doesNotExposePremiumModeAsASelfServiceCommand() throws IOException {
+        UUID uniqueId = UUID.randomUUID();
+        service.onJoin(uniqueId, "PremiumUser").join();
+        AuthCommandService commands = new AuthCommandService(service, AuthMessages.load("en"));
+
+        List<String> output = commands.execute(
+            new AuthCommandRequest(
+                uniqueId,
+                "PremiumUser",
+                "premium",
+                List.of(),
+                permission -> false
+            )
+        ).toCompletableFuture().join();
+
+        assertTrue(output.get(0).contains("You do not have permission."));
+    }
+
+    @Test
+    void executesForceRegisterFromConsoleCommand() throws IOException {
+        AuthCommandService commands = new AuthCommandService(service, AuthMessages.load("en"));
+        List<String> output = commands.execute(
+            new AuthCommandRequest(
+                null,
+                null,
+                "auth",
+                List.of("forceregister", "ConsoleUser", "pass"),
+                permission -> "pnauth.admin.commands.forceregister".equals(permission)
+            )
+        ).toCompletableFuture().join();
+
+        assertTrue(output.get(0).contains("ConsoleUser"));
+        assertTrue(repository.findByUsername("consoleuser").isPresent());
+    }
+
+    private FeatureSettings restoreSessionSettings() {
+        FeatureSettings defaults = FeatureSettings.defaults();
+        return new FeatureSettings(
+            defaults.premiumEnabled(), true, defaults.sessionLifetime(), defaults.authTimeout(),
+            defaults.reminderInterval(), defaults.banOnFailedLogin(), defaults.banDuration(),
+            defaults.maxOnlineAccountsPerIp(), defaults.maxRegisteredAccountsPerIp(), defaults.excludedIps(),
+            defaults.totpEnabled(), defaults.totpMaxAttempts(), defaults.totpLockoutDuration(),
+            defaults.totpSetupLifetime(), defaults.totpIssuer(), defaults.recoveryCodesAmount(),
+            defaults.repeatPasswordWhenRegister(), defaults.dialogs(), defaults.captcha(),
+            defaults.titleEnabled(), defaults.actionBarEnabled()
+        );
+    }
+
+    private static class DelegatingRepository implements AuthRepository {
+        private final AuthRepository delegate;
+
+        DelegatingRepository(AuthRepository delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public Optional<AuthRecord> findByUniqueId(UUID uniqueId) {
+            return delegate.findByUniqueId(uniqueId);
+        }
+
+        @Override
+        public Optional<AuthRecord> findByUsername(String username) {
+            return delegate.findByUsername(username);
+        }
+
+        @Override
+        public boolean create(AuthRecord record) {
+            return delegate.create(record);
+        }
+
+        @Override
+        public boolean updateUsername(UUID uniqueId, String username) {
+            return delegate.updateUsername(uniqueId, username);
+        }
+
+        @Override
+        public boolean reassignUniqueId(UUID previousUniqueId, UUID currentUniqueId) {
+            return delegate.reassignUniqueId(previousUniqueId, currentUniqueId);
+        }
+
+        @Override
+        public void updateLastLogin(UUID uniqueId, long timestamp) {
+            delegate.updateLastLogin(uniqueId, timestamp);
+        }
+
+        @Override
+        public void updatePassword(UUID uniqueId, PasswordHash passwordHash) {
+            delegate.updatePassword(uniqueId, passwordHash);
+        }
+
+        @Override
+        public void updateLastIp(UUID uniqueId, String ip) {
+            delegate.updateLastIp(uniqueId, ip);
+        }
+
+        @Override
+        public void updatePremium(UUID uniqueId, boolean premium) {
+            delegate.updatePremium(uniqueId, premium);
+        }
+
+        @Override
+        public void updateTotpSecret(UUID uniqueId, String encryptedSecret) {
+            delegate.updateTotpSecret(uniqueId, encryptedSecret);
+        }
+
+        @Override
+        public void updateDialogPreference(UUID uniqueId, DialogPreference preference) {
+            delegate.updateDialogPreference(uniqueId, preference);
+        }
+
+        @Override
+        public long countRegisteredIp(String ip) {
+            return delegate.countRegisteredIp(ip);
+        }
+
+        @Override
+        public List<AuthRecord> findAll() {
+            return delegate.findAll();
+        }
+
+        @Override
+        public void deleteByUniqueId(UUID uniqueId) {
+            delegate.deleteByUniqueId(uniqueId);
+        }
+
+        @Override
+        public void clearRecoveryCodes(UUID uniqueId) {
+            delegate.clearRecoveryCodes(uniqueId);
+        }
+
+        @Override
+        public void addRecoveryCode(UUID uniqueId, String codeHash) {
+            delegate.addRecoveryCode(uniqueId, codeHash);
+        }
+
+        @Override
+        public boolean consumeRecoveryCode(UUID uniqueId, String codeHash) {
+            return delegate.consumeRecoveryCode(uniqueId, codeHash);
+        }
+
+        @Override
+        public void replaceTotpData(UUID uniqueId, String encryptedSecret, List<String> recoveryCodeHashes) {
+            delegate.replaceTotpData(uniqueId, encryptedSecret, recoveryCodeHashes);
+        }
+
+        @Override
+        public void clearTotpData(UUID uniqueId) {
+            delegate.clearTotpData(uniqueId);
+        }
+
+        @Override
+        public void close() {
+            delegate.close();
+        }
+    }
+
+    private static final class InMemoryRepository implements AuthRepository {
+        private final Map<UUID, AuthRecord> records = new HashMap<>();
+
+        @Override
+        public synchronized Optional<AuthRecord> findByUniqueId(UUID uniqueId) {
+            return Optional.ofNullable(records.get(uniqueId));
+        }
+
+        @Override
+        public synchronized Optional<AuthRecord> findByUsername(String username) {
+            String normalized = username.toLowerCase(Locale.ROOT);
+            for (AuthRecord record : records.values()) {
+                if (record.username().equalsIgnoreCase(normalized)) {
+                    return Optional.of(record);
+                }
+            }
+            return Optional.empty();
+        }
+
+        @Override
+        public synchronized long countRegisteredIp(String ip) {
+            long count = 0;
+            for (AuthRecord record : records.values()) {
+                if (ip.equalsIgnoreCase(record.registeredIp())) {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        @Override
+        public synchronized boolean create(AuthRecord record) {
+            if (records.containsKey(record.uniqueId()) || findByUsername(record.username()).isPresent()) {
+                return false;
+            }
+            records.put(record.uniqueId(), record);
+            return true;
+        }
+
+        @Override
+        public synchronized boolean updateUsername(UUID uniqueId, String username) {
+            AuthRecord current = records.get(uniqueId);
+            if (current == null) {
+                return false;
+            }
+            for (AuthRecord record : records.values()) {
+                if (!record.uniqueId().equals(uniqueId) && record.username().equalsIgnoreCase(username)) {
+                    return false;
+                }
+            }
+            records.put(
+                uniqueId,
+                new AuthRecord(
+                    current.uniqueId(),
+                    username,
+                    current.passwordHash(),
+                    current.registeredAt(),
+                    current.lastLoginAt()
+                )
+            );
+            return true;
+        }
+
+        @Override
+        public synchronized boolean reassignUniqueId(UUID previousUniqueId, UUID currentUniqueId) {
+            AuthRecord current = records.get(previousUniqueId);
+            if (current == null) {
+                return false;
+            }
+            if (records.containsKey(currentUniqueId)) {
+                return false;
+            }
+            records.remove(previousUniqueId);
+            records.put(
+                currentUniqueId,
+                new AuthRecord(
+                    currentUniqueId, current.username(), current.realName(), current.passwordHash(),
+                    current.registeredAt(), current.lastLoginAt(), current.premium(), current.registeredIp(),
+                    current.lastIp(), current.totpSecret(), current.dialogPreference()
+                )
+            );
+            return true;
+        }
+
+        @Override
+        public synchronized void updateLastLogin(UUID uniqueId, long timestamp) {
+            AuthRecord current = records.get(uniqueId);
+            if (current == null) {
+                return;
+            }
+            records.put(
+                uniqueId,
+                new AuthRecord(
+                    current.uniqueId(), current.username(), current.realName(), current.passwordHash(),
+                    current.registeredAt(), timestamp, current.premium(), current.registeredIp(), current.lastIp(),
+                    current.totpSecret(), current.dialogPreference()
+                )
+            );
+        }
+
+        @Override
+        public synchronized void updatePassword(UUID uniqueId, PasswordHash passwordHash) {
+            AuthRecord current = records.get(uniqueId);
+            if (current == null) {
+                return;
+            }
+            records.put(
+                uniqueId,
+                new AuthRecord(
+                    current.uniqueId(), current.username(), current.realName(), passwordHash,
+                    current.registeredAt(), current.lastLoginAt(), current.premium(), current.registeredIp(),
+                    current.lastIp(), current.totpSecret(), current.dialogPreference()
+                )
+            );
+        }
+
+        @Override
+        public synchronized void updateLastIp(UUID uniqueId, String ip) {
+            AuthRecord current = records.get(uniqueId);
+            if (current == null) {
+                return;
+            }
+            records.put(
+                uniqueId,
+                new AuthRecord(
+                    current.uniqueId(), current.username(), current.realName(), current.passwordHash(),
+                    current.registeredAt(), current.lastLoginAt(), current.premium(), current.registeredIp(), ip,
+                    current.totpSecret(), current.dialogPreference()
+                )
+            );
+        }
+
+        @Override
+        public synchronized void deleteByUniqueId(UUID uniqueId) {
+            records.remove(uniqueId);
+        }
+    }
+}

@@ -1,0 +1,412 @@
+package ru.privatenull.pnauth.service;
+
+import org.pnfolder.pnlibrary.api.events.bus.EventScope;
+import org.pnfolder.pnlibrary.api.services.ServiceManager;
+import ru.privatenull.pnauth.api.AdmissionDecision;
+import ru.privatenull.pnauth.api.AuthApi;
+import ru.privatenull.pnauth.api.AuthResult;
+import ru.privatenull.pnauth.api.AuthStatus;
+import ru.privatenull.pnauth.api.AuthUser;
+import ru.privatenull.pnauth.api.DialogPreference;
+import ru.privatenull.pnauth.api.TotpSetup;
+import ru.privatenull.pnauth.config.settings.AuthSettings;
+import ru.privatenull.pnauth.config.settings.FeatureSettings;
+import ru.privatenull.pnauth.display.PlayerDisplay;
+import ru.privatenull.pnauth.extension.AuthExtensionRegistry;
+import ru.privatenull.pnauth.extension.DefaultAuthExtensionRegistry;
+import ru.privatenull.pnauth.platform.AuthEnvironment;
+import ru.privatenull.pnauth.security.authority.CentralAccountAuthority;
+import ru.privatenull.pnauth.security.authority.CredentialAuthority;
+import ru.privatenull.pnauth.security.authority.SecondFactorAuthority;
+import ru.privatenull.pnauth.security.totp.TotpService;
+import ru.privatenull.pnauth.service.account.AccountService;
+import ru.privatenull.pnauth.service.admission.AdmissionService;
+import ru.privatenull.pnauth.service.core.AuthState;
+import ru.privatenull.pnauth.service.core.Authenticator;
+import ru.privatenull.pnauth.service.core.Credentials;
+import ru.privatenull.pnauth.service.core.OperationGuard;
+import ru.privatenull.pnauth.service.core.Session;
+import ru.privatenull.pnauth.service.preference.DialogPreferenceService;
+import ru.privatenull.pnauth.service.secondfactor.SecondFactorService;
+import ru.privatenull.pnauth.service.session.SessionService;
+import ru.privatenull.pnauth.service.verification.VerificationTickets;
+import ru.privatenull.pnauth.storage.AuthRepository;
+
+import java.time.Clock;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.function.Supplier;
+
+/**
+ * Реализация {@link AuthApi}: собирает части сервиса и передаёт им вызовы.
+ *
+ * Части: {@link SessionService} (подключение и вход), {@link AccountService} (аккаунты и команды администратора),
+ * {@link SecondFactorService} (TOTP), {@link AdmissionService} (допуск на сервер), {@link DialogPreferenceService} (диалоги).
+ */
+public class AuthService implements AuthApi {
+    private final AuthState state;
+    private final Authenticator authenticator;
+    private final OperationGuard guard;
+    private final SessionService sessions;
+    private final AccountService accounts;
+    private final SecondFactorService secondFactor;
+    private final AdmissionService admission;
+    private final DialogPreferenceService preferences;
+
+    public AuthService(
+            AuthRepository repository,
+            AuthSettings settings,
+            TotpService totp,
+            FeatureSettings features,
+            Clock clock,
+            EventScope events,
+            AuthExtensionRegistry extensions,
+            Executor background
+    ) {
+        this.state = new AuthState(repository, settings, totp, features, clock, events, extensions, background);
+        this.authenticator = new Authenticator(state);
+        this.guard = new OperationGuard(state, authenticator);
+        this.sessions = new SessionService(state, guard, authenticator);
+        this.accounts = new AccountService(state, guard, authenticator);
+        this.secondFactor = new SecondFactorService(state, guard, authenticator);
+        this.admission = new AdmissionService(state);
+        this.preferences = new DialogPreferenceService(state);
+        new VerificationTickets(state);
+    }
+
+    public AuthService(
+            AuthRepository repository,
+            AuthSettings settings,
+            TotpService totp,
+            FeatureSettings features,
+            EventScope events,
+            AuthExtensionRegistry extensions,
+            Executor background
+    ) {
+        this(repository, settings, totp, features, Clock.systemUTC(), events, extensions, background);
+    }
+
+    public AuthService(
+            AuthRepository repository,
+            AuthSettings settings,
+            TotpService totp,
+            FeatureSettings features,
+            EventScope events,
+            AuthExtensionRegistry extensions
+    ) {
+        this(repository, settings, totp, features, Clock.systemUTC(), events, extensions, null);
+    }
+
+    public AuthService(
+            AuthRepository repository,
+            AuthSettings settings,
+            TotpService totp,
+            FeatureSettings features,
+            EventScope events,
+            Executor background
+    ) {
+        this(repository, settings, totp, features, Clock.systemUTC(), events, new DefaultAuthExtensionRegistry(), background);
+    }
+
+    public AuthService(
+            AuthRepository repository,
+            AuthSettings settings,
+            TotpService totp,
+            FeatureSettings features,
+            EventScope events
+    ) {
+        this(repository, settings, totp, features, Clock.systemUTC(), events, new DefaultAuthExtensionRegistry(), null);
+    }
+
+    public AuthService(
+            AuthRepository repository,
+            AuthSettings settings,
+            TotpService totp,
+            EventScope events
+    ) {
+        this(repository, settings, totp, FeatureSettings.defaults(), Clock.systemUTC(), events, new DefaultAuthExtensionRegistry(), null);
+    }
+
+    public AuthService(
+            AuthRepository repository,
+            AuthSettings settings,
+            EventScope events
+    ) {
+        this(repository, settings, new TotpService(repository, Credentials.randomKey()), FeatureSettings.defaults(), Clock.systemUTC(), events, new DefaultAuthExtensionRegistry(), null);
+    }
+
+    public AuthService(
+            AuthRepository repository,
+            AuthSettings settings,
+            Clock clock,
+            EventScope events
+    ) {
+        this(repository, settings, new TotpService(repository, Credentials.randomKey()), FeatureSettings.defaults(), clock, events, new DefaultAuthExtensionRegistry(), null);
+    }
+
+    public AuthService(
+            AuthRepository repository,
+            AuthSettings settings,
+            TotpService totp,
+            FeatureSettings features,
+            Clock clock,
+            EventScope events
+    ) {
+        this(repository, settings, totp, features, clock, events, new DefaultAuthExtensionRegistry(), null);
+    }
+
+    public AuthService(
+            AuthRepository repository,
+            AuthSettings settings,
+            TotpService totp,
+            FeatureSettings features,
+            Clock clock,
+            EventScope events,
+            AuthExtensionRegistry extensions
+    ) {
+        this(repository, settings, totp, features, clock, events, extensions, null);
+    }
+
+    // Подключение и вход
+
+    @Override
+    public CompletableFuture<AuthStatus> onJoin(UUID uniqueId, String username) {
+        return sessions.onJoin(uniqueId, username, null);
+    }
+
+    @Override
+    public CompletableFuture<AuthStatus> onJoin(UUID uniqueId, String username, String ip) {
+        return sessions.onJoin(uniqueId, username, ip);
+    }
+
+    @Override
+    public void onQuit(UUID uniqueId) {
+        sessions.onQuit(uniqueId);
+    }
+
+    @Override
+    public CompletableFuture<AuthResult> login(UUID uniqueId, String password) {
+        return sessions.login(uniqueId, password);
+    }
+
+    @Override
+    public CompletableFuture<AuthResult> logout(UUID uniqueId) {
+        return sessions.logout(uniqueId);
+    }
+
+    @Override
+    public AuthStatus status(UUID uniqueId) {
+        return sessions.status(uniqueId);
+    }
+
+    @Override
+    public Optional<AuthUser> user(UUID uniqueId) {
+        return sessions.user(uniqueId);
+    }
+
+    @Override
+    public boolean isAuthenticated(UUID uniqueId) {
+        return sessions.isAuthenticated(uniqueId);
+    }
+
+    // Аккаунты
+
+    @Override
+    public CompletableFuture<AuthResult> register(UUID uniqueId, String username, String password, String confirmation) {
+        return accounts.register(uniqueId, username, password, confirmation);
+    }
+
+    @Override
+    public CompletableFuture<AuthResult> changePassword(UUID uniqueId, String oldPassword, String newPassword) {
+        return accounts.changePassword(uniqueId, oldPassword, newPassword);
+    }
+
+    @Override
+    public CompletableFuture<AuthResult> unregister(UUID uniqueId, String password) {
+        return accounts.unregister(uniqueId, password);
+    }
+
+    @Override
+    public CompletableFuture<Boolean> isPremium(String username) {
+        return accounts.isPremium(username);
+    }
+
+    @Override
+    public CompletableFuture<AuthResult> togglePremium(UUID uniqueId) {
+        return accounts.togglePremium(uniqueId);
+    }
+
+    // Команды администратора
+
+    @Override
+    public CompletableFuture<AuthResult> unregister(String username) {
+        return accounts.unregister(username);
+    }
+
+    @Override
+    public CompletableFuture<AuthResult> adminChangePassword(String username, String newPassword) {
+        return accounts.adminChangePassword(username, newPassword);
+    }
+
+    @Override
+    public CompletableFuture<AuthResult> forceRegister(String username, String password) {
+        return accounts.forceRegister(username, password);
+    }
+
+    @Override
+    public CompletableFuture<AuthResult> forceLogin(String username) {
+        return accounts.forceLogin(username);
+    }
+
+    @Override
+    public CompletableFuture<AuthResult> togglePremium(String username) {
+        return accounts.togglePremium(username);
+    }
+
+    // TOTP
+
+    @Override
+    public CompletableFuture<TotpSetup> beginTotpSetup(UUID uniqueId, String password, String issuer) {
+        return secondFactor.beginTotpSetup(uniqueId, password, issuer);
+    }
+
+    @Override
+    public CompletableFuture<AuthResult> confirmTotpSetup(UUID uniqueId, String code) {
+        return secondFactor.confirmTotpSetup(uniqueId, code);
+    }
+
+    @Override
+    public CompletableFuture<AuthResult> verifyTotp(UUID uniqueId, String code) {
+        return secondFactor.verifyTotp(uniqueId, code);
+    }
+
+    @Override
+    public CompletableFuture<AuthResult> disableTotp(UUID uniqueId, String password, String code) {
+        return secondFactor.disableTotp(uniqueId, password, code);
+    }
+
+    // Допуск и диалоги
+
+    @Override
+    public CompletableFuture<AdmissionDecision> checkAdmission(String username, String ip, int onlineAccountsFromIp) {
+        return admission.checkAdmission(username, ip, onlineAccountsFromIp);
+    }
+
+    @Override
+    public DialogPreference dialogPreference(UUID uniqueId) {
+        return preferences.dialogPreference(uniqueId);
+    }
+
+    @Override
+    public CompletableFuture<AuthResult> setDialogPreference(UUID uniqueId, DialogPreference preference) {
+        return preferences.setDialogPreference(uniqueId, preference);
+    }
+
+    @Override
+    public boolean shouldUseDialog(UUID uniqueId, int clientProtocol, boolean platformSupportsDialogs) {
+        return preferences.shouldUseDialog(uniqueId, clientProtocol, platformSupportsDialogs);
+    }
+
+    @Override
+    public boolean shouldUseCommandFallback(UUID uniqueId, int clientProtocol, boolean platformSupportsDialogs) {
+        return preferences.shouldUseCommandFallback(uniqueId, clientProtocol, platformSupportsDialogs);
+    }
+
+    // Окружение
+
+    @Override
+    public EventScope events() {
+        return state.events;
+    }
+
+    @Override
+    public AuthExtensionRegistry extensions() {
+        return state.extensions;
+    }
+
+    @Override
+    public PlayerDisplay display() {
+        return state.display;
+    }
+
+    @Override
+    public AuthEnvironment platform() {
+        return state.platform;
+    }
+
+    @Override
+    public ServiceManager services() {
+        return state.services();
+    }
+
+    /** Ставит вывод для игроков от адаптера сервера. */
+    public void installDisplay(PlayerDisplay display) {
+        state.setDisplay(display);
+    }
+
+    /** Ставит окружение активного адаптера сервера. */
+    public void installPlatform(AuthEnvironment platform) {
+        state.platform = platform;
+    }
+
+    /** Пароли проверяет внешний источник (Hub), а не своя база. */
+    public void installCredentialAuthority(CredentialAuthority authority) {
+        state.credentialAuthority = authority;
+    }
+
+    /** TOTP проверяет внешний источник. */
+    public void installSecondFactorAuthority(SecondFactorAuthority authority) {
+        state.secondFactorAuthority = authority;
+    }
+
+    /** Аккаунтами и допуском управляет внешний источник. */
+    public void installCentralAccountAuthority(CentralAccountAuthority authority) {
+        state.centralAccountAuthority = authority;
+    }
+
+    // Кластер и обслуживание
+
+    /** Сбрасывает локальную сессию по событию другого узла. */
+    public void invalidateClusterSession(UUID uniqueId) {
+        state.invalidateClusterSession(uniqueId);
+    }
+
+    /** Отзывает вход по событию другого узла; игрок остаётся на сервере. */
+    public void revokeClusterSession(UUID uniqueId) {
+        state.revokeClusterSession(uniqueId);
+    }
+
+    /** Чистит просроченные блокировки, баны и незавершённые настройки TOTP. */
+    public void maintenance() {
+        state.maintenance();
+    }
+
+    public CompletableFuture<Integer> migrationWork(Supplier<Integer> work) {
+        return state.workers.submit(work);
+    }
+
+    /** Счётчики для диагностики библиотеки; данных аккаунтов и паролей здесь нет. */
+    public Map<String, Object> diagnosticSnapshot() {
+        Map<String, Integer> sessionsByStatus = new LinkedHashMap<>();
+        for (Session session : state.sessions.values()) {
+            sessionsByStatus.merge(session.status().name(), 1, Integer::sum);
+        }
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("closed", state.closed.get());
+        snapshot.put("sessions", state.sessions.size());
+        snapshot.put("joining", state.joining.size());
+        snapshot.put("sessionsByStatus", sessionsByStatus);
+        snapshot.put("pendingVerifications", state.verificationContinuations.size());
+        snapshot.put("pendingTotpSetups", state.pendingTotpSetups.size());
+        return snapshot;
+    }
+
+    @Override
+    public void close() {
+        state.close();
+    }
+}

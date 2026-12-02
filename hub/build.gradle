@@ -13,7 +13,7 @@ dependencies {
 }
 
 application {
-    mainClass = 'ru.privatenull.pnauth.hub.PnAuthHubKt'
+    mainClass = 'ru.privatenull.pnauth.hub.PnAuthHub'
 }
 
 tasks.named('shadowJar') {
@@ -22,7 +22,6 @@ tasks.named('shadowJar') {
     mergeServiceFiles()
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     filesMatching('META-INF/services/**') { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
-    filesMatching('META-INF/*.kotlin_module') { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
     manifest { attributes('Main-Class': application.mainClass.get()) }
 }
 
