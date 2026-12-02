@@ -3,6 +3,9 @@ package ru.privatenull.pnauth.event;
 import java.util.Objects;
 import java.util.UUID;
 
+/**
+ * Fired after a player account is permanently unregistered/deleted (by the player or an administrator).
+ */
 public final class UserUnregisteredEvent extends UserAuthEvent {
     private final UUID uniqueId;
     private final String username;

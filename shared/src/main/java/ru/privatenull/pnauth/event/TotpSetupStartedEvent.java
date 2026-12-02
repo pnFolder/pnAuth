@@ -3,7 +3,10 @@ package ru.privatenull.pnauth.event;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Deliberately excludes the TOTP secret and recovery codes. */
+/**
+ * Fired when a player initiates TOTP two-factor setup.
+ * Deliberately excludes the TOTP secret and recovery codes.
+ */
 public final class TotpSetupStartedEvent extends UserAuthEvent {
     private final UUID uniqueId;
     private final String username;

@@ -3,6 +3,9 @@ package ru.privatenull.pnauth.event;
 import java.util.Objects;
 import java.util.UUID;
 
+/**
+ * Fired when a player disconnects and their in-memory session state is cleared.
+ */
 public final class UserQuitEvent extends UserAuthEvent {
     private final UUID uniqueId;
     private final String username;

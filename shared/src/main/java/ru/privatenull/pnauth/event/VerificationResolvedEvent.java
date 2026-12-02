@@ -4,6 +4,9 @@ import ru.privatenull.pnauth.extension.VerificationTicket;
 
 import java.util.Objects;
 
+/**
+ * Fired when a pending {@link VerificationTicket} is approved or denied.
+ */
 public final class VerificationResolvedEvent extends AuthEvent {
     private final VerificationTicket ticket;
 

@@ -5,6 +5,10 @@ import ru.privatenull.pnauth.extension.AuthOperationContext;
 
 import java.util.Objects;
 
+/**
+ * Fired after a guarded {@link ru.privatenull.pnauth.extension.AuthOperation} finishes,
+ * providing its {@link AuthOperationContext} and resulting {@link AuthResult}.
+ */
 public final class AuthOperationCompletedEvent extends AuthEvent {
     private final AuthOperationContext context;
     private final AuthResult result;

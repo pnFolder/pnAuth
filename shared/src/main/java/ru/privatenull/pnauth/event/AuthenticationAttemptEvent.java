@@ -6,6 +6,9 @@ import ru.privatenull.pnauth.extension.AuthOperation;
 import java.util.Objects;
 import java.util.UUID;
 
+/**
+ * Fired on each password login or TOTP verification attempt, regardless of whether it succeeded or failed.
+ */
 public final class AuthenticationAttemptEvent extends UserAuthEvent {
     private final UUID uniqueId;
     private final String username;

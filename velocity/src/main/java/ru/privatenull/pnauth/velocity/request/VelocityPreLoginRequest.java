@@ -1,8 +1,6 @@
 package ru.privatenull.pnauth.velocity.request;
 
 import com.velocitypowered.api.event.connection.PreLoginEvent;
-import com.velocitypowered.api.proxy.Player;
-import com.velocitypowered.api.proxy.ProxyServer;
 import ru.privatenull.pnauth.flow.request.PreLoginRequest;
 import ru.privatenull.pnauth.message.MessageFormat;
 import ru.privatenull.pnauth.velocity.VelocityMessages;
@@ -18,18 +16,12 @@ public class VelocityPreLoginRequest implements PreLoginRequest {
     private final String ip;
     private final int onlineFromIp;
 
-    public VelocityPreLoginRequest(PreLoginEvent event, ProxyServer proxy, MessageFormat messageFormat) {
+    public VelocityPreLoginRequest(PreLoginEvent event, MessageFormat messageFormat, int onlineFromIp) {
         this.event = event;
         this.messageFormat = messageFormat;
         this.username = event.getUsername();
         this.ip = extractIp(event.getConnection().getRemoteAddress());
-        int count = 0;
-        for (Player player : proxy.getAllPlayers()) {
-            if (extractIp(player.getRemoteAddress()).equals(this.ip)) {
-                count++;
-            }
-        }
-        this.onlineFromIp = count;
+        this.onlineFromIp = onlineFromIp;
     }
 
     public static String extractIp(InetSocketAddress address) {

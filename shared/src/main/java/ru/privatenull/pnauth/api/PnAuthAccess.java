@@ -1,11 +1,11 @@
 package ru.privatenull.pnauth.api;
 
 /**
- * Единая точка входа в pnAuth для других плагинов и модулей.
- * Платформенные классы плагинов сами не дают доступа к API: они только подключают
- * свой {@link PnAuthHandle} на старте и отключают его при остановке.
+ * Single public entry point into pnAuth for external plugins and modules.
+ * Platform plugin classes do not expose the API directly; instead, they attach their active
+ * {@link PnAuthHandle} on startup and detach it on shutdown.
  *
- * Пример: {@code PnAuthAccess.handle().api().status(uuid)}.
+ * <p>Example: {@code PnAuthAccess.handle().api().status(uuid)}.
  */
 public final class PnAuthAccess {
     private static volatile PnAuthHandle current;
@@ -13,17 +13,17 @@ public final class PnAuthAccess {
     private PnAuthAccess() {
     }
 
-    /** Текущий запущенный pnAuth или null, если он не запущен. */
+    /** Returns the currently active pnAuth handle, or {@code null} if pnAuth is not running. */
     public static PnAuthHandle handle() {
         return current;
     }
 
-    /** Вызывается платформенным плагином после запуска. */
+    /** Registers the active platform handle; called by platform plugins during startup. */
     public static void attach(PnAuthHandle handle) {
         current = handle;
     }
 
-    /** Вызывается платформенным плагином при остановке. */
+    /** Unregisters the active platform handle; called by platform plugins during shutdown. */
     public static void detach(PnAuthHandle handle) {
         if (current == handle) {
             current = null;

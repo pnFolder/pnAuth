@@ -3,6 +3,9 @@ package ru.privatenull.pnauth.event;
 import java.util.Objects;
 import java.util.UUID;
 
+/**
+ * Fired when TOTP two-factor authentication is enabled (setup confirmed) or disabled for a player.
+ */
 public final class TotpStateChangedEvent extends UserAuthEvent {
     private final UUID uniqueId;
     private final String username;

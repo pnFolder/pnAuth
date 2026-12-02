@@ -3,6 +3,10 @@ package ru.privatenull.pnauth.event;
 import java.util.Objects;
 import java.util.UUID;
 
+/**
+ * Fired when a player session transitions to {@link ru.privatenull.pnauth.api.AuthStatus#AUTHENTICATED},
+ * indicating the authentication {@link Cause}.
+ */
 public final class UserAuthenticatedEvent extends UserAuthEvent {
     private final UUID uniqueId;
     private final String username;
@@ -55,12 +59,19 @@ public final class UserAuthenticatedEvent extends UserAuthEvent {
                 + ']';
     }
 
+    /** Reason why the player session became authenticated. */
     public enum Cause {
+        /** Authenticated immediately upon account registration. */
         REGISTER,
+        /** Authenticated via password verification. */
         PASSWORD,
+        /** Authenticated after completing the second-factor TOTP challenge. */
         TOTP,
+        /** Authenticated automatically via Mojang premium (online-mode) verification. */
         PREMIUM,
+        /** Authenticated via an active persisted session from the same IP. */
         SESSION,
+        /** Authenticated forcibly by an administrator ({@code /auth forcelogin}). */
         ADMIN
     }
 }

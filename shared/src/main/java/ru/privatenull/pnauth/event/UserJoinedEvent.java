@@ -5,6 +5,9 @@ import ru.privatenull.pnauth.api.AuthStatus;
 import java.util.Objects;
 import java.util.UUID;
 
+/**
+ * Fired after a player joins and their initial {@link AuthStatus} has been resolved.
+ */
 public final class UserJoinedEvent extends UserAuthEvent {
     private final UUID uniqueId;
     private final String username;

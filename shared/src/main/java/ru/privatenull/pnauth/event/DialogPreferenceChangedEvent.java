@@ -5,6 +5,9 @@ import ru.privatenull.pnauth.api.DialogPreference;
 import java.util.Objects;
 import java.util.UUID;
 
+/**
+ * Fired when a player updates their client UI dialog preference ({@link DialogPreference}).
+ */
 public final class DialogPreferenceChangedEvent extends UserAuthEvent {
     private final UUID uniqueId;
     private final String username;

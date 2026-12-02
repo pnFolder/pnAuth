@@ -3,6 +3,9 @@ package ru.privatenull.pnauth.event;
 import java.util.Objects;
 import java.util.UUID;
 
+/**
+ * Fired after an account password is changed by the player or an administrator.
+ */
 public final class PasswordChangedEvent extends UserAuthEvent {
     private final UUID uniqueId;
     private final String username;

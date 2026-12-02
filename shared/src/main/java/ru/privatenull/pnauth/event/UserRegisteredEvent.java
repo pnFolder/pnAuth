@@ -3,6 +3,9 @@ package ru.privatenull.pnauth.event;
 import java.util.Objects;
 import java.util.UUID;
 
+/**
+ * Fired after a new player account is registered (by the player or by an administrator).
+ */
 public final class UserRegisteredEvent extends UserAuthEvent {
     private final UUID uniqueId;
     private final String username;

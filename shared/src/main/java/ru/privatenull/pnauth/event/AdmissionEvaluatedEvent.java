@@ -4,6 +4,9 @@ import ru.privatenull.pnauth.api.AdmissionDecision;
 
 import java.util.Objects;
 
+/**
+ * Fired after a pre-login admission check completes for an incoming connection.
+ */
 public final class AdmissionEvaluatedEvent extends AuthEvent {
     private final String username;
     private final String ip;

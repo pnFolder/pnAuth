@@ -1,7 +1,5 @@
 package ru.privatenull.pnauth.bungee.request;
 
-import net.md_5.bungee.api.ProxyServer;
-import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.event.PreLoginEvent;
 import ru.privatenull.pnauth.bungee.BungeeMessages;
 import ru.privatenull.pnauth.flow.request.PreLoginRequest;
@@ -20,18 +18,12 @@ public class BungeePreLoginRequest implements PreLoginRequest {
     private final String ip;
     private final int onlineFromIp;
 
-    public BungeePreLoginRequest(PreLoginEvent event, ProxyServer proxy, MessageFormat messageFormat) {
+    public BungeePreLoginRequest(PreLoginEvent event, MessageFormat messageFormat, int onlineFromIp) {
         this.event = event;
         this.messageFormat = messageFormat;
         this.username = event.getConnection().getName();
         this.ip = extractIp(event.getConnection().getSocketAddress());
-        int count = 0;
-        for (ProxiedPlayer player : proxy.getPlayers()) {
-            if (extractIp(player.getAddress()).equals(this.ip)) {
-                count++;
-            }
-        }
-        this.onlineFromIp = count;
+        this.onlineFromIp = onlineFromIp;
     }
 
     public static String extractIp(SocketAddress address) {

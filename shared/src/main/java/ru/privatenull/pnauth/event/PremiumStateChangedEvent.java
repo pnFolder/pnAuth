@@ -3,6 +3,9 @@ package ru.privatenull.pnauth.event;
 import java.util.Objects;
 import java.util.UUID;
 
+/**
+ * Fired when an account's Mojang premium (online-mode) flag is enabled or disabled.
+ */
 public final class PremiumStateChangedEvent extends UserAuthEvent {
     private final UUID uniqueId;
     private final String username;

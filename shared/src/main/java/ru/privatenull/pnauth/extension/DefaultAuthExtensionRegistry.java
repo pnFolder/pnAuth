@@ -12,6 +12,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
+/**
+ * Default thread-safe {@link AuthExtensionRegistry} implementation managing prioritized policy hooks
+ * and expiring verification tickets.
+ */
 public class DefaultAuthExtensionRegistry implements AuthExtensionRegistry {
     private final Clock clock;
     private final CopyOnWriteArrayList<HookEntry> hooks = new CopyOnWriteArrayList<>();

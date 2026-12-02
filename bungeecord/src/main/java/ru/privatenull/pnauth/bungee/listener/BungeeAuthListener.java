@@ -22,6 +22,7 @@ import ru.privatenull.pnauth.command.AuthCommandService;
 import ru.privatenull.pnauth.command.CommandRoots;
 import ru.privatenull.pnauth.config.AuthConfig;
 import ru.privatenull.pnauth.flow.AuthDeadlines;
+import ru.privatenull.pnauth.flow.OnlineIpIndex;
 import ru.privatenull.pnauth.flow.PlayerConnection;
 import ru.privatenull.pnauth.flow.ProxyAuthFlow;
 import ru.privatenull.pnauth.message.AuthMessages;
@@ -46,6 +47,7 @@ public class BungeeAuthListener implements Listener, AutoCloseable {
     private final AuthDeadlines deadlines;
     private final AuthUiCoordinator ui;
     private final AuthEnvironment platform;
+    private final OnlineIpIndex onlineIps = new OnlineIpIndex();
     private final ConcurrentHashMap<UUID, TaskHandle> pendingDialogs = new ConcurrentHashMap<>();
 
     public BungeeAuthListener(
@@ -76,18 +78,23 @@ public class BungeeAuthListener implements Listener, AutoCloseable {
             platform,
             new AuthUiMessages(messages)
         );
+        for (ProxiedPlayer player : proxy.getPlayers()) {
+            onlineIps.track(player.getUniqueId(), player.getAddress());
+        }
     }
 
     @EventHandler
     public void onPreLogin(PreLoginEvent event) {
         event.registerIntent(owner);
-        flow.preLogin(new BungeePreLoginRequest(event, proxy, messages.format()))
+        int onlineFromIp = onlineIps.count(event.getConnection().getSocketAddress());
+        flow.preLogin(new BungeePreLoginRequest(event, messages.format(), onlineFromIp))
             .whenComplete((ignored, error) -> event.completeIntent(owner));
     }
 
     @EventHandler
     public void onPostLogin(PostLoginEvent event) {
         ProxiedPlayer player = event.getPlayer();
+        onlineIps.track(player.getUniqueId(), player.getAddress());
         flow.join(new PlayerConnection(player.getUniqueId(), player.getName(), BungeePreLoginRequest.extractIp(player.getAddress())));
         scheduleDialog(player);
     }
@@ -135,6 +142,7 @@ public class BungeeAuthListener implements Listener, AutoCloseable {
         }
         ui.clearSession(playerId);
         deadlines.cancel(playerId);
+        onlineIps.untrack(playerId);
         flow.quit(playerId);
     }
 
@@ -173,6 +181,7 @@ public class BungeeAuthListener implements Listener, AutoCloseable {
     public void close() {
         pendingDialogs.values().forEach(TaskHandle::cancel);
         pendingDialogs.clear();
+        onlineIps.clear();
         deadlines.close();
         ui.close();
     }

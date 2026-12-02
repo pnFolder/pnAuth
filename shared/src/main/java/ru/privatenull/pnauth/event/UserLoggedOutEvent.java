@@ -3,6 +3,9 @@ package ru.privatenull.pnauth.event;
 import java.util.Objects;
 import java.util.UUID;
 
+/**
+ * Fired when an authenticated player logs out of their session ({@code /logout}).
+ */
 public final class UserLoggedOutEvent extends UserAuthEvent {
     private final UUID uniqueId;
     private final String username;

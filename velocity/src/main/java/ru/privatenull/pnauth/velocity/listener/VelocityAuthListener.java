@@ -4,6 +4,7 @@ import com.velocitypowered.api.event.EventTask;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.command.CommandExecuteEvent;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
+import com.velocitypowered.api.event.connection.PostLoginEvent;
 import com.velocitypowered.api.event.connection.PreLoginEvent;
 import com.velocitypowered.api.event.player.KickedFromServerEvent;
 import com.velocitypowered.api.event.player.PlayerChooseInitialServerEvent;
@@ -17,6 +18,7 @@ import ru.privatenull.pnauth.command.AuthCommandService;
 import ru.privatenull.pnauth.command.CommandRoots;
 import ru.privatenull.pnauth.config.AuthConfig;
 import ru.privatenull.pnauth.flow.AuthDeadlines;
+import ru.privatenull.pnauth.flow.OnlineIpIndex;
 import ru.privatenull.pnauth.flow.ProxyAuthFlow;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.message.MessageFormat;
@@ -43,6 +45,7 @@ public class VelocityAuthListener implements AutoCloseable {
     private final ProxyAuthFlow flow;
     private final AuthDeadlines deadlines;
     private final AuthUiCoordinator ui;
+    private final OnlineIpIndex onlineIps = new OnlineIpIndex();
 
     public VelocityAuthListener(
         ProxyServer proxy,
@@ -70,13 +73,23 @@ public class VelocityAuthListener implements AutoCloseable {
             platform,
             new AuthUiMessages(messages)
         );
+        for (Player player : proxy.getAllPlayers()) {
+            onlineIps.track(player.getUniqueId(), player.getRemoteAddress());
+        }
     }
 
     @Subscribe
     public EventTask onPreLogin(PreLoginEvent event) {
+        int onlineFromIp = onlineIps.count(event.getConnection().getRemoteAddress());
         return EventTask.resumeWhenComplete(
-            flow.preLogin(new VelocityPreLoginRequest(event, proxy, messageFormat)).toCompletableFuture()
+            flow.preLogin(new VelocityPreLoginRequest(event, messageFormat, onlineFromIp)).toCompletableFuture()
         );
+    }
+
+    @Subscribe
+    public void onPostLogin(PostLoginEvent event) {
+        Player player = event.getPlayer();
+        onlineIps.track(player.getUniqueId(), player.getRemoteAddress());
     }
 
     @Subscribe
@@ -90,26 +103,30 @@ public class VelocityAuthListener implements AutoCloseable {
     public void onServerPostConnect(ServerPostConnectEvent event) {
         Player player = event.getPlayer();
         UUID playerId = player.getUniqueId();
-        String current = player.getCurrentServer()
-            .map(connection -> connection.getServerInfo().getName())
-            .orElse("");
-        int protocol = player.getProtocolVersion().getProtocol();
-
-        if (flow.isAuthServer(current)) {
-            deadlines.start(playerId, protocol);
-        } else {
+        if (!flow.isAuthServer(currentServerName(player))) {
             deadlines.cancel(playerId);
-        }
-
-        if (!flow.isAuthServer(current) || auth.isAuthenticated(playerId)) {
             return;
         }
+        int protocol = player.getProtocolVersion().getProtocol();
+        deadlines.start(playerId, protocol);
+        showAuthPrompt(player, playerId, protocol);
+    }
+
+    private void showAuthPrompt(Player player, UUID playerId, int protocol) {
         AuthStatus status = auth.status(playerId);
-        boolean dialogShown = ui.show(playerId, status, protocol);
-        boolean dialogStatus = status == AuthStatus.UNREGISTERED || status == AuthStatus.UNAUTHENTICATED;
-        if (!dialogShown && (!dialogStatus || auth.shouldUseCommandFallback(playerId, protocol, true))) {
-            player.sendMessage(VelocityMessages.component(messages.prompt(auth.status(playerId)), messageFormat));
+        if (status == AuthStatus.AUTHENTICATED || ui.show(playerId, status, protocol)) {
+            return;
         }
+        boolean usesDialogFlow = status == AuthStatus.UNREGISTERED || status == AuthStatus.UNAUTHENTICATED;
+        if (!usesDialogFlow || auth.shouldUseCommandFallback(playerId, protocol, true)) {
+            player.sendMessage(VelocityMessages.component(messages.prompt(status), messageFormat));
+        }
+    }
+
+    private static String currentServerName(Player player) {
+        return player.getCurrentServer()
+            .map(connection -> connection.getServerInfo().getName())
+            .orElse("");
     }
 
     @Subscribe
@@ -144,11 +161,13 @@ public class VelocityAuthListener implements AutoCloseable {
         UUID playerId = event.getPlayer().getUniqueId();
         ui.clearSession(playerId);
         deadlines.cancel(playerId);
+        onlineIps.untrack(playerId);
         flow.quit(playerId);
     }
 
     @Override
     public void close() {
+        onlineIps.clear();
         deadlines.close();
         ui.close();
     }

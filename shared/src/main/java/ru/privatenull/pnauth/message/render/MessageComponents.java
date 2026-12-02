@@ -116,7 +116,7 @@ public final class MessageComponents {
         return LEGACY_SECTION.serialize(component != null ? component : Component.empty());
     }
 
-    /** Строка с удобным для YAML символом &, включая HEX-последовательности. */
+    /** Строка с удобным для YAML символом {@code &}, включая HEX-последовательности. */
     public static String serializeLegacyAmpersand(Component component) {
         return LEGACY.serialize(component != null ? component : Component.empty());
     }

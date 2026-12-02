@@ -4,6 +4,10 @@ import ru.privatenull.pnauth.extension.VerificationTicket;
 
 import java.util.Objects;
 
+/**
+ * Fired when an {@link ru.privatenull.pnauth.extension.AuthPolicyHook} suspends an operation
+ * and issues a pending {@link VerificationTicket}.
+ */
 public final class VerificationRequiredEvent extends AuthEvent {
     private final VerificationTicket ticket;
 

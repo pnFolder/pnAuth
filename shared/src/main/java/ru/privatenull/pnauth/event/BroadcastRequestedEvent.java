@@ -2,6 +2,9 @@ package ru.privatenull.pnauth.event;
 
 import java.util.Objects;
 
+/**
+ * Fired when an administrator triggers {@code /auth broadcast <message>} to announce text across the network.
+ */
 public final class BroadcastRequestedEvent extends AuthEvent {
     private final String message;
 
