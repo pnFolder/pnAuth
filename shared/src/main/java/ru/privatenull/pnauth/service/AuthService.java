@@ -1,10 +1,12 @@
 package ru.privatenull.pnauth.service;
 
 import org.pnfolder.pnlibrary.api.events.bus.EventScope;
+import org.pnfolder.pnlibrary.api.events.listener.EventSubscription;
 import org.pnfolder.pnlibrary.api.services.ServiceManager;
 import ru.privatenull.pnauth.api.AddonStorage;
 import ru.privatenull.pnauth.api.AdmissionDecision;
 import ru.privatenull.pnauth.api.AuthApi;
+import ru.privatenull.pnauth.api.AuthClusterApi;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.api.AuthStatus;
 import ru.privatenull.pnauth.api.AuthUser;
@@ -14,7 +16,10 @@ import ru.privatenull.pnauth.cluster.ClusterEvent;
 import ru.privatenull.pnauth.config.settings.AuthSettings;
 import ru.privatenull.pnauth.config.settings.FeatureSettings;
 import ru.privatenull.pnauth.display.PlayerDisplay;
+import ru.privatenull.pnauth.event.ClusterMessageEvent;
+import ru.privatenull.pnauth.event.VerificationResolvedEvent;
 import ru.privatenull.pnauth.extension.AuthExtensionRegistry;
+import ru.privatenull.pnauth.extension.AuthExtensionRegistration;
 import ru.privatenull.pnauth.extension.DefaultAuthExtensionRegistry;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
 import ru.privatenull.pnauth.security.authority.AddonDataAuthority;
@@ -34,6 +39,8 @@ import ru.privatenull.pnauth.service.secondfactor.SecondFactorService;
 import ru.privatenull.pnauth.service.session.SessionService;
 import ru.privatenull.pnauth.storage.AddonDataKeys;
 import ru.privatenull.pnauth.storage.AuthRepository;
+import ru.privatenull.pnauth.verification.DefaultVerificationService;
+import ru.privatenull.pnauth.verification.VerificationService;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -46,6 +53,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Supplier;
 
 /**
@@ -63,6 +71,10 @@ public class AuthService implements AuthApi {
     private final SecondFactorService secondFactor;
     private final AdmissionService admission;
     private final DialogPreferenceService preferences;
+    private final DefaultVerificationService verification;
+    private final AuthExtensionRegistration verificationHook;
+    private final EventSubscription verificationResolvedSub;
+    private final EventSubscription verificationClusterSub;
 
     public AuthService(
             AuthRepository repository,
@@ -82,6 +94,33 @@ public class AuthService implements AuthApi {
         this.secondFactor = new SecondFactorService(state, guard, authenticator);
         this.admission = new AdmissionService(state);
         this.preferences = new DialogPreferenceService(state);
+        this.verification = new DefaultVerificationService(
+                addonStorage(DefaultVerificationService.BINDINGS_NAMESPACE),
+                addonStorage(DefaultVerificationService.LINK_CODES_NAMESPACE),
+                addonStorage(DefaultVerificationService.REQUEST_STATE_NAMESPACE),
+                events,
+                new DefaultVerificationService.ClusterBridge() {
+                    @Override
+                    public void sendToHub(String channel, UUID playerId, Map<String, String> payload) {
+                        publishClusterEvent(channel, AuthClusterApi.HUB_TARGET, playerId, payload);
+                    }
+
+                    @Override
+                    public void sendToNode(String targetNode, String channel, UUID playerId, Map<String, String> payload) {
+                        publishClusterEvent(channel, targetNode, playerId, payload);
+                    }
+                },
+                false,
+                clock,
+                background instanceof ScheduledExecutorService scheduled ? scheduled : null
+        );
+        this.verificationHook = extensions.register("pnauth:verification", -100, verification::evaluateOperation);
+        this.verificationResolvedSub = events.subscribe(VerificationResolvedEvent.class, event ->
+                verification.onChallengeResolved(event.context(), event.approved(), event.reason())
+        );
+        this.verificationClusterSub = events.subscribe(ClusterMessageEvent.class, event ->
+                verification.handleClusterEvent(event.sourceNode(), event.channel(), event.playerId(), event.payload())
+        );
     }
 
     public AuthService(
@@ -384,6 +423,16 @@ public class AuthService implements AuthApi {
         state.clusterPublisher = publisher;
     }
 
+    /** Включает делегирование 2FA-провайдеров центральному Hub (для ClusterMode.HUB). */
+    public void enableHubVerificationDelegation() {
+        verification.setDelegateToHub(true);
+    }
+
+    @Override
+    public VerificationService verification() {
+        return verification;
+    }
+
     @Override
     public AddonStorage addonStorage(String namespace) {
         return new NamespaceAddonStorage(AddonDataKeys.requireNamespace(namespace));
@@ -446,6 +495,10 @@ public class AuthService implements AuthApi {
 
     @Override
     public void close() {
+        verificationHook.close();
+        verificationResolvedSub.close();
+        verificationClusterSub.close();
+        verification.close();
         state.close();
     }
 

@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpHandler;
 import ru.privatenull.pnauth.api.AddonStorage;
 import ru.privatenull.pnauth.api.AuthClusterApi;
 import ru.privatenull.pnauth.cluster.ClusterEvent;
+import ru.privatenull.pnauth.verification.VerificationService;
 
 import java.nio.file.Path;
 import java.util.Map;
@@ -26,6 +27,9 @@ public interface HubAddonContext {
 
     /** Returns an asynchronous {@link AddonStorage} view backed directly by Hub's SQL repository. */
     AddonStorage addonStorage(String namespace);
+
+    /** Returns the structured Paper-style {@link VerificationService} running on Hub. */
+    VerificationService verification();
 
     /** Subscribes to incoming cluster events published by connected proxy nodes. */
     AutoCloseable subscribe(Consumer<ClusterEvent> listener);

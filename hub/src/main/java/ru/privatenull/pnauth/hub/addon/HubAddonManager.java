@@ -2,12 +2,15 @@ package ru.privatenull.pnauth.hub.addon;
 
 import com.sun.net.httpserver.HttpHandler;
 import ru.privatenull.pnauth.api.AddonStorage;
+import ru.privatenull.pnauth.api.AuthClusterApi;
 import ru.privatenull.pnauth.cluster.ClusterEvent;
 import ru.privatenull.pnauth.hub.client.wire.HubEventWire;
 import ru.privatenull.pnauth.hub.http.HubHttpServer;
 import ru.privatenull.pnauth.storage.AddonDataKeys;
 import ru.privatenull.pnauth.storage.AuthRecord;
 import ru.privatenull.pnauth.storage.AuthRepository;
+import ru.privatenull.pnauth.verification.DefaultVerificationService;
+import ru.privatenull.pnauth.verification.VerificationService;
 
 import java.io.IOException;
 import java.net.URL;
@@ -43,6 +46,7 @@ public final class HubAddonManager implements AutoCloseable {
     private final HubHttpServer server;
     private final Clock clock;
     private final ScheduledExecutorService scheduler;
+    private final DefaultVerificationService verification;
     private final List<HubAddon> addons = new ArrayList<>();
     private final List<AutoCloseable> subscriptions = new ArrayList<>();
     private final List<URLClassLoader> loaders = new ArrayList<>();
@@ -67,6 +71,30 @@ public final class HubAddonManager implements AutoCloseable {
             thread.setDaemon(true);
             return thread;
         });
+        this.verification = new DefaultVerificationService(
+                directStorage(DefaultVerificationService.BINDINGS_NAMESPACE),
+                directStorage(DefaultVerificationService.LINK_CODES_NAMESPACE),
+                directStorage(DefaultVerificationService.REQUEST_STATE_NAMESPACE),
+                null,
+                new DefaultVerificationService.ClusterBridge() {
+                    @Override
+                    public void sendToHub(String channel, UUID playerId, Map<String, String> payload) {
+                    }
+
+                    @Override
+                    public void sendToNode(String targetNode, String channel, UUID playerId, Map<String, String> payload) {
+                        publishHubCustomEvent(channel, targetNode, playerId, payload);
+                    }
+                },
+                false,
+                this.clock,
+                this.scheduler
+        );
+        this.subscriptions.add(server.events().subscribe(event -> {
+            if (event.type() == ClusterEvent.Type.CUSTOM && !AuthClusterApi.HUB_TARGET.equals(event.sourceNode())) {
+                verification.handleClusterEvent(event.sourceNode(), event.ticketId(), event.playerId(), event.attributes());
+            }
+        }));
     }
 
     public void loadFromDirectory() throws IOException {
@@ -119,6 +147,10 @@ public final class HubAddonManager implements AutoCloseable {
         return Collections.unmodifiableList(addons);
     }
 
+    public VerificationService verification() {
+        return verification;
+    }
+
     @Override
     public void close() {
         for (int i = addons.size() - 1; i >= 0; i--) {
@@ -127,6 +159,7 @@ public final class HubAddonManager implements AutoCloseable {
             } catch (Throwable ignored) {
             }
         }
+        verification.close();
         for (AutoCloseable subscription : subscriptions) {
             try {
                 subscription.close();
@@ -177,7 +210,12 @@ public final class HubAddonManager implements AutoCloseable {
 
         @Override
         public AddonStorage addonStorage(String namespace) {
-            return new DirectAddonStorage(AddonDataKeys.requireNamespace(namespace));
+            return directStorage(AddonDataKeys.requireNamespace(namespace));
+        }
+
+        @Override
+        public VerificationService verification() {
+            return verification;
         }
 
         @Override
@@ -207,27 +245,7 @@ public final class HubAddonManager implements AutoCloseable {
 
         @Override
         public long publishEvent(String channel, String targetNode, UUID playerId, Map<String, String> payload) {
-            String normalizedChannel = AddonDataKeys.requireBounded(
-                    channel, "channel", AddonDataKeys.MAX_NAMESPACE_LENGTH, false
-            );
-            String normalizedTarget = (targetNode != null && !targetNode.isBlank())
-                    ? AddonDataKeys.requireBounded(targetNode, "targetNode", AddonDataKeys.MAX_NAMESPACE_LENGTH, false)
-                    : null;
-            Map<String, String> copy = payload != null
-                    ? Collections.unmodifiableMap(new LinkedHashMap<>(payload))
-                    : Map.of();
-            ClusterEvent.rejectSensitiveAttributes(copy);
-            ClusterEvent event = new ClusterEvent(
-                    UUID.randomUUID(),
-                    ClusterEvent.Type.CUSTOM,
-                    hubNodeId(),
-                    normalizedTarget,
-                    playerId,
-                    normalizedChannel,
-                    Instant.ofEpochMilli(clock.millis()),
-                    copy
-            );
-            return server.events().publish(HubEventWire.from(event));
+            return publishHubCustomEvent(channel, targetNode, playerId, payload);
         }
 
         @Override
@@ -260,6 +278,34 @@ public final class HubAddonManager implements AutoCloseable {
             }
             server.registerAddonRoute("/addons/" + addonId + "/" + clean, handler);
         }
+    }
+
+    private AddonStorage directStorage(String namespace) {
+        return new DirectAddonStorage(namespace);
+    }
+
+    private long publishHubCustomEvent(String channel, String targetNode, UUID playerId, Map<String, String> payload) {
+        String normalizedChannel = AddonDataKeys.requireBounded(
+                channel, "channel", AddonDataKeys.MAX_NAMESPACE_LENGTH, false
+        );
+        String normalizedTarget = (targetNode != null && !targetNode.isBlank())
+                ? AddonDataKeys.requireBounded(targetNode, "targetNode", AddonDataKeys.MAX_NAMESPACE_LENGTH, false)
+                : null;
+        Map<String, String> copy = payload != null
+                ? Collections.unmodifiableMap(new LinkedHashMap<>(payload))
+                : Map.of();
+        ClusterEvent.rejectSensitiveAttributes(copy);
+        ClusterEvent event = new ClusterEvent(
+                UUID.randomUUID(),
+                ClusterEvent.Type.CUSTOM,
+                AuthClusterApi.HUB_TARGET,
+                normalizedTarget,
+                playerId,
+                normalizedChannel,
+                Instant.ofEpochMilli(clock.millis()),
+                copy
+        );
+        return server.events().publish(HubEventWire.from(event));
     }
 
     private final class DirectAddonStorage implements AddonStorage {

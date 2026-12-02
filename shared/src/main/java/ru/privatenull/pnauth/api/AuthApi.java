@@ -13,6 +13,7 @@ public interface AuthApi extends
         AuthDialogApi,
         AuthEventApi,
         AuthExtensionApi,
+        AuthVerificationApi,
         AuthClusterApi,
         AuthDisplayApi,
         ExtensionKernel,
