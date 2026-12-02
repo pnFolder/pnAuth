@@ -10,6 +10,9 @@ import ru.privatenull.pnauth.display.handle.DisplayHandle;
 import ru.privatenull.pnauth.display.NoopPlayerDisplay;
 import ru.privatenull.pnauth.display.PlayerDisplay;
 import ru.privatenull.pnauth.extension.AuthExtensionRegistry;
+import ru.privatenull.pnauth.message.AuthMessages;
+import ru.privatenull.pnauth.message.MessageCatalog;
+import ru.privatenull.pnauth.message.MessageFormat;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
 import ru.privatenull.pnauth.security.IpBanStore;
 import ru.privatenull.pnauth.security.authority.AddonDataAuthority;
@@ -69,6 +72,7 @@ public class AuthState implements AutoCloseable {
     public volatile CentralAccountAuthority centralAccountAuthority = null;
     public volatile AddonDataAuthority addonDataAuthority = null;
     public volatile ClusterEventPublisher clusterPublisher = null;
+    public volatile AuthMessages messages = AuthMessages.of(MessageCatalog.defaults("en"), MessageFormat.MINI_MESSAGE);
 
     @FunctionalInterface
     public interface ClusterEventPublisher {

@@ -23,6 +23,7 @@ import ru.privatenull.pnauth.event.VerificationResolvedEvent;
 import ru.privatenull.pnauth.extension.AuthExtensionRegistry;
 import ru.privatenull.pnauth.extension.AuthExtensionRegistration;
 import ru.privatenull.pnauth.extension.DefaultAuthExtensionRegistry;
+import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
 import ru.privatenull.pnauth.security.authority.AddonDataAuthority;
 import ru.privatenull.pnauth.security.authority.CentralAccountAuthority;
@@ -427,6 +428,18 @@ public class AuthService implements AuthApi {
     /** Подключает публикацию пользовательских событий между узлами кластера. */
     public void installClusterPublisher(AuthState.ClusterEventPublisher publisher) {
         state.clusterPublisher = publisher;
+    }
+
+    /** Устанавливает загруженный пакет локализованных сообщений. */
+    public void installMessages(AuthMessages messages) {
+        if (messages != null) {
+            state.messages = messages;
+        }
+    }
+
+    @Override
+    public AuthMessages messages() {
+        return state.messages;
     }
 
     /** Включает делегирование 2FA-провайдеров центральному Hub (для ClusterMode.HUB). */

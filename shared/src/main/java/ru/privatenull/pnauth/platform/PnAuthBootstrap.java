@@ -12,7 +12,9 @@ import ru.privatenull.pnauth.cluster.transport.NoopClusterTransport;
 import ru.privatenull.pnauth.cluster.transport.redis.RedisClusterTransport;
 import ru.privatenull.pnauth.command.AuthCommandService;
 import ru.privatenull.pnauth.command.AuthPlatformBridge;
+import org.pnfolder.pnlibrary.api.config.ConfigScope;
 import ru.privatenull.pnauth.config.AuthConfig;
+import ru.privatenull.pnauth.config.AuthMessagesConfiguration;
 import ru.privatenull.pnauth.config.settings.ProxySettings;
 import ru.privatenull.pnauth.dialog.PlayerDialogs;
 import ru.privatenull.pnauth.display.PlayerDisplay;
@@ -371,11 +373,24 @@ public class PnAuthBootstrap implements AutoCloseable {
                     authService.installPlatform(platformAdapter);
                 }
 
-                AuthMessages messages = AuthMessages.load(
-                    dataFolder.resolve("messages"),
-                    config.locale(),
-                    config.messageFormat()
-                );
+                AuthMessages messages;
+                ConfigScope configScope = environment.module().getConfigs();
+                if (configScope != null) {
+                    messages = new AuthMessagesConfiguration(
+                        configScope,
+                        dataFolder,
+                        config.locale(),
+                        config.messageFormat(),
+                        logger.with("component", "messages-config")
+                    ).load();
+                } else {
+                    messages = AuthMessages.load(
+                        dataFolder.resolve("messages"),
+                        config.locale(),
+                        config.messageFormat()
+                    );
+                }
+                authService.installMessages(messages);
                 AuthPlatformBridge bridge = bridgeFactory != null
                     ? Objects.requireNonNull(bridgeFactory.apply(proxySettings, messages), "authBridge")
                     : (bridgeAdapter != null ? bridgeAdapter : AuthPlatformBridge.NONE);

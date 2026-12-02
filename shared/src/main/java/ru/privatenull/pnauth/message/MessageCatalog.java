@@ -77,6 +77,10 @@ public final class MessageCatalog {
         );
         values.put("result.operation_denied", "This operation was denied by a security policy.");
         values.put("result.additional_verification_required", "Additional verification is required. Check the linked service.");
+        values.put("verification.waiting-title", "<aqua>Confirm your login</aqua>");
+        values.put("verification.waiting-subtitle", "<gray>Check {provider}</gray>");
+        values.put("verification.approved", "<green>Verification approved!</green>");
+        values.put("verification.denied", "<red>Verification denied: {reason}</red>");
         putUi(
             values,
             "You have logged out.", "Your account was deleted.", "2FA secret: {secret}", "Authenticator URI: {uri}",
@@ -177,6 +181,10 @@ public final class MessageCatalog {
         );
         values.put("result.operation_denied", "Операция запрещена дополнительной политикой безопасности.");
         values.put("result.additional_verification_required", "Требуется дополнительное подтверждение. Проверьте привязанный сервис.");
+        values.put("verification.waiting-title", "<aqua>Подтвердите вход</aqua>");
+        values.put("verification.waiting-subtitle", "<gray>Проверьте {provider}</gray>");
+        values.put("verification.approved", "<green>Вход подтверждён!</green>");
+        values.put("verification.denied", "<red>Подтверждение отклонено: {reason}</red>");
         putUi(
             values,
             "Вы вышли из аккаунта.", "Ваш аккаунт удалён.", "Секрет 2FA: {secret}", "Ссылка для приложения: {uri}",

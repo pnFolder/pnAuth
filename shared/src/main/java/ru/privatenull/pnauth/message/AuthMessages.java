@@ -27,17 +27,17 @@ public final class AuthMessages {
     }
 
     public String text(String key) {
-        Object value = values.get(key);
+        Object value = resolve(key);
         return renderer.render(value != null ? value.toString() : key);
     }
 
     public String text(String key, Map<String, String> replacements) {
-        Object value = values.get(key);
+        Object value = resolve(key);
         return renderer.render(value != null ? value.toString() : key, replacements);
     }
 
     public List<String> lines(String key) {
-        Object value = values.get(key);
+        Object value = resolve(key);
         if (value instanceof List<?> list) {
             List<String> rendered = new ArrayList<>(list.size());
             for (Object item : list) {
@@ -46,6 +46,22 @@ public final class AuthMessages {
             return List.copyOf(rendered);
         }
         return List.of(text(key));
+    }
+
+    private Object resolve(String key) {
+        if (key == null) {
+            return null;
+        }
+        Object direct = values.get(key);
+        if (direct != null) {
+            return direct;
+        }
+        String kebab = key.replace('_', '-');
+        Object kebabValue = values.get(kebab);
+        if (kebabValue != null) {
+            return kebabValue;
+        }
+        return values.get(key.replace('-', '_'));
     }
 
     public String prompt(AuthStatus status) {
@@ -58,6 +74,10 @@ public final class AuthMessages {
 
     public MessageFormat getFormat() {
         return format;
+    }
+
+    public static AuthMessages of(Map<String, Object> values, MessageFormat format) {
+        return new AuthMessages(values != null ? values : Map.of(), format != null ? format : MessageFormat.LEGACY);
     }
 
     public static AuthMessages load(String locale) throws IOException {
