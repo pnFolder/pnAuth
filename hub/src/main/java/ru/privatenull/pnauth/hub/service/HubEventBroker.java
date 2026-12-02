@@ -239,7 +239,7 @@ public class HubEventBroker implements AutoCloseable {
                             + "player_id VARCHAR(36) NULL, "
                             + "ticket_id VARCHAR(64) NULL, "
                             + "occurred_at BIGINT NOT NULL, "
-                            + "attributes_json VARCHAR(4096) NOT NULL)"
+                            + "attributes_json TEXT NOT NULL)"
             );
             try {
                 statement.executeUpdate("CREATE INDEX pnauth_hub_events_time_idx ON pnauth_hub_events (occurred_at)");

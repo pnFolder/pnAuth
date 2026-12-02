@@ -15,6 +15,7 @@ public interface AuthApi extends
         AuthExtensionApi,
         AuthVerificationApi,
         AuthClusterApi,
+        AuthMessagingApi,
         AuthDisplayApi,
         ExtensionKernel,
         AutoCloseable {

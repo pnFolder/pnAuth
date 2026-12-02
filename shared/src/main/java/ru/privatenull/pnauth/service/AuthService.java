@@ -10,9 +10,11 @@ import ru.privatenull.pnauth.api.AuthClusterApi;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.api.AuthStatus;
 import ru.privatenull.pnauth.api.AuthUser;
+import ru.privatenull.pnauth.api.ClusterMessenger;
 import ru.privatenull.pnauth.api.DialogPreference;
 import ru.privatenull.pnauth.api.TotpSetup;
 import ru.privatenull.pnauth.cluster.ClusterEvent;
+import ru.privatenull.pnauth.cluster.DefaultClusterMessenger;
 import ru.privatenull.pnauth.config.settings.AuthSettings;
 import ru.privatenull.pnauth.config.settings.FeatureSettings;
 import ru.privatenull.pnauth.display.PlayerDisplay;
@@ -71,6 +73,7 @@ public class AuthService implements AuthApi {
     private final SecondFactorService secondFactor;
     private final AdmissionService admission;
     private final DialogPreferenceService preferences;
+    private final DefaultClusterMessenger messenger;
     private final DefaultVerificationService verification;
     private final AuthExtensionRegistration verificationHook;
     private final EventSubscription verificationResolvedSub;
@@ -94,6 +97,9 @@ public class AuthService implements AuthApi {
         this.secondFactor = new SecondFactorService(state, guard, authenticator);
         this.admission = new AdmissionService(state);
         this.preferences = new DialogPreferenceService(state);
+        this.messenger = new DefaultClusterMessenger((channel, targetNode, attributes) ->
+                publishClusterEvent(channel, targetNode, null, attributes)
+        );
         this.verification = new DefaultVerificationService(
                 addonStorage(DefaultVerificationService.BINDINGS_NAMESPACE),
                 addonStorage(DefaultVerificationService.LINK_CODES_NAMESPACE),
@@ -434,6 +440,16 @@ public class AuthService implements AuthApi {
     }
 
     @Override
+    public ClusterMessenger messaging() {
+        return messenger;
+    }
+
+    /** Передаёт входящее бинарное событие кластера слушателям {@link ClusterMessenger}. */
+    public void dispatchBinaryClusterEvent(ClusterEvent event) {
+        messenger.dispatch(event);
+    }
+
+    @Override
     public AddonStorage addonStorage(String namespace) {
         return new NamespaceAddonStorage(AddonDataKeys.requireNamespace(namespace));
     }
@@ -499,6 +515,7 @@ public class AuthService implements AuthApi {
         verificationResolvedSub.close();
         verificationClusterSub.close();
         verification.close();
+        messenger.clear();
         state.close();
     }
 

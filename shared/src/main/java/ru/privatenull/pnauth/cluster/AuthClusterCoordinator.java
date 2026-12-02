@@ -76,7 +76,9 @@ public class AuthClusterCoordinator implements AutoCloseable {
         auth.installClusterPublisher(this::publishCustom);
         clusterSubscription = transport.subscribe(event -> {
             if (event.type() == ClusterEvent.Type.CUSTOM) {
-                if (event.ticketId() != null && !event.ticketId().isBlank()) {
+                if (DefaultClusterMessenger.isBinary(event)) {
+                    auth.dispatchBinaryClusterEvent(event);
+                } else if (event.ticketId() != null && !event.ticketId().isBlank()) {
                     auth.events().callEvent(new ClusterMessageEvent(
                             event.sourceNode(),
                             event.targetNode(),

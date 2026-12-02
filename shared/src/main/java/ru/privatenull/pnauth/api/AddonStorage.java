@@ -1,7 +1,9 @@
 package ru.privatenull.pnauth.api;
 
 import java.time.Duration;
+import java.util.Base64;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -80,5 +82,51 @@ public interface AddonStorage {
     /** Deletes a global (non-owner-scoped) value stored under the given key. */
     default CompletableFuture<Boolean> delete(String key) {
         return delete("", key);
+    }
+
+    /** Encodes and stores raw bytes under the given owner and key with an optional time-to-live. */
+    default CompletableFuture<Void> putBytes(String owner, String key, byte[] value, Duration ttl) {
+        Objects.requireNonNull(value, "value");
+        return put(owner, key, Base64.getEncoder().encodeToString(value), ttl);
+    }
+
+    /** Encodes and stores persistent raw bytes under the given owner and key. */
+    default CompletableFuture<Void> putBytes(String owner, String key, byte[] value) {
+        return putBytes(owner, key, value, null);
+    }
+
+    /** Encodes and stores raw bytes for the given player UUID and key with an optional time-to-live. */
+    default CompletableFuture<Void> putBytes(UUID owner, String key, byte[] value, Duration ttl) {
+        return putBytes(owner.toString(), key, value, ttl);
+    }
+
+    /** Encodes and stores persistent raw bytes for the given player UUID and key. */
+    default CompletableFuture<Void> putBytes(UUID owner, String key, byte[] value) {
+        return putBytes(owner.toString(), key, value, null);
+    }
+
+    /** Encodes and stores global raw bytes under the given key with an optional time-to-live. */
+    default CompletableFuture<Void> putBytes(String key, byte[] value, Duration ttl) {
+        return putBytes("", key, value, ttl);
+    }
+
+    /** Encodes and stores persistent global raw bytes under the given key. */
+    default CompletableFuture<Void> putBytes(String key, byte[] value) {
+        return putBytes("", key, value, null);
+    }
+
+    /** Reads and decodes raw bytes stored under the specified owner and key. */
+    default CompletableFuture<Optional<byte[]>> getBytes(String owner, String key) {
+        return get(owner, key).thenApply(opt -> opt.map(raw -> Base64.getDecoder().decode(raw)));
+    }
+
+    /** Reads and decodes raw bytes stored for the given player UUID and key. */
+    default CompletableFuture<Optional<byte[]>> getBytes(UUID owner, String key) {
+        return getBytes(owner.toString(), key);
+    }
+
+    /** Reads and decodes global raw bytes stored under the given key. */
+    default CompletableFuture<Optional<byte[]>> getBytes(String key) {
+        return getBytes("", key);
     }
 }

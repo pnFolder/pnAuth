@@ -3,7 +3,9 @@ package ru.privatenull.pnauth.hub.addon;
 import com.sun.net.httpserver.HttpHandler;
 import ru.privatenull.pnauth.api.AddonStorage;
 import ru.privatenull.pnauth.api.AuthClusterApi;
+import ru.privatenull.pnauth.api.ClusterMessenger;
 import ru.privatenull.pnauth.cluster.ClusterEvent;
+import ru.privatenull.pnauth.cluster.DefaultClusterMessenger;
 import ru.privatenull.pnauth.hub.client.wire.HubEventWire;
 import ru.privatenull.pnauth.hub.http.HubHttpServer;
 import ru.privatenull.pnauth.storage.AddonDataKeys;
@@ -46,6 +48,7 @@ public final class HubAddonManager implements AutoCloseable {
     private final HubHttpServer server;
     private final Clock clock;
     private final ScheduledExecutorService scheduler;
+    private final DefaultClusterMessenger messenger;
     private final DefaultVerificationService verification;
     private final List<HubAddon> addons = new ArrayList<>();
     private final List<AutoCloseable> subscriptions = new ArrayList<>();
@@ -71,6 +74,9 @@ public final class HubAddonManager implements AutoCloseable {
             thread.setDaemon(true);
             return thread;
         });
+        this.messenger = new DefaultClusterMessenger((channel, targetNode, attributes) ->
+                publishHubCustomEvent(channel, targetNode, null, attributes)
+        );
         this.verification = new DefaultVerificationService(
                 directStorage(DefaultVerificationService.BINDINGS_NAMESPACE),
                 directStorage(DefaultVerificationService.LINK_CODES_NAMESPACE),
@@ -92,7 +98,9 @@ public final class HubAddonManager implements AutoCloseable {
         );
         this.subscriptions.add(server.events().subscribe(event -> {
             if (event.type() == ClusterEvent.Type.CUSTOM && !AuthClusterApi.HUB_TARGET.equals(event.sourceNode())) {
-                verification.handleClusterEvent(event.sourceNode(), event.ticketId(), event.playerId(), event.attributes());
+                if (!messenger.dispatch(event)) {
+                    verification.handleClusterEvent(event.sourceNode(), event.ticketId(), event.playerId(), event.attributes());
+                }
             }
         }));
     }
@@ -151,6 +159,10 @@ public final class HubAddonManager implements AutoCloseable {
         return verification;
     }
 
+    public ClusterMessenger messaging() {
+        return messenger;
+    }
+
     @Override
     public void close() {
         for (int i = addons.size() - 1; i >= 0; i--) {
@@ -160,6 +172,7 @@ public final class HubAddonManager implements AutoCloseable {
             }
         }
         verification.close();
+        messenger.clear();
         for (AutoCloseable subscription : subscriptions) {
             try {
                 subscription.close();
@@ -216,6 +229,11 @@ public final class HubAddonManager implements AutoCloseable {
         @Override
         public VerificationService verification() {
             return verification;
+        }
+
+        @Override
+        public ClusterMessenger messaging() {
+            return messenger;
         }
 
         @Override

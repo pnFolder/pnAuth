@@ -3,6 +3,7 @@ package ru.privatenull.pnauth.hub.addon;
 import com.sun.net.httpserver.HttpHandler;
 import ru.privatenull.pnauth.api.AddonStorage;
 import ru.privatenull.pnauth.api.AuthClusterApi;
+import ru.privatenull.pnauth.api.ClusterMessenger;
 import ru.privatenull.pnauth.cluster.ClusterEvent;
 import ru.privatenull.pnauth.verification.VerificationService;
 
@@ -30,6 +31,9 @@ public interface HubAddonContext {
 
     /** Returns the structured Paper-style {@link VerificationService} running on Hub. */
     VerificationService verification();
+
+    /** Returns the simple byte-array {@link ClusterMessenger} for exchanging raw bytes with proxies. */
+    ClusterMessenger messaging();
 
     /** Subscribes to incoming cluster events published by connected proxy nodes. */
     AutoCloseable subscribe(Consumer<ClusterEvent> listener);

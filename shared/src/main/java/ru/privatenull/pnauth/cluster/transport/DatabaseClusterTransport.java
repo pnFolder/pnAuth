@@ -238,7 +238,7 @@ public class DatabaseClusterTransport implements ClusterTransport {
                     "CREATE TABLE IF NOT EXISTS pnauth_cluster_events ("
                             + "event_id VARCHAR(36) PRIMARY KEY, event_type VARCHAR(64) NOT NULL, "
                             + "source_node VARCHAR(64) NOT NULL, target_node VARCHAR(64), player_id VARCHAR(36), ticket_id VARCHAR(64), "
-                            + "occurred_at BIGINT NOT NULL, attributes_json VARCHAR(4096) NOT NULL)"
+                            + "occurred_at BIGINT NOT NULL, attributes_json TEXT NOT NULL)"
             );
             try {
                 statement.executeUpdate("ALTER TABLE pnauth_cluster_events ADD COLUMN target_node VARCHAR(64)");

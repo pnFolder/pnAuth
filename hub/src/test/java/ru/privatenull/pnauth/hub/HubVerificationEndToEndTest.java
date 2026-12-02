@@ -128,7 +128,7 @@ class HubVerificationEndToEndTest {
             );
             try (addonManager;
                  proxyAuth;
-                 HubApiClient hubClient = new HubApiClient(new ClusterSettings.Hub(baseUrl, "proxy-1", secret, 2000), proxyExec);
+                 HubApiClient hubClient = new HubApiClient(new ClusterSettings.Hub(baseUrl, "proxy-1", secret, 2000));
                  HubClusterTransport transport = new HubClusterTransport(hubClient, "proxy-1");
                  AuthClusterCoordinator coordinator = new AuthClusterCoordinator("proxy-1", proxyAuth, transport, dir.resolve("outbox"), proxyExec)) {
                 HubCredentialAuthority authority = new HubCredentialAuthority(hubClient);

@@ -8,6 +8,8 @@ import ru.privatenull.pnauth.hub.client.wire.HubEventWire;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -24,6 +26,7 @@ public class HubClusterTransport implements ClusterTransport {
     private final ExecutorService executor;
 
     private volatile long sequence = -1L;
+    private volatile CompletableFuture<HubEventBatch> activePoll;
 
     public HubClusterTransport(HubApiClient client, String nodeId) {
         this(client, nodeId, null, null);
@@ -70,7 +73,10 @@ public class HubClusterTransport implements ClusterTransport {
     private void pollLoop() {
         while (running.get()) {
             try {
-                HubEventBatch batch = client.pollEvents(sequence, nodeId).join();
+                CompletableFuture<HubEventBatch> poll = client.pollEvents(sequence, nodeId);
+                activePoll = poll;
+                HubEventBatch batch = poll.join();
+                activePoll = null;
                 sequence = batch.lastSequence;
                 List<HubEventWire> wires = batch.events;
                 if (wires != null) {
@@ -91,6 +97,10 @@ public class HubClusterTransport implements ClusterTransport {
                     }
                 }
                 healthy.set(true);
+            } catch (CancellationException ignored) {
+                if (!running.get()) {
+                    break;
+                }
             } catch (Exception failure) {
                 healthy.set(false);
                 if (running.get() && logger != null) {
@@ -116,6 +126,10 @@ public class HubClusterTransport implements ClusterTransport {
     @Override
     public void close() {
         running.set(false);
+        CompletableFuture<HubEventBatch> poll = activePoll;
+        if (poll != null) {
+            poll.cancel(true);
+        }
         executor.shutdownNow();
         listeners.clear();
     }

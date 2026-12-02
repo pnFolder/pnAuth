@@ -106,6 +106,28 @@ class AuthClusterCoordinatorTest {
                 } finally {
                     targetedSub.close();
                 }
+
+                // Binary ClusterMessenger: node-a -> node-b -> reply back to node-a
+                CountDownLatch binLatch = new CountDownLatch(1);
+                AtomicReference<byte[]> replyBytes = new AtomicReference<>();
+                var nodeBListen = nodeB.messaging().listen("my:bin", msg -> {
+                    byte[] payload = msg.data();
+                    msg.reply(new byte[]{(byte) (payload[0] + 1), (byte) (payload[1] + 1)});
+                });
+                var nodeAListen = nodeA.messaging().listen("my:bin", (from, data) -> {
+                    if ("node-b".equals(from)) {
+                        replyBytes.set(data);
+                        binLatch.countDown();
+                    }
+                });
+                try {
+                    nodeA.messaging().send("node-b", "my:bin", new byte[]{10, 20});
+                    assertTrue(binLatch.await(4, TimeUnit.SECONDS));
+                    org.junit.jupiter.api.Assertions.assertArrayEquals(new byte[]{11, 21}, replyBytes.get());
+                } finally {
+                    nodeBListen.close();
+                    nodeAListen.close();
+                }
             } finally {
                 subscription.close();
             }
