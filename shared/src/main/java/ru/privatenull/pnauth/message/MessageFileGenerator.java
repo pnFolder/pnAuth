@@ -1,5 +1,8 @@
 package ru.privatenull.pnauth.message;
 
+import ru.privatenull.pnauth.message.render.MessageRenderer;
+import ru.privatenull.pnauth.message.render.MessageRenderers;
+
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.Yaml;
 import java.io.IOException;

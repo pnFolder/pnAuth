@@ -2,7 +2,7 @@ package ru.privatenull.pnauth.ui;
 
 import net.kyori.adventure.text.Component;
 import ru.privatenull.pnauth.message.AuthMessages;
-import ru.privatenull.pnauth.message.MessageComponents;
+import ru.privatenull.pnauth.message.render.MessageComponents;
 
 import java.util.Map;
 

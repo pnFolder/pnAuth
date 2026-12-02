@@ -8,11 +8,8 @@ import org.pnfolder.pnlibrary.api.network.NetworkServer;
 import ru.privatenull.pnauth.command.AuthPlatformBridge;
 import ru.privatenull.pnauth.config.settings.ProxySettings;
 import ru.privatenull.pnauth.message.AuthMessages;
-import ru.privatenull.pnauth.message.MessageComponents;
-import ru.privatenull.pnauth.routing.ServerBalancerFactory;
+import ru.privatenull.pnauth.message.render.MessageComponents;
 
-import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
@@ -60,15 +57,8 @@ public class ProxyAuthActions implements AuthPlatformBridge {
         if (!settings.hasBackendServer()) {
             return;
         }
-        String host = virtualHost.apply(uniqueId);
-        String forced = host != null ? settings.forcedHosts().get(host.toLowerCase(Locale.ROOT)) : null;
-        List<String> targets = forced != null ? List.of(forced) : settings.getEffectiveBackendServers();
-        String selected = ServerBalancerFactory.create(
-            settings.balancerMode(),
-            settings.maxPlayersPerServer(),
-            settings.serverLimits()
-        ).selectServer(targets, proxy).orElse(settings.backendServer());
-        NetworkServer target = proxy.server(selected);
+        String selected = ProxyAuthFlow.selectBackendServer(settings, proxy, virtualHost.apply(uniqueId));
+        NetworkServer target = selected != null ? proxy.server(selected) : null;
         if (target == null) {
             player.disconnect(component("access.backend_missing"));
             return;

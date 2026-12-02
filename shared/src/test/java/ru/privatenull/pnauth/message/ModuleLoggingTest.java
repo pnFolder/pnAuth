@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.message;
 
+import ru.privatenull.pnauth.message.render.MessageComponents;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.pnfolder.pnlibrary.api.logging.LogLevel;

@@ -3,7 +3,6 @@ package ru.privatenull.pnauth.platform;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import org.pnfolder.pnlibrary.api.network.NetworkProxy;
 import org.pnfolder.pnlibrary.api.network.NetworkServer;
-import ru.privatenull.pnauth.access.AuthAccessService;
 import ru.privatenull.pnauth.cluster.AuthClusterCoordinator;
 import ru.privatenull.pnauth.cluster.ClusterMode;
 import ru.privatenull.pnauth.cluster.transport.ClusterTransport;
@@ -18,7 +17,7 @@ import ru.privatenull.pnauth.config.settings.ProxySettings;
 import ru.privatenull.pnauth.dialog.PlayerDialogs;
 import ru.privatenull.pnauth.display.PlayerDisplay;
 import ru.privatenull.pnauth.extension.DefaultAuthExtensionRegistry;
-import ru.privatenull.pnauth.flow.AuthLifecycleCoordinator;
+import ru.privatenull.pnauth.flow.ProxyAuthFlow;
 import ru.privatenull.pnauth.hub.client.HubApiClient;
 import ru.privatenull.pnauth.hub.client.HubCredentialAuthority;
 import ru.privatenull.pnauth.limbo.LimboServer;
@@ -27,7 +26,6 @@ import ru.privatenull.pnauth.limbo.LimboServerProvider;
 import ru.privatenull.pnauth.limbo.LimboServerRegistry;
 import ru.privatenull.pnauth.limbo.picolimbo.PicoLimboProvider;
 import ru.privatenull.pnauth.message.AuthMessages;
-import ru.privatenull.pnauth.platform.adapter.PlatformLimboAdapter;
 import ru.privatenull.pnauth.security.totp.TotpKeyStore;
 import ru.privatenull.pnauth.security.totp.TotpService;
 import ru.privatenull.pnauth.service.AuthService;
@@ -43,9 +41,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
 /**
@@ -64,8 +62,7 @@ public class PnAuthBootstrap implements AutoCloseable {
     public final AuthPlatformBridge authBridge;
     public final AuthMigrationService migration;
     public final AuthCommandService commandService;
-    public final AuthAccessService accessService;
-    public final AuthLifecycleCoordinator lifecycleCoordinator;
+    public final ProxyAuthFlow proxyFlow;
     public final AuthEnvironment platform;
     public final NetworkProxy proxy;
 
@@ -86,8 +83,7 @@ public class PnAuthBootstrap implements AutoCloseable {
         AuthPlatformBridge authBridge,
         AuthMigrationService migration,
         AuthCommandService commandService,
-        AuthAccessService accessService,
-        AuthLifecycleCoordinator lifecycleCoordinator,
+        ProxyAuthFlow proxyFlow,
         AuthEnvironment platform,
         NetworkProxy proxy
     ) {
@@ -102,70 +98,9 @@ public class PnAuthBootstrap implements AutoCloseable {
         this.authBridge = authBridge;
         this.migration = migration;
         this.commandService = commandService;
-        this.accessService = accessService;
-        this.lifecycleCoordinator = lifecycleCoordinator;
+        this.proxyFlow = proxyFlow;
         this.platform = platform;
         this.proxy = proxy;
-    }
-
-    public Path dataFolder() {
-        return dataFolder;
-    }
-
-    public PnLogger logger() {
-        return logger;
-    }
-
-    public AuthConfig config() {
-        return config;
-    }
-
-    public ProxySettings proxySettings() {
-        return proxySettings;
-    }
-
-    public LimboServer limbo() {
-        return limbo;
-    }
-
-    public JdbcAuthRepository repository() {
-        return repository;
-    }
-
-    public AuthService authService() {
-        return authService;
-    }
-
-    public AuthMessages messages() {
-        return messages;
-    }
-
-    public AuthPlatformBridge authBridge() {
-        return authBridge;
-    }
-
-    public AuthMigrationService migration() {
-        return migration;
-    }
-
-    public AuthCommandService commandService() {
-        return commandService;
-    }
-
-    public AuthAccessService accessService() {
-        return accessService;
-    }
-
-    public AuthLifecycleCoordinator lifecycleCoordinator() {
-        return lifecycleCoordinator;
-    }
-
-    public AuthEnvironment platform() {
-        return platform;
-    }
-
-    public NetworkProxy proxy() {
-        return proxy;
     }
 
     @Override
@@ -227,7 +162,7 @@ public class PnAuthBootstrap implements AutoCloseable {
         private PlayerDisplay displayAdapter;
         private PlayerDialogs dialogAdapter;
         private AuthPlatformBridge bridgeAdapter;
-        private PlatformLimboAdapter limboAdapter;
+        private BiFunction<ProxySettings, AuthMessages, AuthPlatformBridge> bridgeFactory;
         private NetworkProxy proxyAdapter;
         private LimboServer retainedLimbo;
         private final List<LimboServerProvider> limboProviders = new ArrayList<>(List.of(new PicoLimboProvider()));
@@ -259,11 +194,13 @@ public class PnAuthBootstrap implements AutoCloseable {
 
         public Builder authBridge(AuthPlatformBridge bridge) {
             this.bridgeAdapter = bridge;
+            this.bridgeFactory = null;
             return this;
         }
 
-        public Builder limbo(PlatformLimboAdapter limbo) {
-            this.limboAdapter = limbo;
+        public Builder authBridge(BiFunction<ProxySettings, AuthMessages, AuthPlatformBridge> bridgeFactory) {
+            this.bridgeFactory = bridgeFactory;
+            this.bridgeAdapter = null;
             return this;
         }
 
@@ -328,8 +265,6 @@ public class PnAuthBootstrap implements AutoCloseable {
                                 NetworkServer route = network.addServer(config.limbo().serverName(), address);
                                 resources.own(() -> network.removeServer(route));
                             }
-                        } else if (limboAdapter != null) {
-                            limboAdapter.registerRoute(config.limbo().serverName(), created.host(), created.port());
                         }
 
                         logger.info(
@@ -439,25 +374,14 @@ public class PnAuthBootstrap implements AutoCloseable {
                     config.locale(),
                     config.messageFormat()
                 );
-                AuthPlatformBridge bridge = bridgeAdapter != null ? bridgeAdapter : new AuthPlatformBridge() {
-                    @Override
-                    public void authenticated(UUID uniqueId) {
-                    }
-
-                    @Override
-                    public void loggedOut(UUID uniqueId) {
-                    }
-
-                    @Override
-                    public void accountDeleted(UUID uniqueId) {
-                    }
-                };
+                AuthPlatformBridge bridge = bridgeFactory != null
+                    ? Objects.requireNonNull(bridgeFactory.apply(proxySettings, messages), "authBridge")
+                    : (bridgeAdapter != null ? bridgeAdapter : AuthPlatformBridge.NONE);
                 AuthMigrationService migration = resources.own(new AuthMigrationService(repository, authService::migrationWork));
                 AuthCommandService commandService = resources.own(
                     new AuthCommandService(authService, messages, bridge, migration, config.features())
                 );
-                AuthAccessService accessService = new AuthAccessService(authService, proxySettings, config.access(), messages);
-                AuthLifecycleCoordinator lifecycleCoordinator = new AuthLifecycleCoordinator(authService, accessService);
+                ProxyAuthFlow proxyFlow = new ProxyAuthFlow(authService, proxySettings, config.access(), messages, proxyAdapter);
 
                 logger.info("pnAuth core services initialized successfully.");
 
@@ -473,8 +397,7 @@ public class PnAuthBootstrap implements AutoCloseable {
                     bridge,
                     migration,
                     commandService,
-                    accessService,
-                    lifecycleCoordinator,
+                    proxyFlow,
                     platformAdapter,
                     proxyAdapter
                 );

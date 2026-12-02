@@ -1,5 +1,8 @@
 package ru.privatenull.pnauth.message;
 
+import ru.privatenull.pnauth.message.render.MessageRenderer;
+import ru.privatenull.pnauth.message.render.MessageRenderers;
+
 import ru.privatenull.pnauth.api.AuthStatus;
 import ru.privatenull.pnauth.config.yaml.SafeYaml;
 import java.io.IOException;

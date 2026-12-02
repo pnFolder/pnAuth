@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.paper;
 
+import ru.privatenull.pnauth.paper.listener.PnLibraryLifecycleListener;
+
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -65,7 +67,7 @@ public class PnAuthPaperPlugin extends JavaPlugin {
             return;
         }
         PnLibraryRuntime connected = connectPnLibrary();
-        PnAuthPaperRuntime created = PnAuthPaperRuntime.builder().plugin(this).build().library(connected.context());
+        PnAuthPaperRuntime created = new PnAuthPaperRuntime(this).library(connected.context());
         runtime = created;
         PnAuthAccess.attach(created);
         created.observeApi(connected::bindApi);
@@ -97,7 +99,7 @@ public class PnAuthPaperPlugin extends JavaPlugin {
         }
     }
 
-    void closePnLibrary() {
+    public void closePnLibrary() {
         PnLibraryRuntime closing = pnLibrary;
         if (closing == null) {
             return;

@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.paper;
 
+import ru.privatenull.pnauth.paper.listener.PaperAccessListener;
+
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
@@ -27,7 +29,6 @@ import ru.privatenull.pnauth.display.AuthDisplay;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
 import ru.privatenull.pnauth.platform.PnAuthBootstrap;
-import ru.privatenull.pnauth.platform.adapter.DeferredAuthBridgeAdapter;
 import ru.privatenull.pnauth.transport.packetevents.PacketEventsPlayerDialogs;
 import ru.privatenull.pnauth.ui.AuthUiCoordinator;
 import ru.privatenull.pnauth.ui.AuthUiMessages;
@@ -64,8 +65,8 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
     private AuthMessages runtimeMessages;
     private final ConcurrentHashMap<UUID, Location> originalLocations = new ConcurrentHashMap<>();
 
-    private PnAuthPaperRuntime(JavaPlugin plugin) {
-        this.plugin = plugin;
+    public PnAuthPaperRuntime(JavaPlugin plugin) {
+        this.plugin = Objects.requireNonNull(plugin, "plugin");
     }
 
     private PnLogger log() {
@@ -128,29 +129,17 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
             );
             this.platform = paperPlatform;
 
-            AuthMessages messages = AuthMessages.load(
-                dataFolder.resolve("messages"),
-                config.locale(),
-                config.messageFormat()
-            );
-
-            // Paper side-effects requested by shared authentication events
-            PaperAuthActions actions = new PaperAuthActions(
-                plugin,
-                messages,
-                Objects.requireNonNull(libraryContext),
-                this::teleportAfterAuthentication
-            );
-            DeferredAuthBridgeAdapter bridge = new DeferredAuthBridgeAdapter();
-            bridge.bind(actions);
-
             PnAuthBootstrap boot = PnAuthBootstrap.builder()
                 .dataFolder(dataFolder)
                 .configuration(config)
                 .platform(paperPlatform)
                 .display(paperDisplay)
                 .dialogs(paperDialogs)
-                .authBridge(bridge)
+                .authBridge((ignored, messages) -> new PaperAuthActions(
+                    messages,
+                    Objects.requireNonNull(libraryContext),
+                    this::teleportAfterAuthentication
+                ))
                 .build();
             this.bootstrap = boot;
             apiObserver.accept(boot.authService);
@@ -390,26 +379,5 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
         }
         long ticks = Math.max((settings.successDelayMillis() + 49L) / 50L, 1L);
         schedule(player, Duration.ofMillis(ticks * 50), () -> player.teleportAsync(target));
-    }
-
-    public static Builder builder() {
-        return new Builder();
-    }
-
-    public static final class Builder {
-        private JavaPlugin plugin;
-
-        public Builder plugin(JavaPlugin plugin) {
-            this.plugin = plugin;
-            return this;
-        }
-
-        public PnAuthPaperRuntime build() {
-            JavaPlugin p = this.plugin;
-            if (p == null) {
-                throw new IllegalStateException("plugin must be specified");
-            }
-            return new PnAuthPaperRuntime(p);
-        }
     }
 }

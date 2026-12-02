@@ -1,11 +1,11 @@
 package ru.privatenull.pnauth.service.verification;
 
 import org.pnfolder.pnlibrary.api.plugin.ModuleContext;
-import ru.privatenull.pnauth.display.ActionBarOptions;
-import ru.privatenull.pnauth.display.BossBarColor;
-import ru.privatenull.pnauth.display.BossBarOptions;
-import ru.privatenull.pnauth.display.BossBarOverlay;
-import ru.privatenull.pnauth.display.DisplayHandle;
+import ru.privatenull.pnauth.display.model.ActionBarOptions;
+import ru.privatenull.pnauth.display.model.BossBarColor;
+import ru.privatenull.pnauth.display.model.BossBarOptions;
+import ru.privatenull.pnauth.display.model.BossBarOverlay;
+import ru.privatenull.pnauth.display.handle.DisplayHandle;
 import ru.privatenull.pnauth.display.PlayerDisplay;
 import ru.privatenull.pnauth.event.VerificationRequiredEvent;
 import ru.privatenull.pnauth.event.VerificationResolvedEvent;

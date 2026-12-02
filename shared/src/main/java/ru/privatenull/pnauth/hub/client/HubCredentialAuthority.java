@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.hub.client;
 
+import ru.privatenull.pnauth.hub.client.wire.HubCredentialResult;
+
 import ru.privatenull.pnauth.api.AdmissionDecision;
 import ru.privatenull.pnauth.api.TotpSetup;
 import ru.privatenull.pnauth.security.authority.CentralAccountAuthority;

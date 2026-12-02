@@ -1,5 +1,8 @@
 package ru.privatenull.pnauth.message;
 
+import ru.privatenull.pnauth.message.render.MessageComponents;
+import ru.privatenull.pnauth.message.render.MessageRenderers;
+
 import net.kyori.adventure.text.Component;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

@@ -13,7 +13,7 @@ import org.pnfolder.pnlibrary.api.tasks.TaskHandle;
 import org.pnfolder.pnlibrary.api.tasks.spec.TaskExecution;
 import org.pnfolder.pnlibrary.api.tasks.spec.TaskSpec;
 import ru.privatenull.pnauth.api.AuthApi;
-import ru.privatenull.pnauth.message.MessageComponents;
+import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.service.AuthService;
 import ru.privatenull.pnauth.velocity.PnAuthBuild;
 
@@ -38,7 +38,6 @@ public class PnLibraryRuntime implements AutoCloseable {
         PlatformType.BUNGEECORD, 35051,
         PlatformType.VELOCITY, 35052
     );
-    private static final String FASTSTATS_TOKEN = "0ae096b755bac35d7d14ed4c3e47110e";
     private static final String POLICY_SOURCE =
         "https://raw.githubusercontent.com/pnFolder/pnlibrary-policy/main/.pnlibrary/policies/PnAuthPolicy.java";
     private static final String ARTIFACT_PATTERN = "(?i)^pnAuth-[0-9].*[.]jar$";

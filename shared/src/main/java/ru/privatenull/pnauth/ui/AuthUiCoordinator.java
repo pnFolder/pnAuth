@@ -22,10 +22,10 @@ import ru.privatenull.pnauth.dialog.AuthDialogFormFactory;
 import ru.privatenull.pnauth.dialog.CustomActionTransport;
 import ru.privatenull.pnauth.dialog.DialogHandle;
 import ru.privatenull.pnauth.display.ProcessingTitleAnimation;
-import ru.privatenull.pnauth.display.TitleHandle;
-import ru.privatenull.pnauth.display.TitleOptions;
+import ru.privatenull.pnauth.display.handle.TitleHandle;
+import ru.privatenull.pnauth.display.model.TitleOptions;
 import ru.privatenull.pnauth.message.AuthMessages;
-import ru.privatenull.pnauth.message.MessageComponents;
+import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
 import ru.privatenull.pnauth.security.ClickCaptchaService;
 

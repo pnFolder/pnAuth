@@ -22,7 +22,7 @@ public class PnAuthBungeePlugin extends Plugin {
             getLogger().log(Level.WARNING, "Не удалось подготовить pnLibrary; pnAuth требует pnLibrary для запуска.", failure);
             pnLibraryReady = false;
         }
-        PnAuthBungeeRuntime created = PnAuthBungeeRuntime.builder().plugin(this).build();
+        PnAuthBungeeRuntime created = new PnAuthBungeeRuntime(this);
         runtime = created.onLoad() ? created : null;
         if (runtime != null) {
             PnAuthAccess.attach(runtime);

@@ -1,7 +1,6 @@
 package ru.privatenull.pnauth.velocity;
 
 import com.github.retrooper.packetevents.PacketEvents;
-import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import net.kyori.adventure.text.Component;
@@ -15,31 +14,25 @@ import ru.privatenull.pnauth.api.PnAuthHandle;
 import ru.privatenull.pnauth.command.AuthCommands;
 import ru.privatenull.pnauth.config.AuthConfig;
 import ru.privatenull.pnauth.config.PnAuthConfiguration;
-import ru.privatenull.pnauth.config.settings.ProxySettings;
-import ru.privatenull.pnauth.config.settings.ServerTargetType;
 import ru.privatenull.pnauth.dependency.PacketEventsBootstrap;
 import ru.privatenull.pnauth.display.AuthDisplay;
 import ru.privatenull.pnauth.flow.ProxyAuthActions;
+import ru.privatenull.pnauth.flow.ProxyAuthFlow;
 import ru.privatenull.pnauth.limbo.LimboServer;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
 import ru.privatenull.pnauth.platform.PnAuthBootstrap;
-import ru.privatenull.pnauth.platform.adapter.DeferredAuthBridgeAdapter;
 import ru.privatenull.pnauth.transport.packetevents.PacketEventsPlayerDialogs;
-import ru.privatenull.pnauth.velocity.dialog.VelocityDialogCoordinator;
+import ru.privatenull.pnauth.velocity.listener.VelocityAuthListener;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
- * Velocity runtime wiring for pnAuth.
- *
- * Keeps `PnAuthVelocityPlugin` minimal: the plugin delegates lifecycle and getters to this class.
+ * Жизненный цикл и wiring pnAuth на Velocity.
  */
 public class PnAuthVelocityRuntime implements PnAuthHandle {
     private final Object owner;
@@ -52,19 +45,16 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
 
     private PnAuthBootstrap bootstrap;
     private AuthCommands commandRegistrar;
-    private ProxyAuthActions actions;
-    private VelocityAuthTasks authTasks;
     private VelocityAuthListener authListener;
-    private VelocityDialogCoordinator dialogs;
     private AuthDisplay playerDisplay;
     private PacketEventsPlayerDialogs playerDialogs;
     private AuthEnvironment platform;
     private NetworkProxy proxyAdapter;
 
-    private PnAuthVelocityRuntime(Object owner, ProxyServer proxy, Path dataDirectory) {
-        this.owner = owner;
-        this.proxy = proxy;
-        this.dataDirectory = dataDirectory;
+    public PnAuthVelocityRuntime(Object owner, ProxyServer proxy, Path dataDirectory) {
+        this.owner = Objects.requireNonNull(owner, "owner");
+        this.proxy = Objects.requireNonNull(proxy, "proxy");
+        this.dataDirectory = Objects.requireNonNull(dataDirectory, "dataDirectory");
     }
 
     private PnLogger log() {
@@ -129,23 +119,21 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
             );
             this.playerDialogs = pDialogs;
 
-            AuthEnvironment vPlatform = new AuthEnvironment(
-                PnLibraryProvider.get().getAudiences(),
-                Objects.requireNonNull(libraryContext),
-                pDialogs,
-                display,
-                PnLibraryProvider.get().getProxy(),
-                ""
-            );
-            this.platform = vPlatform;
-
             NetworkProxy proxyFacade = Objects.requireNonNull(
                 PnLibraryProvider.get().getProxy(),
                 "pnLibrary proxy API is unavailable"
             );
             this.proxyAdapter = proxyFacade;
 
-            DeferredAuthBridgeAdapter bridge = new DeferredAuthBridgeAdapter();
+            AuthEnvironment vPlatform = new AuthEnvironment(
+                PnLibraryProvider.get().getAudiences(),
+                Objects.requireNonNull(libraryContext),
+                pDialogs,
+                display,
+                proxyFacade,
+                ""
+            );
+            this.platform = vPlatform;
 
             PnAuthBootstrap boot = PnAuthBootstrap.builder()
                 .dataFolder(dataDirectory)
@@ -154,38 +142,19 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
                 .display(display)
                 .dialogs(pDialogs)
                 .proxy(proxyFacade)
-                .authBridge(bridge)
+                .authBridge((proxySettings, messages) -> new ProxyAuthActions(
+                    proxyFacade,
+                    proxySettings,
+                    messages,
+                    uniqueId -> proxy.getPlayer(uniqueId)
+                        .flatMap(Player::getVirtualHost)
+                        .map(InetSocketAddress::getHostString)
+                        .orElse(null)
+                ))
                 .retainedLimbo(retainedLimbo)
                 .build();
             this.bootstrap = boot;
             apiObserver.accept(boot.authService);
-
-            ProxyAuthActions vActions = new ProxyAuthActions(
-                proxyFacade,
-                boot.proxySettings,
-                boot.messages,
-                uniqueId -> proxy.getPlayer(uniqueId)
-                    .flatMap(Player::getVirtualHost)
-                    .map(InetSocketAddress::getHostString)
-                    .orElse(null)
-            );
-            this.actions = vActions;
-            bridge.bind(vActions);
-
-            VelocityDialogCoordinator vDialogs = new VelocityDialogCoordinator(
-                owner,
-                proxy,
-                boot.authService,
-                boot.commandService,
-                boot.messages,
-                config.features(),
-                config.processingTitle(),
-                config.messageFormat(),
-                config.security().maxPasswordLength(),
-                boot.proxySettings,
-                vPlatform
-            );
-            this.dialogs = vDialogs;
 
             this.commandRegistrar = new AuthCommands(
                 Objects.requireNonNull(libraryContext),
@@ -194,33 +163,18 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
                 this::reloadConfiguration
             );
 
-            VelocityAuthListener listener = new VelocityAuthListener(
+            this.authListener = new VelocityAuthListener(
                 proxy,
                 boot.authService,
-                boot.lifecycleCoordinator,
-                config.messageFormat(),
-                boot.proxySettings,
-                vDialogs,
+                boot.commandService,
                 boot.messages,
-                proxyFacade
+                config,
+                boot.proxyFlow,
+                vPlatform
             );
-            this.authListener = listener;
-            proxy.getEventManager().register(owner, listener);
-
-            VelocityAuthTasks tasks = new VelocityAuthTasks(
-                owner,
-                proxy,
-                boot.authService,
-                boot.messages,
-                config.features(),
-                boot.proxySettings,
-                config.messageFormat(),
-                vDialogs
-            );
-            this.authTasks = tasks;
-            proxy.getEventManager().register(owner, tasks);
+            proxy.getEventManager().register(owner, authListener);
         } catch (Exception exception) {
-            if (exception instanceof IOException || exception instanceof ProxyConfigurationException) {
+            if (exception instanceof IOException || exception instanceof ProxyAuthFlow.ProxyConfigurationException) {
                 log().with("component", "config")
                     .critical("pnAuth configuration error: " + exception.getMessage(), exception);
                 return;
@@ -232,42 +186,9 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
         log().info("pnAuth enabled for Velocity via NetworkProxy architecture.");
     }
 
-    public void onDisconnect(DisconnectEvent event) {
-        if (dialogs != null) {
-            dialogs.clearSession(event.getPlayer());
-        }
-        if (bootstrap != null && bootstrap.lifecycleCoordinator != null) {
-            bootstrap.lifecycleCoordinator.quit(event.getPlayer().getUniqueId());
-        }
-    }
-
     @Override
     public void close() {
-        apiObserver.accept(null);
-        if (authListener != null) {
-            proxy.getEventManager().unregisterListener(owner, authListener);
-        }
-        if (authTasks != null) {
-            proxy.getEventManager().unregisterListener(owner, authTasks);
-        }
-        if (bootstrap != null) {
-            bootstrap.close();
-        }
-        if (playerDisplay != null) {
-            playerDisplay.close();
-        }
-        if (commandRegistrar != null) {
-            commandRegistrar.close();
-        }
-        if (authTasks != null) {
-            authTasks.close();
-        }
-        if (dialogs != null) {
-            dialogs.close();
-        }
-        if (playerDialogs != null) {
-            playerDialogs.close();
-        }
+        shutdownComponents(false);
     }
 
     public synchronized String reloadConfiguration() {
@@ -286,7 +207,7 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
         }
         try {
             LimboServer retainedLimbo = bootstrap != null ? bootstrap.limbo : null;
-            closeForReload();
+            shutdownComponents(true);
             onProxyInitialization(retainedLimbo, candidate);
             return message("config.reload.success");
         } catch (Exception error) {
@@ -296,31 +217,32 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
         }
     }
 
-    private void closeForReload() {
+    private void shutdownComponents(boolean forReload) {
         apiObserver.accept(null);
         if (authListener != null) {
             proxy.getEventManager().unregisterListener(owner, authListener);
-        }
-        if (authTasks != null) {
-            proxy.getEventManager().unregisterListener(owner, authTasks);
-        }
-        if (bootstrap != null) {
-            bootstrap.closeForReload();
-        }
-        if (playerDisplay != null) {
-            playerDisplay.close();
+            authListener.close();
+            authListener = null;
         }
         if (commandRegistrar != null) {
             commandRegistrar.close();
+            commandRegistrar = null;
         }
-        if (authTasks != null) {
-            authTasks.close();
+        if (bootstrap != null) {
+            if (forReload) {
+                bootstrap.closeForReload();
+            } else {
+                bootstrap.close();
+            }
+            bootstrap = null;
         }
-        if (dialogs != null) {
-            dialogs.close();
+        if (playerDisplay != null) {
+            playerDisplay.close();
+            playerDisplay = null;
         }
         if (playerDialogs != null) {
             playerDialogs.close();
+            playerDialogs = null;
         }
     }
 
@@ -356,91 +278,6 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
     }
 
     private void validateServerTargets(AuthConfig config) {
-        List<String> errors = new ArrayList<>();
-        ProxySettings settings = config.proxy();
-
-        for (String target : settings.getEffectiveAuthServers()) {
-            boolean providedByEmbeddedLimbo = settings.serverType(target) == ServerTargetType.LIMBO;
-            if (!providedByEmbeddedLimbo && proxy.getServer(target).isEmpty()) {
-                errors.add(
-                    "Auth server '" + target + "' from servers.auth is not registered in velocity.toml. "
-                        + "Register it there, remove it from servers.auth, or use the embedded Limbo route '"
-                        + config.limbo().serverName() + "'."
-                );
-            }
-        }
-        for (String target : settings.getEffectiveBackendServers()) {
-            if (proxy.getServer(target).isEmpty()) {
-                errors.add(
-                    "Backend server '" + target + "' from servers.backend is not registered in velocity.toml. "
-                        + "Register the lobby/backend server or remove it from servers.backend."
-                );
-            }
-        }
-        for (Map.Entry<String, String> entry : settings.forcedHosts().entrySet()) {
-            String host = entry.getKey();
-            String target = entry.getValue();
-            if (proxy.getServer(target).isEmpty()) {
-                errors.add(
-                    "Forced host '" + host + "' points to unknown backend server '" + target
-                        + "'. Register that server in velocity.toml."
-                );
-            }
-        }
-
-        if (!errors.isEmpty()) {
-            StringBuilder message = new StringBuilder("Invalid server routing configuration:\n");
-            for (int i = 0; i < errors.size(); i++) {
-                if (i > 0) {
-                    message.append('\n');
-                }
-                message.append(" - ").append(errors.get(i));
-            }
-            throw new ProxyConfigurationException(message.toString());
-        }
-    }
-
-    private static final class ProxyConfigurationException extends IllegalArgumentException {
-        private ProxyConfigurationException(String message) {
-            super(message);
-        }
-    }
-
-    public static Builder builder() {
-        return new Builder();
-    }
-
-    public static final class Builder {
-        private Object owner;
-        private ProxyServer proxy;
-        private Path dataDirectory;
-
-        public Builder owner(Object owner) {
-            this.owner = owner;
-            return this;
-        }
-
-        public Builder proxy(ProxyServer proxy) {
-            this.proxy = proxy;
-            return this;
-        }
-
-        public Builder dataDirectory(Path path) {
-            this.dataDirectory = path;
-            return this;
-        }
-
-        public PnAuthVelocityRuntime build() {
-            if (this.owner == null) {
-                throw new IllegalStateException("owner must be specified");
-            }
-            if (this.proxy == null) {
-                throw new IllegalStateException("proxy must be specified");
-            }
-            if (this.dataDirectory == null) {
-                throw new IllegalStateException("dataDirectory must be specified");
-            }
-            return new PnAuthVelocityRuntime(this.owner, this.proxy, this.dataDirectory);
-        }
+        ProxyAuthFlow.validateServerTargets(config, name -> proxy.getServer(name).isPresent(), "velocity.toml");
     }
 }

@@ -7,10 +7,10 @@ import org.pnfolder.pnlibrary.api.tasks.spec.TaskSpec;
 import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.api.AuthStatus;
 import ru.privatenull.pnauth.config.settings.FeatureSettings;
-import ru.privatenull.pnauth.display.ActionBarOptions;
-import ru.privatenull.pnauth.display.TitleOptions;
+import ru.privatenull.pnauth.display.model.ActionBarOptions;
+import ru.privatenull.pnauth.display.model.TitleOptions;
 import ru.privatenull.pnauth.message.AuthMessages;
-import ru.privatenull.pnauth.message.MessageComponents;
+import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
 
 import java.time.Duration;

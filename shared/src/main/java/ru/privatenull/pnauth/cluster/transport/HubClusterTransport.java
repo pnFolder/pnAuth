@@ -3,8 +3,8 @@ package ru.privatenull.pnauth.cluster.transport;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import ru.privatenull.pnauth.cluster.ClusterEvent;
 import ru.privatenull.pnauth.hub.client.HubApiClient;
-import ru.privatenull.pnauth.hub.client.HubEventBatch;
-import ru.privatenull.pnauth.hub.client.HubEventWire;
+import ru.privatenull.pnauth.hub.client.wire.HubEventBatch;
+import ru.privatenull.pnauth.hub.client.wire.HubEventWire;
 
 import java.util.List;
 import java.util.Objects;

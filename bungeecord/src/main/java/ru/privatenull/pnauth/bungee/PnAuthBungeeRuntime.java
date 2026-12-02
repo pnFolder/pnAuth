@@ -3,7 +3,6 @@ package ru.privatenull.pnauth.bungee;
 import com.github.retrooper.packetevents.PacketEvents;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
-import net.md_5.bungee.api.plugin.PluginManager;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import org.pnfolder.pnlibrary.api.network.NetworkProxy;
 import org.pnfolder.pnlibrary.api.plugin.ModuleContext;
@@ -11,32 +10,27 @@ import org.pnfolder.pnlibrary.api.runtime.PnLibraryProvider;
 import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.api.ExtensionKernel;
 import ru.privatenull.pnauth.api.PnAuthHandle;
+import ru.privatenull.pnauth.bungee.listener.BungeeAuthListener;
 import ru.privatenull.pnauth.command.AuthCommands;
 import ru.privatenull.pnauth.config.AuthConfig;
 import ru.privatenull.pnauth.config.PnAuthConfiguration;
-import ru.privatenull.pnauth.config.settings.ProxySettings;
-import ru.privatenull.pnauth.config.settings.ServerTargetType;
 import ru.privatenull.pnauth.dependency.PacketEventsBootstrap;
 import ru.privatenull.pnauth.display.AuthDisplay;
 import ru.privatenull.pnauth.flow.ProxyAuthActions;
+import ru.privatenull.pnauth.flow.ProxyAuthFlow;
 import ru.privatenull.pnauth.limbo.LimboServer;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
 import ru.privatenull.pnauth.platform.PnAuthBootstrap;
-import ru.privatenull.pnauth.platform.adapter.DeferredAuthBridgeAdapter;
 import ru.privatenull.pnauth.transport.packetevents.PacketEventsPlayerDialogs;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
- * BungeeCord runtime wiring for pnAuth.
- *
- * Keeps `PnAuthBungeePlugin` minimal: the plugin delegates lifecycle and getters to this class.
+ * Жизненный цикл и wiring pnAuth на BungeeCord.
  */
 @SuppressWarnings("deprecation")
 public class PnAuthBungeeRuntime implements PnAuthHandle {
@@ -50,17 +44,15 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
     private PnAuthBootstrap bootstrap;
     private AuthCommands commandRegistrar;
     private BungeeAuthListener listener;
-    private BungeeDialogListener dialogListener;
-    private BungeeAuthTasks authTasks;
     private AuthDisplay playerDisplay;
     private PacketEventsPlayerDialogs playerDialogs;
     private AuthEnvironment platform;
     private NetworkProxy proxyAdapter;
     private boolean dependencyReady;
 
-    private PnAuthBungeeRuntime(PnAuthBungeePlugin plugin, ProxyServer proxyServer) {
-        this.plugin = plugin;
-        this.proxyServer = proxyServer;
+    public PnAuthBungeeRuntime(PnAuthBungeePlugin plugin) {
+        this.plugin = Objects.requireNonNull(plugin, "plugin");
+        this.proxyServer = plugin.getProxy();
     }
 
     private PnLogger log() {
@@ -138,23 +130,21 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
             );
             this.playerDialogs = dialogs;
 
-            AuthEnvironment bungeePlatform = new AuthEnvironment(
-                PnLibraryProvider.get().getAudiences(),
-                Objects.requireNonNull(libraryContext),
-                dialogs,
-                display,
-                PnLibraryProvider.get().getProxy(),
-                ""
-            );
-            this.platform = bungeePlatform;
-
             NetworkProxy proxyFacade = Objects.requireNonNull(
                 PnLibraryProvider.get().getProxy(),
                 "pnLibrary proxy API is unavailable"
             );
             this.proxyAdapter = proxyFacade;
 
-            DeferredAuthBridgeAdapter bridge = new DeferredAuthBridgeAdapter();
+            AuthEnvironment bungeePlatform = new AuthEnvironment(
+                PnLibraryProvider.get().getAudiences(),
+                Objects.requireNonNull(libraryContext),
+                dialogs,
+                display,
+                proxyFacade,
+                ""
+            );
+            this.platform = bungeePlatform;
 
             PnAuthBootstrap boot = PnAuthBootstrap.builder()
                 .dataFolder(dataFolder)
@@ -163,17 +153,10 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
                 .display(display)
                 .dialogs(dialogs)
                 .proxy(proxyFacade)
-                .authBridge(bridge)
-                .retainedLimbo(retainedLimbo)
-                .build();
-            this.bootstrap = boot;
-            apiObserver.accept(boot.authService);
-
-            bridge.bind(
-                new ProxyAuthActions(
+                .authBridge((proxySettings, messages) -> new ProxyAuthActions(
                     proxyFacade,
-                    boot.proxySettings,
-                    boot.messages,
+                    proxySettings,
+                    messages,
                     uniqueId -> {
                         ProxiedPlayer player = proxyServer.getPlayer(uniqueId);
                         if (player == null || player.getPendingConnection().getVirtualHost() == null) {
@@ -181,21 +164,11 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
                         }
                         return player.getPendingConnection().getVirtualHost().getHostString();
                     }
-                )
-            );
-
-            BungeeDialogListener dListener = new BungeeDialogListener(
-                plugin,
-                boot.authService,
-                boot.commandService,
-                boot.messages,
-                config.features(),
-                config.processingTitle(),
-                config.security().maxPasswordLength(),
-                boot.proxySettings,
-                bungeePlatform
-            );
-            this.dialogListener = dListener;
+                ))
+                .retainedLimbo(retainedLimbo)
+                .build();
+            this.bootstrap = boot;
+            apiObserver.accept(boot.authService);
 
             this.commandRegistrar = new AuthCommands(
                 Objects.requireNonNull(libraryContext),
@@ -204,34 +177,21 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
                 plugin::reloadConfiguration
             );
 
-            BungeeAuthListener aListener = new BungeeAuthListener(
+            this.listener = new BungeeAuthListener(
                 proxyServer,
                 plugin,
-                boot.lifecycleCoordinator,
                 boot.authService,
+                boot.commandService,
                 boot.messages,
-                dListener,
-                boot.proxySettings,
-                proxyFacade
+                config,
+                boot.proxyFlow,
+                bungeePlatform
             );
-            this.listener = aListener;
-
-            this.authTasks = new BungeeAuthTasks(
-                plugin,
-                boot.authService,
-                boot.messages,
-                config.features(),
-                boot.proxySettings
-            );
-
-            PluginManager pluginManager = proxyServer.getPluginManager();
-            pluginManager.registerListener(plugin, listener);
-            pluginManager.registerListener(plugin, dialogListener);
-            pluginManager.registerListener(plugin, authTasks);
+            proxyServer.getPluginManager().registerListener(plugin, listener);
 
             log().info("pnAuth enabled for BungeeCord via NetworkProxy architecture.");
         } catch (Exception exception) {
-            if (exception instanceof IOException || exception instanceof ProxyConfigurationException) {
+            if (exception instanceof IOException || exception instanceof ProxyAuthFlow.ProxyConfigurationException) {
                 log().with("component", "config")
                     .critical("pnAuth configuration error: " + exception.getMessage(), exception);
                 return;
@@ -243,30 +203,7 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
 
     @Override
     public void close() {
-        apiObserver.accept(null);
-        if (listener != null) {
-            proxyServer.getPluginManager().unregisterListener(listener);
-        }
-        if (dialogListener != null) {
-            proxyServer.getPluginManager().unregisterListener(dialogListener);
-            dialogListener.close();
-        }
-        if (authTasks != null) {
-            proxyServer.getPluginManager().unregisterListener(authTasks);
-            authTasks.close();
-        }
-        if (commandRegistrar != null) {
-            commandRegistrar.close();
-        }
-        if (bootstrap != null) {
-            bootstrap.close();
-        }
-        if (playerDisplay != null) {
-            playerDisplay.close();
-        }
-        if (playerDialogs != null) {
-            playerDialogs.close();
-        }
+        shutdownComponents(false);
     }
 
     public synchronized String reloadConfiguration() {
@@ -285,7 +222,7 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
         }
         try {
             LimboServer retainedLimbo = bootstrap != null ? bootstrap.limbo : null;
-            closeForReload();
+            shutdownComponents(true);
             onEnable(retainedLimbo, candidate);
             return message("config.reload.success");
         } catch (Exception error) {
@@ -295,30 +232,32 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
         }
     }
 
-    private void closeForReload() {
+    private void shutdownComponents(boolean forReload) {
         apiObserver.accept(null);
         if (listener != null) {
             proxyServer.getPluginManager().unregisterListener(listener);
-        }
-        if (dialogListener != null) {
-            proxyServer.getPluginManager().unregisterListener(dialogListener);
-            dialogListener.close();
-        }
-        if (authTasks != null) {
-            proxyServer.getPluginManager().unregisterListener(authTasks);
-            authTasks.close();
+            listener.close();
+            listener = null;
         }
         if (commandRegistrar != null) {
             commandRegistrar.close();
+            commandRegistrar = null;
         }
         if (bootstrap != null) {
-            bootstrap.closeForReload();
+            if (forReload) {
+                bootstrap.closeForReload();
+            } else {
+                bootstrap.close();
+            }
+            bootstrap = null;
         }
         if (playerDisplay != null) {
             playerDisplay.close();
+            playerDisplay = null;
         }
         if (playerDialogs != null) {
             playerDialogs.close();
+            playerDialogs = null;
         }
     }
 
@@ -354,74 +293,6 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
     }
 
     private void validateServerTargets(AuthConfig config) {
-        List<String> errors = new ArrayList<>();
-        ProxySettings settings = config.proxy();
-
-        for (String target : settings.getEffectiveAuthServers()) {
-            boolean providedByEmbeddedLimbo = settings.serverType(target) == ServerTargetType.LIMBO;
-            if (!providedByEmbeddedLimbo && proxyServer.getServerInfo(target) == null) {
-                errors.add(
-                    "Auth server '" + target + "' from servers.auth is not registered in BungeeCord config. "
-                        + "Register it there, remove it from servers.auth, or use the embedded Limbo route '"
-                        + config.limbo().serverName() + "'."
-                );
-            }
-        }
-        for (String target : settings.getEffectiveBackendServers()) {
-            if (proxyServer.getServerInfo(target) == null) {
-                errors.add(
-                    "Backend server '" + target + "' from servers.backend is not registered in BungeeCord config. "
-                        + "Register the lobby/backend server or remove it from servers.backend."
-                );
-            }
-        }
-        for (Map.Entry<String, String> entry : settings.forcedHosts().entrySet()) {
-            String host = entry.getKey();
-            String target = entry.getValue();
-            if (proxyServer.getServerInfo(target) == null) {
-                errors.add(
-                    "Forced host '" + host + "' points to unknown backend server '" + target
-                        + "'. Register that server in BungeeCord config."
-                );
-            }
-        }
-
-        if (!errors.isEmpty()) {
-            StringBuilder message = new StringBuilder("Invalid server routing configuration:\n");
-            for (int i = 0; i < errors.size(); i++) {
-                if (i > 0) {
-                    message.append('\n');
-                }
-                message.append(" - ").append(errors.get(i));
-            }
-            throw new ProxyConfigurationException(message.toString());
-        }
-    }
-
-    private static final class ProxyConfigurationException extends IllegalArgumentException {
-        private ProxyConfigurationException(String message) {
-            super(message);
-        }
-    }
-
-    public static Builder builder() {
-        return new Builder();
-    }
-
-    public static final class Builder {
-        private PnAuthBungeePlugin plugin;
-
-        public Builder plugin(PnAuthBungeePlugin plugin) {
-            this.plugin = plugin;
-            return this;
-        }
-
-        public PnAuthBungeeRuntime build() {
-            PnAuthBungeePlugin p = this.plugin;
-            if (p == null) {
-                throw new IllegalStateException("plugin must be specified");
-            }
-            return new PnAuthBungeeRuntime(p, p.getProxy());
-        }
+        ProxyAuthFlow.validateServerTargets(config, name -> proxyServer.getServerInfo(name) != null, "BungeeCord config");
     }
 }

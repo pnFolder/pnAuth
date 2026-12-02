@@ -1,5 +1,16 @@
 package ru.privatenull.pnauth.display;
 
+import ru.privatenull.pnauth.display.handle.DisplayHandle;
+import ru.privatenull.pnauth.display.handle.ActionBarHandle;
+import ru.privatenull.pnauth.display.handle.TitleHandle;
+import ru.privatenull.pnauth.display.handle.BossBarHandle;
+import ru.privatenull.pnauth.display.model.ActionBarOptions;
+import ru.privatenull.pnauth.display.model.TitleOptions;
+import ru.privatenull.pnauth.display.model.BossBarOptions;
+import ru.privatenull.pnauth.display.model.BossBarColor;
+import ru.privatenull.pnauth.display.model.BossBarOverlay;
+import ru.privatenull.pnauth.display.model.Easing;
+
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
@@ -9,7 +20,7 @@ import org.pnfolder.pnlibrary.api.tasks.TaskHandle;
 import org.pnfolder.pnlibrary.api.tasks.TaskScope;
 import org.pnfolder.pnlibrary.api.tasks.spec.TaskExecution;
 import org.pnfolder.pnlibrary.api.tasks.spec.TaskSpec;
-import ru.privatenull.pnauth.message.MessageComponents;
+import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.message.MessageFormat;
 import ru.privatenull.pnauth.platform.PlayerResourceKey;
 import java.time.Duration;

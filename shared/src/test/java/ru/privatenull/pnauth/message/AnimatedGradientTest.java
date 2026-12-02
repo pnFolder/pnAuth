@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.message;
 
+import ru.privatenull.pnauth.message.render.AnimatedGradient;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 

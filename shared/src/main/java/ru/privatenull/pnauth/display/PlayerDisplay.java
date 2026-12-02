@@ -1,5 +1,12 @@
 package ru.privatenull.pnauth.display;
 
+import ru.privatenull.pnauth.display.handle.ActionBarHandle;
+import ru.privatenull.pnauth.display.handle.TitleHandle;
+import ru.privatenull.pnauth.display.handle.BossBarHandle;
+import ru.privatenull.pnauth.display.model.ActionBarOptions;
+import ru.privatenull.pnauth.display.model.TitleOptions;
+import ru.privatenull.pnauth.display.model.BossBarOptions;
+
 import java.util.Optional;
 import java.util.UUID;
 

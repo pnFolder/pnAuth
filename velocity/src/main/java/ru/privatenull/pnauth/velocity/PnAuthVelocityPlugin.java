@@ -2,7 +2,6 @@ package ru.privatenull.pnauth.velocity;
 
 import com.google.inject.Inject;
 import com.velocitypowered.api.event.Subscribe;
-import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
 import com.velocitypowered.api.plugin.Dependency;
@@ -56,11 +55,7 @@ public class PnAuthVelocityPlugin {
             return;
         }
         PnLibraryRuntime connected = connectPnLibrary();
-        PnAuthVelocityRuntime created = PnAuthVelocityRuntime.builder()
-            .owner(this)
-            .proxy(proxy)
-            .dataDirectory(dataDirectory)
-            .build()
+        PnAuthVelocityRuntime created = new PnAuthVelocityRuntime(this, proxy, dataDirectory)
             .library(connected.context());
         runtime = created;
         PnAuthAccess.attach(created);
@@ -95,13 +90,6 @@ public class PnAuthVelocityPlugin {
             closing.close();
         } catch (Exception failure) {
             logger.error("pnAuth module shutdown failed", failure);
-        }
-    }
-
-    @Subscribe
-    public void onDisconnect(DisconnectEvent event) {
-        if (runtime != null) {
-            runtime.onDisconnect(event);
         }
     }
 

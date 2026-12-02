@@ -1,5 +1,13 @@
 package ru.privatenull.pnauth.hub.client;
 
+import ru.privatenull.pnauth.hub.client.wire.HubEventBatch;
+import ru.privatenull.pnauth.hub.client.wire.HubEventWire;
+import ru.privatenull.pnauth.hub.client.wire.HubAdmissionResult;
+import ru.privatenull.pnauth.hub.client.wire.HubCredentialResult;
+import ru.privatenull.pnauth.hub.client.wire.HubEventAck;
+import ru.privatenull.pnauth.hub.client.wire.HubPremiumResult;
+import ru.privatenull.pnauth.hub.client.wire.HubTotpResult;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ru.privatenull.pnauth.cluster.ClusterEvent;

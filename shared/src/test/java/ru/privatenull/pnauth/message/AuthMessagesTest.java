@@ -1,5 +1,8 @@
 package ru.privatenull.pnauth.message;
 
+import ru.privatenull.pnauth.message.render.MessageComponents;
+import ru.privatenull.pnauth.message.render.MessageRenderers;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import net.kyori.adventure.text.Component;

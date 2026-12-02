@@ -14,7 +14,7 @@ import ru.privatenull.pnauth.command.AuthCommandRequest;
 import ru.privatenull.pnauth.command.AuthCommandService;
 import ru.privatenull.pnauth.config.settings.AuthSettings;
 import ru.privatenull.pnauth.config.settings.FeatureSettings;
-import ru.privatenull.pnauth.display.DisplayHandle;
+import ru.privatenull.pnauth.display.handle.DisplayHandle;
 import ru.privatenull.pnauth.extension.AuthExtensionRegistration;
 import ru.privatenull.pnauth.extension.AuthPolicyDecision;
 import ru.privatenull.pnauth.extension.DefaultAuthExtensionRegistry;

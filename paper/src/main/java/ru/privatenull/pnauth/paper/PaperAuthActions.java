@@ -3,13 +3,12 @@ package ru.privatenull.pnauth.paper;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
 import org.pnfolder.pnlibrary.api.plugin.ModuleContext;
 import org.pnfolder.pnlibrary.api.tasks.spec.TaskExecution;
 import org.pnfolder.pnlibrary.api.tasks.spec.TaskSpec;
 import ru.privatenull.pnauth.command.AuthPlatformBridge;
 import ru.privatenull.pnauth.message.AuthMessages;
-import ru.privatenull.pnauth.message.MessageComponents;
+import ru.privatenull.pnauth.message.render.MessageComponents;
 
 import java.util.Map;
 import java.util.UUID;
@@ -17,18 +16,15 @@ import java.util.function.Consumer;
 
 /** Paper/Folia side effects requested by shared authentication events. */
 class PaperAuthActions implements AuthPlatformBridge {
-    private final Plugin plugin;
     private final AuthMessages messages;
     private final ModuleContext module;
     private final Consumer<UUID> onAuthenticated;
 
     PaperAuthActions(
-        Plugin plugin,
         AuthMessages messages,
         ModuleContext module,
         Consumer<UUID> onAuthenticated
     ) {
-        this.plugin = plugin;
         this.messages = messages;
         this.module = module;
         this.onAuthenticated = onAuthenticated;

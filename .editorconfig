@@ -8,18 +8,9 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 4
 
-[*.{kt,kts}]
+[*.java]
 max_line_length = 160
-ktlint_code_style = intellij_idea
-ij_kotlin_imports_layout = *, java.**, javax.**, kotlin.**, ^
-ij_kotlin_allow_trailing_comma = true
-ij_kotlin_allow_trailing_comma_on_call_site = true
-# Имена тестов в обратных кавычках и поля событий с подчёркиванием оставлены как есть.
-ktlint_standard_function-naming = disabled
-ktlint_standard_property-naming = disabled
-ktlint_standard_backing-property-naming = disabled
-# События одной темы лежат в одном файле (AccountEvents.kt и т.п.).
-ktlint_standard_filename = disabled
+indent_size = 4
 
 [*.{yml,yaml,json,toml}]
 indent_size = 2

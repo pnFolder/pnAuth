@@ -1,7 +1,7 @@
 package ru.privatenull.pnauth.velocity;
 
 import net.kyori.adventure.text.Component;
-import ru.privatenull.pnauth.message.MessageComponents;
+import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.message.MessageFormat;
 
 public final class VelocityMessages {

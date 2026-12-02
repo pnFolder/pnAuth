@@ -6,7 +6,7 @@ import org.pnfolder.pnlibrary.api.services.ServiceManager;
 import ru.privatenull.pnauth.api.AuthStatus;
 import ru.privatenull.pnauth.config.settings.AuthSettings;
 import ru.privatenull.pnauth.config.settings.FeatureSettings;
-import ru.privatenull.pnauth.display.DisplayHandle;
+import ru.privatenull.pnauth.display.handle.DisplayHandle;
 import ru.privatenull.pnauth.display.NoopPlayerDisplay;
 import ru.privatenull.pnauth.display.PlayerDisplay;
 import ru.privatenull.pnauth.extension.AuthExtensionRegistry;
