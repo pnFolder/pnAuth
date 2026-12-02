@@ -239,9 +239,17 @@ public class HubApiClient implements AutoCloseable {
     }
 
     public CompletableFuture<HubEventBatch> pollEvents(long after) {
+        return pollEvents(after, null);
+    }
+
+    public CompletableFuture<HubEventBatch> pollEvents(long after, String nodeId) {
         String path = "/api/v1/events/poll";
         SignedRequest signed = signature("GET", path, new byte[0]);
-        HttpRequest request = HttpRequest.newBuilder(URI.create(settings.url() + path + "?after=" + after))
+        String query = "after=" + after;
+        if (nodeId != null && !nodeId.isBlank()) {
+            query += "&node=" + java.net.URLEncoder.encode(nodeId, StandardCharsets.UTF_8);
+        }
+        HttpRequest request = HttpRequest.newBuilder(URI.create(settings.url() + path + "?" + query))
                 .timeout(Duration.ofSeconds(30))
                 .header("X-PnAuth-Client", settings.clientId())
                 .header("X-PnAuth-Timestamp", signed.timestamp())

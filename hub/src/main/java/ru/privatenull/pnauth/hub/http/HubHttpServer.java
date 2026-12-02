@@ -6,6 +6,7 @@ import ru.privatenull.pnauth.hub.service.HubEventBroker;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 import ru.privatenull.pnauth.hub.client.wire.HubEventWire;
 import ru.privatenull.pnauth.hub.wire.request.AddonEntriesRequest;
@@ -40,7 +41,7 @@ public class HubHttpServer implements AutoCloseable {
     private final ObjectMapper json = new ObjectMapper();
     private final HubRequestAuthenticator authenticator;
     private final ConcurrentHashMap<String, Window> limits = new ConcurrentHashMap<>();
-    private final HubEventBroker events = new HubEventBroker();
+    private final HubEventBroker events;
     private final ExecutorService executor = Executors.newCachedThreadPool(task -> {
         Thread thread = new Thread(task, "pnauth-hub-http");
         thread.setDaemon(true);
@@ -49,8 +50,21 @@ public class HubHttpServer implements AutoCloseable {
     private final HttpServer server;
 
     public HubHttpServer(HubConfig.Runtime config, HubCredentialService credentials) throws IOException {
+        this(config, credentials, new HubEventBroker(
+                config.databaseUrl(),
+                config.databaseUsername(),
+                config.databasePassword()
+        ));
+    }
+
+    public HubHttpServer(
+            HubConfig.Runtime config,
+            HubCredentialService credentials,
+            HubEventBroker events
+    ) throws IOException {
         this.config = config;
         this.credentials = credentials;
+        this.events = events;
         this.authenticator = new HubRequestAuthenticator(config.clients(), config.timestampToleranceSeconds());
         this.server = HttpServer.create(new InetSocketAddress(config.host(), config.port()), 0);
         this.server.createContext("/api/v1/health", this::health);
@@ -86,6 +100,17 @@ public class HubHttpServer implements AutoCloseable {
         return server.getAddress().getPort();
     }
 
+    public HubEventBroker events() {
+        return events;
+    }
+
+    public void registerAddonRoute(String path, HttpHandler handler) {
+        if (path == null || !path.startsWith("/addons/")) {
+            throw new IllegalArgumentException("Addon HTTP routes must begin with /addons/");
+        }
+        server.createContext(path, handler);
+    }
+
     private void health(HttpExchange exchange) throws IOException {
         if (!"GET".equals(exchange.getRequestMethod())) {
             respond(exchange, 405, Map.of("error", "method_not_allowed"));
@@ -111,7 +136,8 @@ public class HubHttpServer implements AutoCloseable {
                 return;
             }
             long after = parseAfterQuery(exchange.getRequestURI().getRawQuery());
-            respond(exchange, 200, events.poll(after));
+            String node = parseQueryParam(exchange.getRequestURI().getRawQuery(), "node");
+            respond(exchange, 200, events.poll(clientId, node, after));
         } catch (Exception ignored) {
             respondQuietly(exchange, 400, Map.of("error", "invalid_request"));
         } finally {
@@ -205,24 +231,33 @@ public class HubHttpServer implements AutoCloseable {
     }
 
     private static long parseAfterQuery(String rawQuery) {
-        if (rawQuery == null || rawQuery.isEmpty()) {
+        String value = parseQueryParam(rawQuery, "after");
+        if (value == null) {
             return 0L;
+        }
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException ignored) {
+            return 0L;
+        }
+    }
+
+    private static String parseQueryParam(String rawQuery, String name) {
+        if (rawQuery == null || rawQuery.isEmpty()) {
+            return null;
         }
         for (String param : rawQuery.split("&")) {
             String[] pair = param.split("=", 2);
-            if (pair.length == 2 && "after".equals(pair[0])) {
-                try {
-                    return Long.parseLong(pair[1]);
-                } catch (NumberFormatException ignored) {
-                    return 0L;
-                }
+            if (pair.length == 2 && name.equals(pair[0])) {
+                return java.net.URLDecoder.decode(pair[1], java.nio.charset.StandardCharsets.UTF_8);
             }
         }
-        return 0L;
+        return null;
     }
 
     @Override
     public void close() {
+        events.close();
         server.stop(1);
         executor.shutdownNow();
     }

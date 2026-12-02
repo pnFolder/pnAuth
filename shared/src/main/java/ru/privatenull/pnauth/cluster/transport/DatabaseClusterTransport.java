@@ -30,8 +30,6 @@ import java.util.function.Consumer;
 
 /** Надёжная синхронизация небольшой сети через ту же SQL-базу, без секретов в событиях. */
 public class DatabaseClusterTransport implements ClusterTransport {
-    private static final List<String> SENSITIVE = List.of("password", "secret", "token", "recovery", "credential", "hash");
-
     private final String jdbcUrl;
     private final String username;
     private final String password;
@@ -108,26 +106,21 @@ public class DatabaseClusterTransport implements ClusterTransport {
         if (!Objects.equals(event.sourceNode(), nodeId)) {
             throw new IllegalArgumentException("Cluster event source does not match this node");
         }
-        for (String key : event.attributes().keySet()) {
-            String lower = key.toLowerCase(Locale.ROOT);
-            for (String sensitive : SENSITIVE) {
-                if (lower.contains(sensitive)) {
-                    throw new IllegalArgumentException("Sensitive attributes are forbidden in cluster events");
-                }
-            }
-        }
+        ClusterEvent.rejectSensitiveAttributes(event.attributes());
         try (Connection connection = open();
              PreparedStatement statement = connection.prepareStatement(
                      "INSERT INTO pnauth_cluster_events "
-                             + "(event_id, event_type, source_node, player_id, ticket_id, occurred_at, attributes_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
+                             + "(event_id, event_type, source_node, target_node, player_id, ticket_id, occurred_at, attributes_json) "
+                             + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
              )) {
             statement.setString(1, event.id().toString());
             statement.setString(2, event.type().name());
             statement.setString(3, event.sourceNode());
-            statement.setString(4, event.playerId() != null ? event.playerId().toString() : null);
-            statement.setString(5, event.ticketId());
-            statement.setLong(6, event.occurredAt().toEpochMilli());
-            statement.setString(7, json.writeValueAsString(event.attributes()));
+            statement.setString(4, event.targetNode());
+            statement.setString(5, event.playerId() != null ? event.playerId().toString() : null);
+            statement.setString(6, event.ticketId());
+            statement.setLong(7, event.occurredAt().toEpochMilli());
+            statement.setString(8, json.writeValueAsString(event.attributes()));
             statement.executeUpdate();
         } catch (SQLException exception) {
             throw new IllegalStateException("Could not publish cluster event", exception);
@@ -178,7 +171,7 @@ public class DatabaseClusterTransport implements ClusterTransport {
         long nextCursor = cursor;
         try (Connection connection = open();
              PreparedStatement statement = connection.prepareStatement(
-                     "SELECT event_id, event_type, source_node, player_id, ticket_id, occurred_at, attributes_json "
+                     "SELECT event_id, event_type, source_node, target_node, player_id, ticket_id, occurred_at, attributes_json "
                              + "FROM pnauth_cluster_events WHERE occurred_at >= ? ORDER BY occurred_at, event_id"
              )) {
             statement.setLong(1, cursor);
@@ -196,6 +189,10 @@ public class DatabaseClusterTransport implements ClusterTransport {
                     if (Objects.equals(source, nodeId)) {
                         continue;
                     }
+                    String target = result.getString("target_node");
+                    if (target != null && !target.isBlank() && !Objects.equals(target, nodeId)) {
+                        continue;
+                    }
                     String rawPlayer = result.getString("player_id");
                     UUID player = (rawPlayer != null && !rawPlayer.isBlank()) ? UUID.fromString(rawPlayer) : null;
                     Map<String, String> attributes = json.readValue(
@@ -206,6 +203,7 @@ public class DatabaseClusterTransport implements ClusterTransport {
                             id,
                             ClusterEvent.Type.valueOf(result.getString("event_type")),
                             source,
+                            target,
                             player,
                             result.getString("ticket_id"),
                             Instant.ofEpochMilli(occurred),
@@ -239,9 +237,13 @@ public class DatabaseClusterTransport implements ClusterTransport {
             statement.executeUpdate(
                     "CREATE TABLE IF NOT EXISTS pnauth_cluster_events ("
                             + "event_id VARCHAR(36) PRIMARY KEY, event_type VARCHAR(64) NOT NULL, "
-                            + "source_node VARCHAR(64) NOT NULL, player_id VARCHAR(36), ticket_id VARCHAR(64), "
+                            + "source_node VARCHAR(64) NOT NULL, target_node VARCHAR(64), player_id VARCHAR(36), ticket_id VARCHAR(64), "
                             + "occurred_at BIGINT NOT NULL, attributes_json VARCHAR(4096) NOT NULL)"
             );
+            try {
+                statement.executeUpdate("ALTER TABLE pnauth_cluster_events ADD COLUMN target_node VARCHAR(64)");
+            } catch (Throwable ignored) {
+            }
             try {
                 statement.executeUpdate("CREATE INDEX pnauth_cluster_time_idx ON pnauth_cluster_events (occurred_at)");
             } catch (Throwable ignored) {

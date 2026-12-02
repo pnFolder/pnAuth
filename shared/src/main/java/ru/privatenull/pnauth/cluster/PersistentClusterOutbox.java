@@ -143,6 +143,7 @@ final class PersistentClusterOutbox implements AutoCloseable {
         public String id = "";
         public String type = "";
         public String sourceNode = "";
+        public String targetNode;
         public String playerId;
         public String ticketId;
         public long occurredAt;
@@ -156,6 +157,7 @@ final class PersistentClusterOutbox implements AutoCloseable {
                     UUID.fromString(id),
                     ClusterEvent.Type.valueOf(type),
                     sourceNode,
+                    targetNode,
                     playerId != null ? UUID.fromString(playerId) : null,
                     ticketId,
                     Instant.ofEpochMilli(occurredAt),
@@ -168,6 +170,7 @@ final class PersistentClusterOutbox implements AutoCloseable {
             stored.id = event.id().toString();
             stored.type = event.type().name();
             stored.sourceNode = event.sourceNode();
+            stored.targetNode = event.targetNode();
             stored.playerId = event.playerId() != null ? event.playerId().toString() : null;
             stored.ticketId = event.ticketId();
             stored.occurredAt = event.occurredAt().toEpochMilli();

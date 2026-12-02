@@ -79,6 +79,7 @@ public class AuthClusterCoordinator implements AutoCloseable {
                 if (event.ticketId() != null && !event.ticketId().isBlank()) {
                     auth.events().callEvent(new ClusterMessageEvent(
                             event.sourceNode(),
+                            event.targetNode(),
                             event.ticketId(),
                             event.playerId(),
                             event.attributes(),
@@ -100,11 +101,12 @@ public class AuthClusterCoordinator implements AutoCloseable {
         });
     }
 
-    public void publishCustom(String channel, UUID playerId, Map<String, String> payload) {
+    public void publishCustom(String channel, String targetNode, UUID playerId, Map<String, String> payload) {
         outbox.enqueue(new ClusterEvent(
                 UUID.randomUUID(),
                 ClusterEvent.Type.CUSTOM,
                 nodeId,
+                targetNode,
                 playerId,
                 channel,
                 Instant.now(),

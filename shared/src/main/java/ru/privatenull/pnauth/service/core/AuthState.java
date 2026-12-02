@@ -72,7 +72,7 @@ public class AuthState implements AutoCloseable {
 
     @FunctionalInterface
     public interface ClusterEventPublisher {
-        void publish(String channel, UUID playerId, Map<String, String> payload);
+        void publish(String channel, String targetNode, UUID playerId, Map<String, String> payload);
     }
 
     private final Object[] sessionLocks = new Object[LOCK_STRIPES];

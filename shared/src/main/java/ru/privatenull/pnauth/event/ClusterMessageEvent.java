@@ -8,10 +8,12 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Fired when another cluster node publishes a custom addon message via {@link ru.privatenull.pnauth.api.AuthClusterApi#publishClusterEvent}.
+ * Fired when another cluster node or the central Hub publishes a custom addon message via
+ * {@link ru.privatenull.pnauth.api.AuthClusterApi#publishClusterEvent}.
  */
 public final class ClusterMessageEvent extends AuthEvent {
     private final String sourceNode;
+    private final String targetNode;
     private final String channel;
     private final UUID playerId;
     private final Map<String, String> payload;
@@ -24,7 +26,19 @@ public final class ClusterMessageEvent extends AuthEvent {
             Map<String, String> payload,
             Instant occurredAt
     ) {
+        this(sourceNode, null, channel, playerId, payload, occurredAt);
+    }
+
+    public ClusterMessageEvent(
+            String sourceNode,
+            String targetNode,
+            String channel,
+            UUID playerId,
+            Map<String, String> payload,
+            Instant occurredAt
+    ) {
         this.sourceNode = sourceNode;
+        this.targetNode = (targetNode != null && !targetNode.isBlank()) ? targetNode : null;
         this.channel = channel;
         this.playerId = playerId;
         this.payload = payload != null
@@ -33,9 +47,14 @@ public final class ClusterMessageEvent extends AuthEvent {
         this.occurredAt = occurredAt;
     }
 
-    /** Returns the identifier of the proxy node that published this message. */
+    /** Returns the identifier of the node that published this message. */
     public String sourceNode() {
         return sourceNode;
+    }
+
+    /** Returns the optional target node identifier, or {@code null} when broadcast. */
+    public String targetNode() {
+        return targetNode;
     }
 
     /** Returns the custom channel name specified by the publisher. */
@@ -67,6 +86,7 @@ public final class ClusterMessageEvent extends AuthEvent {
             return false;
         }
         return Objects.equals(sourceNode, that.sourceNode)
+                && Objects.equals(targetNode, that.targetNode)
                 && Objects.equals(channel, that.channel)
                 && Objects.equals(playerId, that.playerId)
                 && Objects.equals(payload, that.payload)
@@ -75,12 +95,13 @@ public final class ClusterMessageEvent extends AuthEvent {
 
     @Override
     public int hashCode() {
-        return Objects.hash(sourceNode, channel, playerId, payload, occurredAt);
+        return Objects.hash(sourceNode, targetNode, channel, playerId, payload, occurredAt);
     }
 
     @Override
     public String toString() {
         return "ClusterMessageEvent[sourceNode=" + sourceNode
+                + ", targetNode=" + targetNode
                 + ", channel=" + channel
                 + ", playerId=" + playerId
                 + ", payload=" + payload

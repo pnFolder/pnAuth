@@ -26,8 +26,6 @@ import java.util.function.Consumer;
 
 /** Redis Streams transport с отдельной позицией чтения каждого узла и без credential-данных. */
 public class RedisClusterTransport implements ClusterTransport {
-    private static final List<String> SENSITIVE = List.of("password", "secret", "token", "recovery", "credential", "hash");
-
     private final RedisEndpoint endpoint;
     private final String stream;
     private final String nodeId;
@@ -74,13 +72,14 @@ public class RedisClusterTransport implements ClusterTransport {
         if (!Objects.equals(event.sourceNode(), nodeId)) {
             throw new IllegalArgumentException("Cluster event source does not match this node");
         }
-        rejectSensitive(event.attributes());
+        ClusterEvent.rejectSensitiveAttributes(event.attributes());
         try (RedisRespConnection connection = new RedisRespConnection(endpoint)) {
             connection.command(
                     "XADD", stream, "MAXLEN", "~", "100000", "*",
                     "event_id", event.id().toString(),
                     "event_type", event.type().name(),
                     "source_node", event.sourceNode(),
+                    "target_node", event.targetNode() != null ? event.targetNode() : "",
                     "player_id", event.playerId() != null ? event.playerId().toString() : "",
                     "ticket_id", event.ticketId() != null ? event.ticketId() : "",
                     "occurred_at", Long.toString(event.occurredAt().toEpochMilli()),
@@ -111,7 +110,8 @@ public class RedisClusterTransport implements ClusterTransport {
                         for (StreamEntry entry : entries) {
                             lastId = entry.redisId();
                             ClusterEvent event = entry.event();
-                            if (!Objects.equals(event.sourceNode(), nodeId)) {
+                            boolean targetedElsewhere = event.targetNode() != null && !Objects.equals(event.targetNode(), nodeId);
+                            if (!Objects.equals(event.sourceNode(), nodeId) && !targetedElsewhere) {
                                 for (Consumer<ClusterEvent> listener : listeners) {
                                     try {
                                         listener.accept(event);
@@ -180,7 +180,9 @@ public class RedisClusterTransport implements ClusterTransport {
                         rawAttributes != null ? rawAttributes : "{}",
                         new TypeReference<Map<String, String>>() {}
                 );
-                rejectSensitive(attributes);
+                ClusterEvent.rejectSensitiveAttributes(attributes);
+                String rawTarget = map.get("target_node");
+                String targetNode = (rawTarget != null && !rawTarget.isBlank()) ? rawTarget : null;
                 String rawPlayerId = map.get("player_id");
                 UUID playerId = (rawPlayerId != null && !rawPlayerId.isBlank()) ? UUID.fromString(rawPlayerId) : null;
                 String rawTicketId = map.get("ticket_id");
@@ -189,6 +191,7 @@ public class RedisClusterTransport implements ClusterTransport {
                         UUID.fromString(requireField(map, "event_id")),
                         ClusterEvent.Type.valueOf(requireField(map, "event_type")),
                         requireField(map, "source_node"),
+                        targetNode,
                         playerId,
                         ticketId,
                         Instant.ofEpochMilli(Long.parseLong(requireField(map, "occurred_at"))),
@@ -206,17 +209,6 @@ public class RedisClusterTransport implements ClusterTransport {
             throw new NoSuchElementException("Key " + key + " is missing in the map.");
         }
         return value;
-    }
-
-    private static void rejectSensitive(Map<String, String> attributes) {
-        for (String key : attributes.keySet()) {
-            String lower = key.toLowerCase(Locale.ROOT);
-            for (String sensitive : SENSITIVE) {
-                if (lower.contains(sensitive)) {
-                    throw new IllegalArgumentException("Sensitive attributes are forbidden in Redis cluster events");
-                }
-            }
-        }
     }
 
     @Override

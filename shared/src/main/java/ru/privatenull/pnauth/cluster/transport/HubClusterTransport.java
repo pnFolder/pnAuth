@@ -23,7 +23,7 @@ public class HubClusterTransport implements ClusterTransport {
     private final AtomicBoolean healthy = new AtomicBoolean(false);
     private final ExecutorService executor;
 
-    private volatile long sequence = 0L;
+    private volatile long sequence = -1L;
 
     public HubClusterTransport(HubApiClient client, String nodeId) {
         this(client, nodeId, null, null);
@@ -70,13 +70,14 @@ public class HubClusterTransport implements ClusterTransport {
     private void pollLoop() {
         while (running.get()) {
             try {
-                HubEventBatch batch = client.pollEvents(sequence).join();
+                HubEventBatch batch = client.pollEvents(sequence, nodeId).join();
                 sequence = batch.lastSequence;
                 List<HubEventWire> wires = batch.events;
                 if (wires != null) {
                     for (HubEventWire wire : wires) {
                         ClusterEvent event = wire.event();
-                        if (!Objects.equals(event.sourceNode(), nodeId)) {
+                        boolean targetedElsewhere = event.targetNode() != null && !Objects.equals(event.targetNode(), nodeId);
+                        if (!Objects.equals(event.sourceNode(), nodeId) && !targetedElsewhere) {
                             for (Consumer<ClusterEvent> listener : listeners) {
                                 try {
                                     listener.accept(event);

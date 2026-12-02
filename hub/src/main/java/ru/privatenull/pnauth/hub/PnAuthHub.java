@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.hub;
 
+import ru.privatenull.pnauth.hub.addon.HubAddonManager;
 import ru.privatenull.pnauth.hub.config.HubConfig;
 import ru.privatenull.pnauth.hub.http.HubHttpServer;
 import ru.privatenull.pnauth.hub.service.HubCredentialService;
@@ -25,12 +26,17 @@ public final class PnAuthHub {
         );
         TotpService totp = new TotpService(repository, TotpKeyStore.loadOrCreate(dataFolder.resolve("totp.key")));
         HubHttpServer server = new HubHttpServer(config, new HubCredentialService(repository, totp));
+        HubAddonManager addons = new HubAddonManager(dataFolder.resolve("addons"), repository, server);
+        addons.loadFromDirectory();
+        addons.enableAll();
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            addons.close();
             server.close();
             repository.close();
         }));
         server.start();
-        System.out.println("pnAuth Hub запущен на " + config.host() + ":" + config.port());
+        System.out.println("pnAuth Hub запущен на " + config.host() + ":" + config.port()
+                + " (аддонов: " + addons.addons().size() + ")");
         new CountDownLatch(1).await();
     }
 }

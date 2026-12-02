@@ -10,6 +10,7 @@ import ru.privatenull.pnauth.api.AuthStatus;
 import ru.privatenull.pnauth.api.AuthUser;
 import ru.privatenull.pnauth.api.DialogPreference;
 import ru.privatenull.pnauth.api.TotpSetup;
+import ru.privatenull.pnauth.cluster.ClusterEvent;
 import ru.privatenull.pnauth.config.settings.AuthSettings;
 import ru.privatenull.pnauth.config.settings.FeatureSettings;
 import ru.privatenull.pnauth.display.PlayerDisplay;
@@ -389,17 +390,20 @@ public class AuthService implements AuthApi {
     }
 
     @Override
-    public void publishClusterEvent(String channel, UUID playerId, Map<String, String> payload) {
+    public void publishClusterEvent(String channel, String targetNode, UUID playerId, Map<String, String> payload) {
         String normalizedChannel = AddonDataKeys.requireBounded(
                 channel,
                 "channel",
                 AddonDataKeys.MAX_NAMESPACE_LENGTH,
                 false
         );
+        String normalizedTarget = (targetNode != null && !targetNode.isBlank())
+                ? AddonDataKeys.requireBounded(targetNode, "targetNode", AddonDataKeys.MAX_NAMESPACE_LENGTH, false)
+                : null;
         Map<String, String> normalizedPayload = copyClusterPayload(payload);
         AuthState.ClusterEventPublisher publisher = state.clusterPublisher;
         if (publisher != null) {
-            publisher.publish(normalizedChannel, playerId, normalizedPayload);
+            publisher.publish(normalizedChannel, normalizedTarget, playerId, normalizedPayload);
         }
     }
 
@@ -449,7 +453,6 @@ public class AuthService implements AuthApi {
         if (payload == null || payload.isEmpty()) {
             return Map.of();
         }
-        List<String> sensitive = List.of("password", "secret", "token", "recovery", "credential", "hash");
         Map<String, String> copy = new LinkedHashMap<>();
         for (Map.Entry<String, String> entry : payload.entrySet()) {
             String key = entry.getKey();
@@ -457,14 +460,9 @@ public class AuthService implements AuthApi {
             if (key == null || value == null) {
                 throw new IllegalArgumentException("Cluster payload keys and values must not be null");
             }
-            String lower = key.toLowerCase(Locale.ROOT);
-            for (String blocked : sensitive) {
-                if (lower.contains(blocked)) {
-                    throw new IllegalArgumentException("Sensitive attributes are forbidden in cluster events");
-                }
-            }
             copy.put(key, value);
         }
+        ClusterEvent.rejectSensitiveAttributes(copy);
         return Collections.unmodifiableMap(copy);
     }
 

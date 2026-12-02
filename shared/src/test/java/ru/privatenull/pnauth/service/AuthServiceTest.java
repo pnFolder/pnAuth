@@ -693,10 +693,17 @@ class AuthServiceTest {
         assertTrue(storage.get(playerId, "provider").join().isEmpty());
 
         List<String> published = new ArrayList<>();
-        service.installClusterPublisher((channel, target, payload) ->
-                published.add(channel + "|" + target + "|" + payload.get("state")));
+        service.installClusterPublisher((channel, targetNode, targetPlayer, payload) ->
+                published.add(channel + "|" + targetNode + "|" + targetPlayer + "|" + payload.get("state")));
         service.publishClusterEvent("2fa:approved", playerId, Map.of("state", "ok"));
-        assertEquals(List.of("2fa:approved|" + playerId + "|ok"), published);
+        service.publishClusterEvent("2fa:approved", "proxy-2", playerId, Map.of("state", "direct"));
+        assertEquals(
+                List.of(
+                        "2fa:approved|null|" + playerId + "|ok",
+                        "2fa:approved|proxy-2|" + playerId + "|direct"
+                ),
+                published
+        );
 
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
                 service.publishClusterEvent("2fa:approved", playerId, Map.of("botToken", "forbidden")));

@@ -12,6 +12,7 @@ public class HubEventWire {
     public String id = "";
     public String type = "";
     public String sourceNode = "";
+    public String targetNode;
     public String playerId;
     public String ticketId;
     public long occurredAt;
@@ -22,6 +23,7 @@ public class HubEventWire {
                 UUID.fromString(id),
                 ClusterEvent.Type.valueOf(type),
                 sourceNode,
+                targetNode,
                 playerId != null ? UUID.fromString(playerId) : null,
                 ticketId,
                 Instant.ofEpochMilli(occurredAt),
@@ -39,6 +41,7 @@ public class HubEventWire {
         wire.id = event.id().toString();
         wire.type = event.type().name();
         wire.sourceNode = event.sourceNode();
+        wire.targetNode = event.targetNode();
         wire.playerId = event.playerId() != null ? event.playerId().toString() : null;
         wire.ticketId = event.ticketId();
         wire.occurredAt = event.occurredAt().toEpochMilli();

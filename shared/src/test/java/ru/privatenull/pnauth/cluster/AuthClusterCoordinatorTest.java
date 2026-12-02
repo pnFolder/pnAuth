@@ -84,8 +84,28 @@ class AuthClusterCoordinatorTest {
 
                 ClusterMessageEvent second = globalBroadcast.get();
                 assertEquals("node-a", second.sourceNode());
+                assertNull(second.targetNode());
                 assertNull(second.playerId());
                 assertEquals("2", second.payload().get("version"));
+
+                // Targeted delivery: node-b receives node-b target, ignores node-c target
+                CountDownLatch targetedLatch = new CountDownLatch(1);
+                AtomicReference<ClusterMessageEvent> targetedRef = new AtomicReference<>();
+                var targetedSub = nodeB.events().subscribe(ClusterMessageEvent.class, event -> {
+                    if ("2fa:targeted".equals(event.channel())) {
+                        targetedRef.set(event);
+                        targetedLatch.countDown();
+                    }
+                });
+                try {
+                    nodeA.publishClusterEvent("2fa:targeted", "node-c", playerId, Map.of("for", "c"));
+                    nodeA.publishClusterEvent("2fa:targeted", "node-b", playerId, Map.of("for", "b"));
+                    assertTrue(targetedLatch.await(4, TimeUnit.SECONDS));
+                    assertEquals("node-b", targetedRef.get().targetNode());
+                    assertEquals("b", targetedRef.get().payload().get("for"));
+                } finally {
+                    targetedSub.close();
+                }
             } finally {
                 subscription.close();
             }
