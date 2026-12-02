@@ -3,6 +3,7 @@ package ru.privatenull.pnauth.cluster;
 import org.pnfolder.pnlibrary.api.events.listener.EventSubscription;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import ru.privatenull.pnauth.cluster.transport.ClusterTransport;
+import ru.privatenull.pnauth.event.ClusterMessageEvent;
 import ru.privatenull.pnauth.event.PasswordChangedEvent;
 import ru.privatenull.pnauth.event.UserAuthenticatedEvent;
 import ru.privatenull.pnauth.event.UserLoggedOutEvent;
@@ -13,6 +14,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ScheduledExecutorService;
 
@@ -71,7 +73,20 @@ public class AuthClusterCoordinator implements AutoCloseable {
             auth.revokeClusterSession(event.uniqueId());
             publish(ClusterEvent.Type.ACCOUNT_CHANGED, event.uniqueId());
         }));
+        auth.installClusterPublisher(this::publishCustom);
         clusterSubscription = transport.subscribe(event -> {
+            if (event.type() == ClusterEvent.Type.CUSTOM) {
+                if (event.ticketId() != null && !event.ticketId().isBlank()) {
+                    auth.events().callEvent(new ClusterMessageEvent(
+                            event.sourceNode(),
+                            event.ticketId(),
+                            event.playerId(),
+                            event.attributes(),
+                            event.occurredAt()
+                    ));
+                }
+                return;
+            }
             UUID playerId = event.playerId();
             if (playerId == null) {
                 return;
@@ -85,12 +100,25 @@ public class AuthClusterCoordinator implements AutoCloseable {
         });
     }
 
+    public void publishCustom(String channel, UUID playerId, Map<String, String> payload) {
+        outbox.enqueue(new ClusterEvent(
+                UUID.randomUUID(),
+                ClusterEvent.Type.CUSTOM,
+                nodeId,
+                playerId,
+                channel,
+                Instant.now(),
+                payload
+        ));
+    }
+
     private void publish(ClusterEvent.Type type, UUID playerId) {
         outbox.enqueue(new ClusterEvent(UUID.randomUUID(), type, nodeId, playerId, null, Instant.now()));
     }
 
     @Override
     public void close() {
+        auth.installClusterPublisher(null);
         try {
             clusterSubscription.close();
         } catch (RuntimeException exception) {

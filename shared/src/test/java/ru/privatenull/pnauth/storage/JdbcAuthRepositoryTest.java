@@ -33,4 +33,35 @@ class JdbcAuthRepositoryTest {
             assertEquals(DialogPreference.DISABLED, repository.findByUniqueId(uniqueId).orElseThrow().dialogPreference());
         }
     }
+
+    @Test
+    void persistsAndExpiresAddonDataInSqlite(@TempDir Path temporaryDirectory) {
+        Path database = temporaryDirectory.resolve("addon.db");
+        try (JdbcAuthRepository repository = new JdbcAuthRepository("jdbc:sqlite:" + database, "", "")) {
+            String playerOwner = UUID.randomUUID().toString();
+            repository.putAddonData("twofa", playerOwner, "provider", "TELEGRAM", null, 1_000L);
+            repository.putAddonData("twofa", playerOwner, "telegram_id", "123456", null, 1_000L);
+            repository.putAddonData("twofa", playerOwner, "pending_code", "999999", 5_000L, 1_000L);
+            repository.putAddonData("other-addon", playerOwner, "provider", "DISCORD", null, 1_000L);
+
+            assertEquals("TELEGRAM", repository.findAddonData("twofa", playerOwner, "provider", 2_000L).orElseThrow());
+            assertEquals("DISCORD", repository.findAddonData("other-addon", playerOwner, "provider", 2_000L).orElseThrow());
+            assertEquals("999999", repository.findAddonData("twofa", playerOwner, "pending_code", 4_999L).orElseThrow());
+
+            // Overwrite existing key
+            repository.putAddonData("twofa", playerOwner, "provider", "VK", null, 3_000L);
+            assertEquals("VK", repository.findAddonData("twofa", playerOwner, "provider", 3_100L).orElseThrow());
+
+            // Expired entry disappears from get and entries, and prune removes it
+            assertTrue(repository.findAddonData("twofa", playerOwner, "pending_code", 5_000L).isEmpty());
+            assertEquals(
+                    java.util.Map.of("provider", "VK", "telegram_id", "123456"),
+                    repository.findAddonEntries("twofa", playerOwner, 5_000L)
+            );
+            repository.pruneExpiredAddonData(5_000L);
+
+            assertTrue(repository.deleteAddonData("twofa", playerOwner, "telegram_id"));
+            assertTrue(repository.findAddonData("twofa", playerOwner, "telegram_id", 5_000L).isEmpty());
+        }
+    }
 }

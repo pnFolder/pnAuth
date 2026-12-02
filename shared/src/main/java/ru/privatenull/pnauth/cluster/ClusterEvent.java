@@ -39,6 +39,7 @@ public record ClusterEvent(
         ACCOUNT_DELETED,
         VERIFICATION_REQUESTED,
         VERIFICATION_RESOLVED,
-        NODE_HEARTBEAT
+        NODE_HEARTBEAT,
+        CUSTOM
     }
 }

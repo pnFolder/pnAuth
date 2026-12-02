@@ -4,18 +4,23 @@ import ru.privatenull.pnauth.hub.client.wire.HubCredentialResult;
 
 import ru.privatenull.pnauth.api.AdmissionDecision;
 import ru.privatenull.pnauth.api.TotpSetup;
+import ru.privatenull.pnauth.security.authority.AddonDataAuthority;
 import ru.privatenull.pnauth.security.authority.CentralAccountAuthority;
 import ru.privatenull.pnauth.security.authority.CredentialAuthority;
 import ru.privatenull.pnauth.security.authority.CredentialDecision;
 import ru.privatenull.pnauth.security.authority.SecondFactorAuthority;
 
+import java.time.Duration;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 
 public class HubCredentialAuthority implements
         CredentialAuthority,
         SecondFactorAuthority,
-        CentralAccountAuthority {
+        CentralAccountAuthority,
+        AddonDataAuthority {
     private final HubApiClient client;
 
     public HubCredentialAuthority(HubApiClient client) {
@@ -135,6 +140,26 @@ public class HubCredentialAuthority implements
             }
             return new AdmissionDecision(value.allowed, value.premium, reason);
         }).exceptionally(ignored -> new AdmissionDecision(false, false, AdmissionDecision.Reason.DATABASE_ERROR));
+    }
+
+    @Override
+    public CompletionStage<Optional<String>> get(String namespace, String owner, String key) {
+        return client.addonGet(namespace, owner, key);
+    }
+
+    @Override
+    public CompletionStage<Map<String, String>> entries(String namespace, String owner) {
+        return client.addonEntries(namespace, owner);
+    }
+
+    @Override
+    public CompletionStage<Void> put(String namespace, String owner, String key, String value, Duration ttl) {
+        return client.addonPut(namespace, owner, key, value, ttl);
+    }
+
+    @Override
+    public CompletionStage<Boolean> delete(String namespace, String owner, String key) {
+        return client.addonDelete(namespace, owner, key);
     }
 
     private CredentialDecision decision(HubCredentialResult value) {

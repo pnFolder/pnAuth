@@ -102,6 +102,7 @@ public class SessionService {
         Session departed = state.withSession(uniqueId, () -> {
             state.joining.remove(uniqueId);
             state.pendingTotpSetups.remove(uniqueId);
+            state.closeChallenge(uniqueId);
             return state.sessions.remove(uniqueId);
         });
         state.display.clear(uniqueId);

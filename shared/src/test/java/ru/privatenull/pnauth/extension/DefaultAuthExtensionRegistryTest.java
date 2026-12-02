@@ -3,56 +3,56 @@ package ru.privatenull.pnauth.extension;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 class DefaultAuthExtensionRegistryTest {
     @Test
-    void verificationTicketAllowsExactlyOneRetry() {
+    void returnsChallengeDirectlyWithoutTicketState() {
         DefaultAuthExtensionRegistry registry = new DefaultAuthExtensionRegistry();
         AtomicInteger calls = new AtomicInteger();
-        List<VerificationTicket.Status> states = new ArrayList<>();
-        registry.onTicket(ticket -> states.add(ticket.status()));
-        registry.register("discord", 100, ignored -> {
-            calls.incrementAndGet();
-            return CompletableFuture.completedFuture(
-                    AuthPolicyDecision.requireVerification(
-                            "discord",
+        registry.register(
+                "discord",
+                100,
+                AuthOperation.LOGIN,
+                AuthPhase.CREDENTIAL_VERIFIED,
+                ctx -> {
+                    calls.incrementAndGet();
+                    return AuthPolicyDecision.challenge(
                             "Approve the login in Discord",
-                            Duration.ofMinutes(2)
-                    )
-            );
-        });
-        UUID player = UUID.randomUUID();
-        AuthOperationContext context = AuthOperationContext.user(AuthOperation.LOGIN, player, "Alex", "127.0.0.1");
+                            Duration.ofMinutes(2),
+                            challenge -> {
+                            }
+                    );
+                }
+        );
 
-        assertEquals(
-                AuthPolicyDecision.Type.REQUIRE_VERIFICATION,
-                registry.evaluate(context).toCompletableFuture().join().type()
+        UUID player = UUID.randomUUID();
+        AuthOperationContext verifyContext = new AuthOperationContext(
+                AuthOperation.LOGIN,
+                AuthPhase.CREDENTIAL_VERIFIED,
+                player,
+                "Alex",
+                "127.0.0.1"
         );
-        VerificationTicket ticket = registry.pending(player).orElseThrow();
-        assertEquals("discord", ticket.provider());
-        assertTrue(registry.approve(ticket.id()));
-        assertEquals(AuthPolicyDecision.Type.ALLOW, registry.evaluate(context).toCompletableFuture().join().type());
-        assertEquals(
-                AuthPolicyDecision.Type.REQUIRE_VERIFICATION,
-                registry.evaluate(context).toCompletableFuture().join().type()
+        AuthOperationContext otherPhaseContext = new AuthOperationContext(
+                AuthOperation.LOGIN,
+                AuthPhase.REQUEST,
+                player,
+                "Alex",
+                "127.0.0.1"
         );
-        assertEquals(2, calls.get());
-        assertEquals(
-                List.of(
-                        VerificationTicket.Status.PENDING,
-                        VerificationTicket.Status.APPROVED,
-                        VerificationTicket.Status.PENDING
-                ),
-                states
-        );
+
+        AuthPolicyDecision decision = registry.evaluate(verifyContext).toCompletableFuture().join();
+        AuthPolicyDecision.Challenge challenge = assertInstanceOf(AuthPolicyDecision.Challenge.class, decision);
+        assertEquals("Approve the login in Discord", challenge.prompt());
+        assertEquals(Duration.ofMinutes(2), challenge.timeout());
+        assertInstanceOf(AuthPolicyDecision.Allow.class, registry.evaluate(otherPhaseContext).toCompletableFuture().join());
+        assertEquals(1, calls.get());
     }
 
     @Test
@@ -76,7 +76,8 @@ class DefaultAuthExtensionRegistryTest {
                 )
         ).toCompletableFuture().join();
 
-        assertEquals(AuthPolicyDecision.Type.DENY, decision.type());
+        AuthPolicyDecision.Deny deny = assertInstanceOf(AuthPolicyDecision.Deny.class, decision);
+        assertEquals("blocked network", deny.message());
         assertEquals(0, lower.get());
     }
 }

@@ -4,6 +4,7 @@ import ru.privatenull.pnauth.api.DialogPreference;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -71,6 +72,31 @@ public interface AuthRepository extends AutoCloseable {
     default void clearTotpData(UUID uniqueId) {
         updateTotpSecret(uniqueId, null);
         clearRecoveryCodes(uniqueId);
+    }
+
+    default Optional<String> findAddonData(String namespace, String owner, String key, long nowMillis) {
+        return Optional.empty();
+    }
+
+    default Map<String, String> findAddonEntries(String namespace, String owner, long nowMillis) {
+        return Collections.emptyMap();
+    }
+
+    default void putAddonData(
+            String namespace,
+            String owner,
+            String key,
+            String value,
+            Long expiresAt,
+            long updatedAt
+    ) {
+    }
+
+    default boolean deleteAddonData(String namespace, String owner, String key) {
+        return false;
+    }
+
+    default void pruneExpiredAddonData(long nowMillis) {
     }
 
     @Override

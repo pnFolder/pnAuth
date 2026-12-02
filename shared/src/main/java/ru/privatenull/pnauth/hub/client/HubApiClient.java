@@ -1,5 +1,9 @@
 package ru.privatenull.pnauth.hub.client;
 
+import ru.privatenull.pnauth.hub.client.wire.HubAddonAckResult;
+import ru.privatenull.pnauth.hub.client.wire.HubAddonDeleteResult;
+import ru.privatenull.pnauth.hub.client.wire.HubAddonEntriesResult;
+import ru.privatenull.pnauth.hub.client.wire.HubAddonValueResult;
 import ru.privatenull.pnauth.hub.client.wire.HubEventBatch;
 import ru.privatenull.pnauth.hub.client.wire.HubEventWire;
 import ru.privatenull.pnauth.hub.client.wire.HubAdmissionResult;
@@ -26,8 +30,11 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -180,6 +187,55 @@ public class HubApiClient implements AutoCloseable {
     public CompletableFuture<Long> publishEvent(ClusterEvent event) {
         return post("/api/v1/events/publish", HubEventWire.from(event), HubEventAck.class)
                 .thenApply(ack -> ack.sequence);
+    }
+
+    public CompletableFuture<Optional<String>> addonGet(String namespace, String owner, String key) {
+        return post(
+                "/api/v1/addon/get",
+                Map.of(
+                        "namespace", namespace,
+                        "owner", owner != null ? owner : "",
+                        "key", key
+                ),
+                HubAddonValueResult.class
+        ).thenApply(result -> result.found ? Optional.ofNullable(result.value) : Optional.empty());
+    }
+
+    public CompletableFuture<Map<String, String>> addonEntries(String namespace, String owner) {
+        return post(
+                "/api/v1/addon/entries",
+                Map.of(
+                        "namespace", namespace,
+                        "owner", owner != null ? owner : ""
+                ),
+                HubAddonEntriesResult.class
+        ).thenApply(result -> result.entries != null
+                ? Collections.unmodifiableMap(new LinkedHashMap<>(result.entries))
+                : Map.of());
+    }
+
+    public CompletableFuture<Void> addonPut(String namespace, String owner, String key, String value, Duration ttl) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("namespace", namespace);
+        body.put("owner", owner != null ? owner : "");
+        body.put("key", key);
+        body.put("value", value);
+        if (ttl != null) {
+            body.put("ttlMillis", ttl.toMillis());
+        }
+        return post("/api/v1/addon/put", body, HubAddonAckResult.class).thenApply(ignored -> null);
+    }
+
+    public CompletableFuture<Boolean> addonDelete(String namespace, String owner, String key) {
+        return post(
+                "/api/v1/addon/delete",
+                Map.of(
+                        "namespace", namespace,
+                        "owner", owner != null ? owner : "",
+                        "key", key
+                ),
+                HubAddonDeleteResult.class
+        ).thenApply(result -> result.deleted);
     }
 
     public CompletableFuture<HubEventBatch> pollEvents(long after) {

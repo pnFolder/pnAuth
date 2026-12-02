@@ -1,21 +1,34 @@
 package ru.privatenull.pnauth.event;
 
-import ru.privatenull.pnauth.extension.VerificationTicket;
+import ru.privatenull.pnauth.extension.AuthOperationContext;
 
 import java.util.Objects;
 
 /**
- * Fired when a pending {@link VerificationTicket} is approved or denied.
+ * Fired when an active {@link ru.privatenull.pnauth.extension.AuthChallenge} is approved,
+ * denied, expired, or cancelled.
  */
 public final class VerificationResolvedEvent extends AuthEvent {
-    private final VerificationTicket ticket;
+    private final AuthOperationContext context;
+    private final boolean approved;
+    private final String reason;
 
-    public VerificationResolvedEvent(VerificationTicket ticket) {
-        this.ticket = ticket;
+    public VerificationResolvedEvent(AuthOperationContext context, boolean approved, String reason) {
+        this.context = context;
+        this.approved = approved;
+        this.reason = reason;
     }
 
-    public VerificationTicket ticket() {
-        return ticket;
+    public AuthOperationContext context() {
+        return context;
+    }
+
+    public boolean approved() {
+        return approved;
+    }
+
+    public String reason() {
+        return reason;
     }
 
     @Override
@@ -26,18 +39,22 @@ public final class VerificationResolvedEvent extends AuthEvent {
         if (!(other instanceof VerificationResolvedEvent that)) {
             return false;
         }
-        return Objects.equals(ticket, that.ticket);
+        return approved == that.approved
+                && Objects.equals(context, that.context)
+                && Objects.equals(reason, that.reason);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(ticket);
+        return Objects.hash(context, approved, reason);
     }
 
     @Override
     public String toString() {
         return "VerificationResolvedEvent["
-                + "ticket=" + ticket
+                + "context=" + context
+                + ", approved=" + approved
+                + ", reason=" + reason
                 + ']';
     }
 }

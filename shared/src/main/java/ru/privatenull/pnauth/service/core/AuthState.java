@@ -12,6 +12,7 @@ import ru.privatenull.pnauth.display.PlayerDisplay;
 import ru.privatenull.pnauth.extension.AuthExtensionRegistry;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
 import ru.privatenull.pnauth.security.IpBanStore;
+import ru.privatenull.pnauth.security.authority.AddonDataAuthority;
 import ru.privatenull.pnauth.security.authority.CentralAccountAuthority;
 import ru.privatenull.pnauth.security.authority.CredentialAuthority;
 import ru.privatenull.pnauth.security.authority.SecondFactorAuthority;
@@ -21,6 +22,7 @@ import ru.privatenull.pnauth.storage.AuthRepository;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
@@ -57,8 +59,7 @@ public class AuthState implements AutoCloseable {
     public final AuthAttempts failedAttempts;
     public final AuthAttempts failedTotpAttempts;
     public final ConcurrentMap<UUID, PendingTotpSetup> pendingTotpSetups = new ConcurrentHashMap<>();
-    public final ConcurrentMap<String, Runnable> verificationContinuations = new ConcurrentHashMap<>();
-    public final ConcurrentMap<String, List<DisplayHandle>> verificationDisplays = new ConcurrentHashMap<>();
+    public final ConcurrentMap<Object, AutoCloseable> activeChallenges = new ConcurrentHashMap<>();
     public final IpBanStore bans;
 
     public volatile PlayerDisplay display = new NoopPlayerDisplay();
@@ -66,6 +67,13 @@ public class AuthState implements AutoCloseable {
     public volatile CredentialAuthority credentialAuthority = null;
     public volatile SecondFactorAuthority secondFactorAuthority = null;
     public volatile CentralAccountAuthority centralAccountAuthority = null;
+    public volatile AddonDataAuthority addonDataAuthority = null;
+    public volatile ClusterEventPublisher clusterPublisher = null;
+
+    @FunctionalInterface
+    public interface ClusterEventPublisher {
+        void publish(String channel, UUID playerId, Map<String, String> payload);
+    }
 
     private final Object[] sessionLocks = new Object[LOCK_STRIPES];
     private final List<AutoCloseable> closeables = new ArrayList<>();
@@ -154,6 +162,7 @@ public class AuthState implements AutoCloseable {
         failedAttempts.remove(uniqueId);
         failedTotpAttempts.remove(uniqueId);
         pendingTotpSetups.remove(uniqueId);
+        closeChallenge(uniqueId);
     }
 
     /** Сбрасывает только локальное состояние после события другого узла, не создавая обратное событие кластера. */
@@ -174,7 +183,18 @@ public class AuthState implements AutoCloseable {
             failedAttempts.remove(uniqueId);
             failedTotpAttempts.remove(uniqueId);
             pendingTotpSetups.remove(uniqueId);
+            closeChallenge(uniqueId);
         });
+    }
+
+    public void closeChallenge(UUID uniqueId) {
+        AutoCloseable challenge = activeChallenges.remove(uniqueId);
+        if (challenge != null) {
+            try {
+                challenge.close();
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     /** Ресурс закроется вместе с состоянием, раньше рабочих потоков и хранилища. */
@@ -189,6 +209,7 @@ public class AuthState implements AutoCloseable {
         failedTotpAttempts.prune();
         bans.prune();
         pendingTotpSetups.entrySet().removeIf(entry -> entry.getValue().expiresAt() <= clock.millis());
+        repository.pruneExpiredAddonData(clock.millis());
     }
 
     @Override
@@ -217,13 +238,10 @@ public class AuthState implements AutoCloseable {
         failedAttempts.clear();
         failedTotpAttempts.clear();
         pendingTotpSetups.clear();
-        verificationContinuations.clear();
-        for (List<DisplayHandle> handles : verificationDisplays.values()) {
-            for (DisplayHandle handle : handles) {
-                failures.run(handle::close);
-            }
+        for (AutoCloseable challenge : activeChallenges.values()) {
+            failures.run(challenge::close);
         }
-        verificationDisplays.clear();
+        activeChallenges.clear();
         bans.clear();
         failures.run(() -> workers.close(repository::close));
         failures.rethrow();

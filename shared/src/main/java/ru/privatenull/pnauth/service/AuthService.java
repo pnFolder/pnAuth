@@ -2,6 +2,7 @@ package ru.privatenull.pnauth.service;
 
 import org.pnfolder.pnlibrary.api.events.bus.EventScope;
 import org.pnfolder.pnlibrary.api.services.ServiceManager;
+import ru.privatenull.pnauth.api.AddonStorage;
 import ru.privatenull.pnauth.api.AdmissionDecision;
 import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.api.AuthResult;
@@ -15,6 +16,7 @@ import ru.privatenull.pnauth.display.PlayerDisplay;
 import ru.privatenull.pnauth.extension.AuthExtensionRegistry;
 import ru.privatenull.pnauth.extension.DefaultAuthExtensionRegistry;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
+import ru.privatenull.pnauth.security.authority.AddonDataAuthority;
 import ru.privatenull.pnauth.security.authority.CentralAccountAuthority;
 import ru.privatenull.pnauth.security.authority.CredentialAuthority;
 import ru.privatenull.pnauth.security.authority.SecondFactorAuthority;
@@ -29,11 +31,15 @@ import ru.privatenull.pnauth.service.core.Session;
 import ru.privatenull.pnauth.service.preference.DialogPreferenceService;
 import ru.privatenull.pnauth.service.secondfactor.SecondFactorService;
 import ru.privatenull.pnauth.service.session.SessionService;
-import ru.privatenull.pnauth.service.verification.VerificationTickets;
+import ru.privatenull.pnauth.storage.AddonDataKeys;
 import ru.privatenull.pnauth.storage.AuthRepository;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -75,7 +81,6 @@ public class AuthService implements AuthApi {
         this.secondFactor = new SecondFactorService(state, guard, authenticator);
         this.admission = new AdmissionService(state);
         this.preferences = new DialogPreferenceService(state);
-        new VerificationTickets(state);
     }
 
     public AuthService(
@@ -368,6 +373,36 @@ public class AuthService implements AuthApi {
         state.centralAccountAuthority = authority;
     }
 
+    /** Хранилищем данных аддонов управляет внешний источник (Hub). */
+    public void installAddonDataAuthority(AddonDataAuthority authority) {
+        state.addonDataAuthority = authority;
+    }
+
+    /** Подключает публикацию пользовательских событий между узлами кластера. */
+    public void installClusterPublisher(AuthState.ClusterEventPublisher publisher) {
+        state.clusterPublisher = publisher;
+    }
+
+    @Override
+    public AddonStorage addonStorage(String namespace) {
+        return new NamespaceAddonStorage(AddonDataKeys.requireNamespace(namespace));
+    }
+
+    @Override
+    public void publishClusterEvent(String channel, UUID playerId, Map<String, String> payload) {
+        String normalizedChannel = AddonDataKeys.requireBounded(
+                channel,
+                "channel",
+                AddonDataKeys.MAX_NAMESPACE_LENGTH,
+                false
+        );
+        Map<String, String> normalizedPayload = copyClusterPayload(payload);
+        AuthState.ClusterEventPublisher publisher = state.clusterPublisher;
+        if (publisher != null) {
+            publisher.publish(normalizedChannel, playerId, normalizedPayload);
+        }
+    }
+
     // Кластер и обслуживание
 
     /** Сбрасывает локальную сессию по событию другого узла. */
@@ -400,7 +435,7 @@ public class AuthService implements AuthApi {
         snapshot.put("sessions", state.sessions.size());
         snapshot.put("joining", state.joining.size());
         snapshot.put("sessionsByStatus", sessionsByStatus);
-        snapshot.put("pendingVerifications", state.verificationContinuations.size());
+        snapshot.put("pendingVerifications", state.activeChallenges.size());
         snapshot.put("pendingTotpSetups", state.pendingTotpSetups.size());
         return snapshot;
     }
@@ -408,5 +443,98 @@ public class AuthService implements AuthApi {
     @Override
     public void close() {
         state.close();
+    }
+
+    private static Map<String, String> copyClusterPayload(Map<String, String> payload) {
+        if (payload == null || payload.isEmpty()) {
+            return Map.of();
+        }
+        List<String> sensitive = List.of("password", "secret", "token", "recovery", "credential", "hash");
+        Map<String, String> copy = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : payload.entrySet()) {
+            String key = entry.getKey();
+            String value = entry.getValue();
+            if (key == null || value == null) {
+                throw new IllegalArgumentException("Cluster payload keys and values must not be null");
+            }
+            String lower = key.toLowerCase(Locale.ROOT);
+            for (String blocked : sensitive) {
+                if (lower.contains(blocked)) {
+                    throw new IllegalArgumentException("Sensitive attributes are forbidden in cluster events");
+                }
+            }
+            copy.put(key, value);
+        }
+        return Collections.unmodifiableMap(copy);
+    }
+
+    private final class NamespaceAddonStorage implements AddonStorage {
+        private final String namespace;
+
+        private NamespaceAddonStorage(String namespace) {
+            this.namespace = namespace;
+        }
+
+        @Override
+        public String namespace() {
+            return namespace;
+        }
+
+        @Override
+        public CompletableFuture<Optional<String>> get(String owner, String key) {
+            String normalizedOwner = AddonDataKeys.requireOwner(owner);
+            String normalizedKey = AddonDataKeys.requireKey(key);
+            AddonDataAuthority authority = state.addonDataAuthority;
+            if (authority != null) {
+                return authority.get(namespace, normalizedOwner, normalizedKey).toCompletableFuture();
+            }
+            return state.workers.submit(() ->
+                    state.repository.findAddonData(namespace, normalizedOwner, normalizedKey, state.clock.millis())
+            );
+        }
+
+        @Override
+        public CompletableFuture<Map<String, String>> entries(String owner) {
+            String normalizedOwner = AddonDataKeys.requireOwner(owner);
+            AddonDataAuthority authority = state.addonDataAuthority;
+            if (authority != null) {
+                return authority.entries(namespace, normalizedOwner).toCompletableFuture();
+            }
+            return state.workers.submit(() ->
+                    state.repository.findAddonEntries(namespace, normalizedOwner, state.clock.millis())
+            );
+        }
+
+        @Override
+        public CompletableFuture<Void> put(String owner, String key, String value, Duration ttl) {
+            String normalizedOwner = AddonDataKeys.requireOwner(owner);
+            String normalizedKey = AddonDataKeys.requireKey(key);
+            if (value == null) {
+                throw new IllegalArgumentException("value must not be null");
+            }
+            AddonDataAuthority authority = state.addonDataAuthority;
+            if (authority != null) {
+                return authority.put(namespace, normalizedOwner, normalizedKey, value, ttl).toCompletableFuture();
+            }
+            return state.workers.submit(() -> {
+                long now = state.clock.millis();
+                Long expiresAt = ttl != null ? now + ttl.toMillis() : null;
+                state.repository.putAddonData(namespace, normalizedOwner, normalizedKey, value, expiresAt, now);
+                return null;
+            });
+        }
+
+        @Override
+        public CompletableFuture<Boolean> delete(String owner, String key) {
+            String normalizedOwner = AddonDataKeys.requireOwner(owner);
+            String normalizedKey = AddonDataKeys.requireKey(key);
+            AddonDataAuthority authority = state.addonDataAuthority;
+            if (authority != null) {
+                return authority.delete(namespace, normalizedOwner, normalizedKey).toCompletableFuture();
+            }
+            return state.workers.submit(() ->
+                    state.repository.deleteAddonData(namespace, normalizedOwner, normalizedKey)
+            );
+        }
     }
 }

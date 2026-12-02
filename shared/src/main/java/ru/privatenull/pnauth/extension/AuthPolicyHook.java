@@ -1,10 +1,13 @@
 package ru.privatenull.pnauth.extension;
 
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
 
 /**
- * Policy extension hook invoked before executing operations defined in {@link AuthOperation}.
- * Allows external plugins or modules to allow, deny, or require secondary verification for an operation.
+ * Policy interceptor hook invoked before executing operations defined in {@link AuthOperation}.
+ * Allows extensions to allow, deny, or require an interactive {@link AuthChallenge}.
  */
 @FunctionalInterface
 public interface AuthPolicyHook {
@@ -15,4 +18,10 @@ public interface AuthPolicyHook {
      * @return completion stage yielding an {@link AuthPolicyDecision}
      */
     CompletionStage<AuthPolicyDecision> before(AuthOperationContext context);
+
+    /** Adapts a synchronous policy rule into an {@link AuthPolicyHook}. */
+    static AuthPolicyHook sync(Function<AuthOperationContext, AuthPolicyDecision> rule) {
+        Objects.requireNonNull(rule, "rule");
+        return context -> CompletableFuture.completedFuture(rule.apply(context));
+    }
 }

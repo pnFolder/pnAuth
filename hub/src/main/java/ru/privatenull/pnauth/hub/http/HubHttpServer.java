@@ -8,6 +8,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import ru.privatenull.pnauth.hub.client.wire.HubEventWire;
+import ru.privatenull.pnauth.hub.wire.request.AddonEntriesRequest;
+import ru.privatenull.pnauth.hub.wire.request.AddonKeyRequest;
+import ru.privatenull.pnauth.hub.wire.request.AddonPutRequest;
 import ru.privatenull.pnauth.hub.wire.request.AdminPasswordRequest;
 import ru.privatenull.pnauth.hub.wire.request.AdmissionRequest;
 import ru.privatenull.pnauth.hub.wire.request.BeginTotpRequest;
@@ -66,6 +69,10 @@ public class HubHttpServer implements AutoCloseable {
         this.server.createContext("/api/v1/admin/toggle-premium", exchange -> secured(exchange, UsernameRequest.class, credentials::togglePremium));
         this.server.createContext("/api/v1/account/premium", exchange -> secured(exchange, UsernameRequest.class, credentials::premium));
         this.server.createContext("/api/v1/admission/check", exchange -> secured(exchange, AdmissionRequest.class, credentials::admission));
+        this.server.createContext("/api/v1/addon/get", exchange -> secured(exchange, AddonKeyRequest.class, credentials::addonGet));
+        this.server.createContext("/api/v1/addon/entries", exchange -> secured(exchange, AddonEntriesRequest.class, credentials::addonEntries));
+        this.server.createContext("/api/v1/addon/put", exchange -> secured(exchange, AddonPutRequest.class, credentials::addonPut));
+        this.server.createContext("/api/v1/addon/delete", exchange -> secured(exchange, AddonKeyRequest.class, credentials::addonDelete));
         this.server.createContext("/api/v1/events/publish", exchange -> secured(exchange, HubEventWire.class, event -> Map.of("sequence", events.publish(event))));
         this.server.createContext("/api/v1/events/poll", this::pollEvents);
         this.server.setExecutor(this.executor);
@@ -73,6 +80,10 @@ public class HubHttpServer implements AutoCloseable {
 
     public void start() {
         server.start();
+    }
+
+    public int port() {
+        return server.getAddress().getPort();
     }
 
     private void health(HttpExchange exchange) throws IOException {

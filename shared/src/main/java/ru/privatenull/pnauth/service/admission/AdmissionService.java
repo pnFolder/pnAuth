@@ -37,7 +37,7 @@ public class AdmissionService {
             return completed(username, ip, denied(AdmissionDecision.Reason.POLICY_DENIED));
         }
         return state.extensions.evaluate(context).thenCompose(policy -> {
-            if (policy.type() != AuthPolicyDecision.Type.ALLOW) {
+            if (!(policy instanceof AuthPolicyDecision.Allow)) {
                 return completed(username, ip, denied(AdmissionDecision.Reason.POLICY_DENIED));
             }
             CentralAccountAuthority central = state.centralAccountAuthority;

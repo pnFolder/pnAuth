@@ -6,10 +6,10 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import ru.privatenull.pnauth.config.settings.ExternalVerificationSettings;
+import ru.privatenull.pnauth.extension.AuthChallenge;
 import ru.privatenull.pnauth.extension.AuthExtensionRegistration;
 import ru.privatenull.pnauth.extension.AuthExtensionRegistry;
 import ru.privatenull.pnauth.extension.AuthPolicyDecision;
-import ru.privatenull.pnauth.extension.VerificationTicket;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -35,7 +35,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -50,6 +52,7 @@ public class ExternalVerificationService implements AutoCloseable {
     private final ExecutorService executor;
     private final byte[] secret = new byte[32];
     private final List<AuthExtensionRegistration> registrations = new ArrayList<>();
+    private final ConcurrentHashMap<String, AuthChallenge> pendingChallenges = new ConcurrentHashMap<>();
     private volatile HttpClient client;
     private HttpServer server;
 
@@ -110,30 +113,32 @@ public class ExternalVerificationService implements AutoCloseable {
             throw new UncheckedIOException(error);
         }
         registrations.add(registry.register("pnauth:external-verification", 10_000, context -> {
-            AuthPolicyDecision decision = settings.operations().contains(context.operation())
-                ? AuthPolicyDecision.requireVerification(
-                    "external",
-                    "Подтвердите действие во внешнем мессенджере",
-                    settings.lifetime()
-                )
-                : AuthPolicyDecision.allow();
-            return CompletableFuture.completedFuture(decision);
-        }));
-        registrations.add(registry.onTicket(ticket -> {
-            if ("external".equals(ticket.provider()) && ticket.status() == VerificationTicket.Status.PENDING) {
-                executor.execute(() -> send(ticket));
+            if (!settings.operations().contains(context.operation())) {
+                return CompletableFuture.completedFuture(AuthPolicyDecision.allow());
             }
+            return CompletableFuture.completedFuture(
+                AuthPolicyDecision.challenge(
+                    "Подтвердите действие во внешнем мессенджере",
+                    settings.lifetime(),
+                    challenge -> {
+                        pendingChallenges.entrySet().removeIf(entry -> !entry.getValue().isPending());
+                        String id = UUID.randomUUID().toString();
+                        pendingChallenges.put(id, challenge);
+                        executor.execute(() -> send(id, challenge));
+                    }
+                )
+            );
         }));
         logger.info("Внешнее подтверждение включено; callback слушает " + callback.host() + ":" + callback.port() + ".");
     }
 
-    private void send(VerificationTicket ticket) {
-        String approve = link(ticket.id(), "approve");
-        String deny = link(ticket.id(), "deny");
+    private void send(String challengeId, AuthChallenge challenge) {
+        String approve = link(challengeId, "approve");
+        String deny = link(challengeId, "deny");
         String text = new StringBuilder()
             .append("pnAuth: запрос подтверждения\n")
-            .append("Игрок: ").append(ticket.username() != null ? ticket.username() : "неизвестен").append('\n')
-            .append("Действие: ").append(ticket.operation().name()).append('\n')
+            .append("Игрок: ").append(challenge.username() != null ? challenge.username() : "неизвестен").append('\n')
+            .append("Действие: ").append(challenge.operation().name()).append('\n')
             .append("Разрешить: ").append(approve).append('\n')
             .append("Отклонить: ").append(deny)
             .toString();
@@ -211,20 +216,20 @@ public class ExternalVerificationService implements AutoCloseable {
             postForm("VK", "https://api.vk.com/method/messages.send", form);
         }
         if (settings.custom().enabled()) {
-            sendCustom(ticket, approve, deny);
+            sendCustom(challengeId, challenge, approve, deny);
         }
     }
 
-    private void sendCustom(VerificationTicket ticket, String approve, String deny) {
+    private void sendCustom(String challengeId, AuthChallenge challenge, String approve, String deny) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("schema", "pnauth.verification.v1");
         payload.put("event", "verification.requested");
-        payload.put("ticketId", ticket.id());
-        payload.put("playerId", ticket.uniqueId() != null ? ticket.uniqueId().toString() : null);
-        payload.put("username", ticket.username());
-        payload.put("operation", ticket.operation().name());
-        payload.put("message", ticket.message());
-        payload.put("expiresAt", ticket.expiresAt().toString());
+        payload.put("challengeId", challengeId);
+        payload.put("playerId", challenge.uniqueId() != null ? challenge.uniqueId().toString() : null);
+        payload.put("username", challenge.username());
+        payload.put("operation", challenge.operation().name());
+        payload.put("message", challenge.prompt());
+        payload.put("expiresAt", challenge.expiresAt().toString());
         payload.put("approveUrl", approve);
         payload.put("denyUrl", deny);
         String body = toJson(payload);
@@ -328,7 +333,10 @@ public class ExternalVerificationService implements AutoCloseable {
                 respond(exchange, 405, "Разрешены только GET и POST.");
                 return;
             }
-            boolean updated = "approve".equals(decision) ? registry.approve(path) : registry.deny(path);
+            AuthChallenge challenge = pendingChallenges.remove(path);
+            boolean updated = challenge != null && ("approve".equals(decision)
+                ? challenge.approve()
+                : challenge.deny("Отклонено во внешнем мессенджере"));
             if (!updated) {
                 respond(exchange, 410, "Запрос уже обработан или срок ссылки истёк.");
                 return;
@@ -417,6 +425,7 @@ public class ExternalVerificationService implements AutoCloseable {
             registrations.get(index).close();
         }
         registrations.clear();
+        pendingChallenges.clear();
         if (server != null) {
             server.stop(0);
             server = null;

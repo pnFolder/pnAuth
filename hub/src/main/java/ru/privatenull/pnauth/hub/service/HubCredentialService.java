@@ -2,8 +2,15 @@ package ru.privatenull.pnauth.hub.service;
 
 import ru.privatenull.pnauth.api.TotpSetup;
 import ru.privatenull.pnauth.config.settings.AuthSettings;
+import ru.privatenull.pnauth.hub.wire.request.AddonEntriesRequest;
+import ru.privatenull.pnauth.hub.wire.request.AddonKeyRequest;
+import ru.privatenull.pnauth.hub.wire.request.AddonPutRequest;
 import ru.privatenull.pnauth.hub.wire.request.AdminPasswordRequest;
 import ru.privatenull.pnauth.hub.wire.request.AdmissionRequest;
+import ru.privatenull.pnauth.hub.wire.response.AddonAckResult;
+import ru.privatenull.pnauth.hub.wire.response.AddonDeleteResult;
+import ru.privatenull.pnauth.hub.wire.response.AddonEntriesResult;
+import ru.privatenull.pnauth.hub.wire.response.AddonValueResult;
 import ru.privatenull.pnauth.hub.wire.response.AdmissionResult;
 import ru.privatenull.pnauth.hub.wire.request.BeginTotpRequest;
 import ru.privatenull.pnauth.hub.wire.request.ChangePasswordRequest;
@@ -27,14 +34,18 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class HubCredentialService {
+    private static final long ADDON_PRUNE_INTERVAL_MILLIS = 60_000L;
+
     private final AuthRepository repository;
     private final TotpService totp;
     private final AuthSettings settings;
     private final Clock clock;
     private final ConcurrentHashMap<UUID, Attempt> attempts = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, PendingTotp> pendingTotp = new ConcurrentHashMap<>();
+    private final AtomicLong lastAddonPrune = new AtomicLong();
 
     public HubCredentialService(AuthRepository repository, TotpService totp) {
         this(repository, totp, AuthSettings.defaults(), Clock.systemUTC());
@@ -331,6 +342,60 @@ public class HubCredentialService {
             return new AdmissionResult(false, false, "REGISTERED_IP_LIMIT");
         }
         return new AdmissionResult(true, record != null && record.premium(), "ALLOWED");
+    }
+
+    public AddonValueResult addonGet(AddonKeyRequest request) {
+        Optional<String> value = repository.findAddonData(
+                request.namespace,
+                request.owner != null ? request.owner : "",
+                request.key,
+                clock.millis()
+        );
+        return value.map(found -> new AddonValueResult(true, found))
+                .orElseGet(() -> new AddonValueResult(false, null));
+    }
+
+    public AddonEntriesResult addonEntries(AddonEntriesRequest request) {
+        long now = clock.millis();
+        pruneExpiredAddonDataPeriodically(now);
+        return new AddonEntriesResult(
+                repository.findAddonEntries(
+                        request.namespace,
+                        request.owner != null ? request.owner : "",
+                        now
+                )
+        );
+    }
+
+    public AddonAckResult addonPut(AddonPutRequest request) {
+        long now = clock.millis();
+        pruneExpiredAddonDataPeriodically(now);
+        Long expiresAt = request.ttlMillis != null ? now + request.ttlMillis : null;
+        repository.putAddonData(
+                request.namespace,
+                request.owner != null ? request.owner : "",
+                request.key,
+                request.value,
+                expiresAt,
+                now
+        );
+        return new AddonAckResult(true);
+    }
+
+    public AddonDeleteResult addonDelete(AddonKeyRequest request) {
+        boolean deleted = repository.deleteAddonData(
+                request.namespace,
+                request.owner != null ? request.owner : "",
+                request.key
+        );
+        return new AddonDeleteResult(deleted);
+    }
+
+    private void pruneExpiredAddonDataPeriodically(long now) {
+        long previous = lastAddonPrune.get();
+        if (now - previous >= ADDON_PRUNE_INTERVAL_MILLIS && lastAddonPrune.compareAndSet(previous, now)) {
+            repository.pruneExpiredAddonData(now);
+        }
     }
 
     private AuthRecord find(PlayerRequest request) {

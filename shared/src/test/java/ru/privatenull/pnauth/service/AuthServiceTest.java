@@ -5,6 +5,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import ru.privatenull.pnauth.api.AddonStorage;
 import ru.privatenull.pnauth.api.AdmissionDecision;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.api.AuthStatus;
@@ -15,7 +16,13 @@ import ru.privatenull.pnauth.command.AuthCommandService;
 import ru.privatenull.pnauth.config.settings.AuthSettings;
 import ru.privatenull.pnauth.config.settings.FeatureSettings;
 import ru.privatenull.pnauth.display.handle.DisplayHandle;
+import ru.privatenull.pnauth.event.UserAuthenticatedEvent;
+import ru.privatenull.pnauth.event.VerificationRequiredEvent;
+import ru.privatenull.pnauth.event.VerificationResolvedEvent;
+import ru.privatenull.pnauth.extension.AuthChallenge;
 import ru.privatenull.pnauth.extension.AuthExtensionRegistration;
+import ru.privatenull.pnauth.extension.AuthOperation;
+import ru.privatenull.pnauth.extension.AuthPhase;
 import ru.privatenull.pnauth.extension.AuthPolicyDecision;
 import ru.privatenull.pnauth.extension.DefaultAuthExtensionRegistry;
 import ru.privatenull.pnauth.message.AuthMessages;
@@ -32,6 +39,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -43,6 +51,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -122,14 +131,14 @@ class AuthServiceTest {
                 return null;
             }
         );
-        state.verificationDisplays.put("test", List.of(handle));
+        state.activeChallenges.put("test", handle);
 
         assertSame(
             failure,
             assertThrows(IllegalStateException.class, state::close)
         );
         assertEquals(1, repositoryCloses.get());
-        assertTrue(state.verificationDisplays.isEmpty());
+        assertTrue(state.activeChallenges.isEmpty());
         assertTrue(state.workers.submit(() -> 42).isCompletedExceptionally());
         state.close();
         assertEquals(1, repositoryCloses.get());
@@ -586,6 +595,113 @@ class AuthServiceTest {
         assertTrue(repository.findByUsername("consoleuser").isPresent());
     }
 
+    @Test
+    void challengeCompletesLoginOnApproveAndCancelsOnQuit() throws InterruptedException {
+        UUID playerId = UUID.randomUUID();
+        service.onJoin(playerId, "ChallengeUser").join();
+        service.register(playerId, "ChallengeUser", "secret123", "secret123").join();
+        service.logout(playerId).join();
+        service.onJoin(playerId, "ChallengeUser").join();
+
+        AtomicReference<AuthChallenge> captured = new AtomicReference<>();
+        CountDownLatch requiredLatch = new CountDownLatch(1);
+        CountDownLatch authenticatedLatch = new CountDownLatch(1);
+        List<Boolean> resolvedStates = new ArrayList<>();
+
+        service.events().subscribe(VerificationRequiredEvent.class, event -> requiredLatch.countDown());
+        service.events().subscribe(VerificationResolvedEvent.class, event -> resolvedStates.add(event.approved()));
+        service.events().subscribe(UserAuthenticatedEvent.class, event -> {
+            if (playerId.equals(event.uniqueId())) {
+                authenticatedLatch.countDown();
+            }
+        });
+
+        AuthExtensionRegistration hook = service.extensions().register(
+            "telegram-2fa",
+            100,
+            AuthOperation.LOGIN,
+            AuthPhase.CREDENTIAL_VERIFIED,
+            ctx -> AuthPolicyDecision.challenge("Confirm in Telegram", Duration.ofMinutes(1), captured::set)
+        );
+        try {
+            assertEquals(AuthResult.ADDITIONAL_VERIFICATION_REQUIRED, service.login(playerId, "secret123").join());
+            assertEquals(AuthStatus.UNAUTHENTICATED, service.status(playerId));
+            assertTrue(requiredLatch.await(2, TimeUnit.SECONDS));
+            assertTrue(captured.get().isPending());
+
+            assertTrue(captured.get().approve());
+            assertFalse(captured.get().approve());
+            assertTrue(authenticatedLatch.await(2, TimeUnit.SECONDS));
+            assertEquals(AuthStatus.AUTHENTICATED, service.status(playerId));
+            assertEquals(List.of(true), resolvedStates);
+
+            // Disconnect cancels active challenge without authenticating
+            service.logout(playerId).join();
+            service.onJoin(playerId, "ChallengeUser").join();
+            captured.set(null);
+            assertEquals(AuthResult.ADDITIONAL_VERIFICATION_REQUIRED, service.login(playerId, "secret123").join());
+            AuthChallenge second = captured.get();
+            assertTrue(second.isPending());
+            service.onQuit(playerId);
+            assertFalse(second.isPending());
+            assertFalse(second.approve());
+        } finally {
+            hook.close();
+        }
+    }
+
+    @Test
+    @DisplayName("AddonStorage routes to AddonDataAuthority when installed and validates cluster events")
+    void addonStorageDelegationAndClusterValidation() {
+        UUID playerId = UUID.randomUUID();
+        Map<String, String> backing = new HashMap<>();
+        service.installAddonDataAuthority(new ru.privatenull.pnauth.security.authority.AddonDataAuthority() {
+            @Override
+            public java.util.concurrent.CompletionStage<Optional<String>> get(String namespace, String owner, String key) {
+                return CompletableFuture.completedFuture(Optional.ofNullable(backing.get(namespace + ":" + owner + ":" + key)));
+            }
+
+            @Override
+            public java.util.concurrent.CompletionStage<Map<String, String>> entries(String namespace, String owner) {
+                Map<String, String> filtered = new HashMap<>();
+                String prefix = namespace + ":" + owner + ":";
+                backing.forEach((k, v) -> {
+                    if (k.startsWith(prefix)) {
+                        filtered.put(k.substring(prefix.length()), v);
+                    }
+                });
+                return CompletableFuture.completedFuture(filtered);
+            }
+
+            @Override
+            public java.util.concurrent.CompletionStage<Void> put(String namespace, String owner, String key, String value, Duration ttl) {
+                backing.put(namespace + ":" + owner + ":" + key, value);
+                return CompletableFuture.completedFuture(null);
+            }
+
+            @Override
+            public java.util.concurrent.CompletionStage<Boolean> delete(String namespace, String owner, String key) {
+                return CompletableFuture.completedFuture(backing.remove(namespace + ":" + owner + ":" + key) != null);
+            }
+        });
+
+        AddonStorage storage = service.addonStorage("my-2fa");
+        storage.put(playerId, "provider", "TELEGRAM", Duration.ofMinutes(5)).join();
+        assertEquals("TELEGRAM", storage.get(playerId, "provider").join().orElseThrow());
+        assertEquals(Map.of("provider", "TELEGRAM"), storage.entries(playerId).join());
+        assertTrue(storage.delete(playerId, "provider").join());
+        assertTrue(storage.get(playerId, "provider").join().isEmpty());
+
+        List<String> published = new ArrayList<>();
+        service.installClusterPublisher((channel, target, payload) ->
+                published.add(channel + "|" + target + "|" + payload.get("state")));
+        service.publishClusterEvent("2fa:approved", playerId, Map.of("state", "ok"));
+        assertEquals(List.of("2fa:approved|" + playerId + "|ok"), published);
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                service.publishClusterEvent("2fa:approved", playerId, Map.of("botToken", "forbidden")));
+    }
+
     private FeatureSettings restoreSessionSettings() {
         FeatureSettings defaults = FeatureSettings.defaults();
         return new FeatureSettings(
@@ -699,6 +815,31 @@ class AuthServiceTest {
         @Override
         public void clearTotpData(UUID uniqueId) {
             delegate.clearTotpData(uniqueId);
+        }
+
+        @Override
+        public Optional<String> findAddonData(String namespace, String owner, String key, long nowMillis) {
+            return delegate.findAddonData(namespace, owner, key, nowMillis);
+        }
+
+        @Override
+        public Map<String, String> findAddonEntries(String namespace, String owner, long nowMillis) {
+            return delegate.findAddonEntries(namespace, owner, nowMillis);
+        }
+
+        @Override
+        public void putAddonData(String namespace, String owner, String key, String value, Long expiresAt, long updatedAt) {
+            delegate.putAddonData(namespace, owner, key, value, expiresAt, updatedAt);
+        }
+
+        @Override
+        public boolean deleteAddonData(String namespace, String owner, String key) {
+            return delegate.deleteAddonData(namespace, owner, key);
+        }
+
+        @Override
+        public void pruneExpiredAddonData(long nowMillis) {
+            delegate.pruneExpiredAddonData(nowMillis);
         }
 
         @Override

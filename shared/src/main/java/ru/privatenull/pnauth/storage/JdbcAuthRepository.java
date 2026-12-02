@@ -10,8 +10,11 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -312,7 +315,7 @@ public class JdbcAuthRepository implements AuthRepository {
                  PreparedStatement clear = connection.prepareStatement("DELETE FROM pnauth_recovery_codes WHERE uuid = ?")) {
                 secret.setString(1, uniqueId.toString());
                 secret.executeUpdate();
-                clear.setString(1, uniqueId.toString());
+            clear.setString(1, uniqueId.toString());
                 clear.executeUpdate();
                 connection.commit();
             } catch (SQLException exception) {
@@ -323,6 +326,171 @@ public class JdbcAuthRepository implements AuthRepository {
             }
         } catch (SQLException exception) {
             throw new IllegalStateException("Could not clear TOTP data", exception);
+        }
+    }
+
+    @Override
+    public Optional<String> findAddonData(String namespace, String owner, String key, long nowMillis) {
+        String normalizedNamespace = AddonDataKeys.requireNamespace(namespace);
+        String normalizedOwner = AddonDataKeys.requireOwner(owner);
+        String normalizedKey = AddonDataKeys.requireKey(key);
+        String sql = "SELECT value_text, expires_at FROM pnauth_addon_data "
+                + "WHERE namespace = ? AND owner_key = ? AND data_key = ?";
+        boolean expired = false;
+        String value = null;
+        try (Connection connection = open()) {
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setString(1, normalizedNamespace);
+                statement.setString(2, normalizedOwner);
+                statement.setString(3, normalizedKey);
+                try (ResultSet result = statement.executeQuery()) {
+                    if (!result.next()) {
+                        return Optional.empty();
+                    }
+                    long expiresAt = result.getLong("expires_at");
+                    if (!result.wasNull() && expiresAt <= nowMillis) {
+                        expired = true;
+                    } else {
+                        value = result.getString("value_text");
+                    }
+                }
+            }
+            if (expired) {
+                deleteAddonRow(connection, normalizedNamespace, normalizedOwner, normalizedKey);
+                return Optional.empty();
+            }
+            return Optional.of(value);
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Could not read addon data", exception);
+        }
+    }
+
+    @Override
+    public Map<String, String> findAddonEntries(String namespace, String owner, long nowMillis) {
+        String normalizedNamespace = AddonDataKeys.requireNamespace(namespace);
+        String normalizedOwner = AddonDataKeys.requireOwner(owner);
+        String sql = "SELECT data_key, value_text, expires_at FROM pnauth_addon_data "
+                + "WHERE namespace = ? AND owner_key = ? ORDER BY data_key";
+        try (Connection connection = open();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, normalizedNamespace);
+            statement.setString(2, normalizedOwner);
+            try (ResultSet result = statement.executeQuery()) {
+                Map<String, String> entries = new LinkedHashMap<>();
+                while (result.next()) {
+                    long expiresAt = result.getLong("expires_at");
+                    if (!result.wasNull() && expiresAt <= nowMillis) {
+                        continue;
+                    }
+                    entries.put(result.getString("data_key"), result.getString("value_text"));
+                }
+                return Collections.unmodifiableMap(entries);
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Could not list addon entries", exception);
+        }
+    }
+
+    @Override
+    public void putAddonData(
+            String namespace,
+            String owner,
+            String key,
+            String value,
+            Long expiresAt,
+            long updatedAt
+    ) {
+        String normalizedNamespace = AddonDataKeys.requireNamespace(namespace);
+        String normalizedOwner = AddonDataKeys.requireOwner(owner);
+        String normalizedKey = AddonDataKeys.requireKey(key);
+        if (value == null) {
+            throw new IllegalArgumentException("Addon value must not be null");
+        }
+        if (expiresAt != null && expiresAt <= updatedAt) {
+            deleteAddonData(normalizedNamespace, normalizedOwner, normalizedKey);
+            return;
+        }
+        String updateSql = "UPDATE pnauth_addon_data SET value_text = ?, expires_at = ?, updated_at = ? "
+                + "WHERE namespace = ? AND owner_key = ? AND data_key = ?";
+        String insertSql = "INSERT INTO pnauth_addon_data "
+                + "(namespace, owner_key, data_key, value_text, expires_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)";
+        try (Connection connection = open()) {
+            if (updateAddonRow(connection, updateSql, value, expiresAt, updatedAt, normalizedNamespace, normalizedOwner, normalizedKey) > 0) {
+                return;
+            }
+            try (PreparedStatement insert = connection.prepareStatement(insertSql)) {
+                insert.setString(1, normalizedNamespace);
+                insert.setString(2, normalizedOwner);
+                insert.setString(3, normalizedKey);
+                insert.setString(4, value);
+                if (expiresAt == null) {
+                    insert.setNull(5, Types.BIGINT);
+                } else {
+                    insert.setLong(5, expiresAt);
+                }
+                insert.setLong(6, updatedAt);
+                insert.executeUpdate();
+            } catch (SQLException insertFailure) {
+                if (!isConstraintViolation(insertFailure)) {
+                    throw insertFailure;
+                }
+                updateAddonRow(connection, updateSql, value, expiresAt, updatedAt, normalizedNamespace, normalizedOwner, normalizedKey);
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Could not store addon data", exception);
+        }
+    }
+
+    @Override
+    public boolean deleteAddonData(String namespace, String owner, String key) {
+        String normalizedNamespace = AddonDataKeys.requireNamespace(namespace);
+        String normalizedOwner = AddonDataKeys.requireOwner(owner);
+        String normalizedKey = AddonDataKeys.requireKey(key);
+        try (Connection connection = open()) {
+            return deleteAddonRow(connection, normalizedNamespace, normalizedOwner, normalizedKey);
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Could not delete addon data", exception);
+        }
+    }
+
+    private boolean deleteAddonRow(Connection connection, String namespace, String owner, String key) throws SQLException {
+        String sql = "DELETE FROM pnauth_addon_data WHERE namespace = ? AND owner_key = ? AND data_key = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, namespace);
+            statement.setString(2, owner);
+            statement.setString(3, key);
+            return statement.executeUpdate() > 0;
+        }
+    }
+
+    @Override
+    public void pruneExpiredAddonData(long nowMillis) {
+        String sql = "DELETE FROM pnauth_addon_data WHERE expires_at IS NOT NULL AND expires_at <= ?";
+        executeUpdate(sql, statement -> statement.setLong(1, nowMillis));
+    }
+
+    private int updateAddonRow(
+            Connection connection,
+            String sql,
+            String value,
+            Long expiresAt,
+            long updatedAt,
+            String namespace,
+            String owner,
+            String key
+    ) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, value);
+            if (expiresAt == null) {
+                statement.setNull(2, Types.BIGINT);
+            } else {
+                statement.setLong(2, expiresAt);
+            }
+            statement.setLong(3, updatedAt);
+            statement.setString(4, namespace);
+            statement.setString(5, owner);
+            statement.setString(6, key);
+            return statement.executeUpdate();
         }
     }
 
@@ -405,6 +573,21 @@ public class JdbcAuthRepository implements AuthRepository {
                             + "PRIMARY KEY (uuid, code_hash)"
                             + ")"
             );
+            statement.executeUpdate(
+                    "CREATE TABLE IF NOT EXISTS pnauth_addon_data ("
+                            + "namespace VARCHAR(64) NOT NULL, "
+                            + "owner_key VARCHAR(128) NOT NULL, "
+                            + "data_key VARCHAR(128) NOT NULL, "
+                            + "value_text TEXT NOT NULL, "
+                            + "expires_at BIGINT NULL, "
+                            + "updated_at BIGINT NOT NULL, "
+                            + "PRIMARY KEY (namespace, owner_key, data_key)"
+                            + ")"
+            );
+            try {
+                statement.executeUpdate("CREATE INDEX pnauth_addon_expires_idx ON pnauth_addon_data (expires_at)");
+            } catch (SQLException ignored) {
+            }
         } catch (SQLException exception) {
             throw new IllegalStateException("Could not initialize auth database", exception);
         }

@@ -311,6 +311,7 @@ public class PnAuthBootstrap implements AutoCloseable {
                     authService.installCredentialAuthority(authority);
                     authService.installSecondFactorAuthority(authority);
                     authService.installCentralAccountAuthority(authority);
+                    authService.installAddonDataAuthority(authority);
                 }
 
                 ExternalVerificationService externalVerification = new ExternalVerificationService(
