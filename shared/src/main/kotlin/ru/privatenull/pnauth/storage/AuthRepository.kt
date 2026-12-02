@@ -12,9 +12,7 @@ interface AuthRepository : AutoCloseable {
     fun updateUsername(uniqueId: UUID, username: String): Boolean
 
     /** Moves an account to the UUID currently assigned by the proxy. */
-    fun reassignUniqueId(previousUniqueId: UUID, currentUniqueId: UUID): Boolean {
-        return previousUniqueId == currentUniqueId
-    }
+    fun reassignUniqueId(previousUniqueId: UUID, currentUniqueId: UUID): Boolean = previousUniqueId == currentUniqueId
 
     fun updateLastLogin(uniqueId: UUID, timestamp: Long)
     fun updatePassword(uniqueId: UUID, passwordHash: PasswordHash)

@@ -19,8 +19,10 @@ class DefaultAuthExtensionRegistryTest {
             calls.incrementAndGet()
             CompletableFuture.completedFuture(
                 AuthPolicyDecision.requireVerification(
-                    "discord", "Approve the login in Discord", Duration.ofMinutes(2)
-                )
+                    "discord",
+                    "Approve the login in Discord",
+                    Duration.ofMinutes(2),
+                ),
             )
         }
         val player = UUID.randomUUID()
@@ -28,7 +30,7 @@ class DefaultAuthExtensionRegistryTest {
 
         assertEquals(
             AuthPolicyDecision.Type.REQUIRE_VERIFICATION,
-            registry.evaluate(context).toCompletableFuture().join().type
+            registry.evaluate(context).toCompletableFuture().join().type,
         )
         val ticket = registry.pending(player).orElseThrow()
         assertEquals("discord", ticket.provider)
@@ -36,15 +38,16 @@ class DefaultAuthExtensionRegistryTest {
         assertEquals(AuthPolicyDecision.Type.ALLOW, registry.evaluate(context).toCompletableFuture().join().type)
         assertEquals(
             AuthPolicyDecision.Type.REQUIRE_VERIFICATION,
-            registry.evaluate(context).toCompletableFuture().join().type
+            registry.evaluate(context).toCompletableFuture().join().type,
         )
         assertEquals(2, calls.get())
         assertEquals(
             listOf(
                 VerificationTicket.Status.PENDING,
                 VerificationTicket.Status.APPROVED,
-                VerificationTicket.Status.PENDING
-            ), states
+                VerificationTicket.Status.PENDING,
+            ),
+            states,
         )
     }
 
@@ -62,8 +65,11 @@ class DefaultAuthExtensionRegistryTest {
 
         val decision = registry.evaluate(
             AuthOperationContext.user(
-                AuthOperation.LOGIN, UUID.randomUUID(), "Alex", "127.0.0.1"
-            )
+                AuthOperation.LOGIN,
+                UUID.randomUUID(),
+                "Alex",
+                "127.0.0.1",
+            ),
         ).toCompletableFuture().join()
 
         assertEquals(AuthPolicyDecision.Type.DENY, decision.type)

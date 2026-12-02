@@ -2,7 +2,7 @@ package ru.privatenull.pnauth.display
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import ru.privatenull.pnauth.config.ProcessingTitleSettings
+import ru.privatenull.pnauth.config.settings.ProcessingTitleSettings
 
 class ProcessingTitleAnimationTest {
     @Test
@@ -11,12 +11,12 @@ class ProcessingTitleAnimationTest {
             ProcessingTitleSettings.Type.FRAMES,
             emptyList(),
             12,
-            listOf("<red>{text}.</red>", "<gold>{text}..</gold>")
+            listOf("<red>{text}.</red>", "<gold>{text}..</gold>"),
         )
 
         assertEquals(
             listOf("<red>ПРОВЕРКА.</red>", "<gold>ПРОВЕРКА..</gold>"),
-            ProcessingTitleAnimation.generateFrames("ПРОВЕРКА", settings)
+            ProcessingTitleAnimation.generateFrames("ПРОВЕРКА", settings),
         )
     }
 
@@ -26,7 +26,7 @@ class ProcessingTitleAnimationTest {
             ProcessingTitleSettings.Type.NONE,
             emptyList(),
             1,
-            emptyList()
+            emptyList(),
         )
         assertEquals(listOf("Проверка"), ProcessingTitleAnimation.generateFrames("Проверка", settings))
     }

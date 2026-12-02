@@ -16,11 +16,11 @@ data class AuthRecord @JvmOverloads constructor(
     val registeredIp: String? = null,
     val lastIp: String? = null,
     val totpSecret: String? = null,
-    val dialogPreference: DialogPreference = DialogPreference.AUTO
+    val dialogPreference: DialogPreference = DialogPreference.AUTO,
 ) {
     constructor(uniqueId: UUID, username: String, passwordHash: PasswordHash, registeredAt: Long, lastLoginAt: Long?) : this(
         uniqueId, username, username, passwordHash, registeredAt, lastLoginAt, false, null, null, null,
-        DialogPreference.AUTO
+        DialogPreference.AUTO,
     )
 
     fun uniqueId(): UUID = uniqueId
@@ -35,70 +35,52 @@ data class AuthRecord @JvmOverloads constructor(
     fun totpSecret(): String? = totpSecret
     fun dialogPreference(): DialogPreference = dialogPreference
 
-    fun toApiUser(): AuthUser {
-        return AuthUser(
-            uniqueId,
-            username,
-            Instant.ofEpochMilli(registeredAt),
-            lastLoginAt?.let { Instant.ofEpochMilli(it) },
-            premium,
-            !totpSecret.isNullOrBlank(),
-            lastIp,
-            dialogPreference
-        )
-    }
+    fun toApiUser(): AuthUser = AuthUser(
+        uniqueId,
+        username,
+        Instant.ofEpochMilli(registeredAt),
+        lastLoginAt?.let { Instant.ofEpochMilli(it) },
+        premium,
+        !totpSecret.isNullOrBlank(),
+        lastIp,
+        dialogPreference,
+    )
 
-    fun withUsername(username: String, realName: String): AuthRecord {
-        return AuthRecord(
-            uniqueId, username, realName, passwordHash, registeredAt, lastLoginAt, premium,
-            registeredIp, lastIp, totpSecret, dialogPreference
-        )
-    }
+    fun withUsername(username: String, realName: String): AuthRecord = AuthRecord(
+        uniqueId, username, realName, passwordHash, registeredAt, lastLoginAt, premium,
+        registeredIp, lastIp, totpSecret, dialogPreference,
+    )
 
-    fun withPasswordHash(passwordHash: PasswordHash): AuthRecord {
-        return AuthRecord(
-            uniqueId, username, realName, passwordHash, registeredAt, lastLoginAt, premium,
-            registeredIp, lastIp, totpSecret, dialogPreference
-        )
-    }
+    fun withPasswordHash(passwordHash: PasswordHash): AuthRecord = AuthRecord(
+        uniqueId, username, realName, passwordHash, registeredAt, lastLoginAt, premium,
+        registeredIp, lastIp, totpSecret, dialogPreference,
+    )
 
-    fun withLogin(timestamp: Long, ip: String?): AuthRecord {
-        return AuthRecord(
-            uniqueId, username, realName, passwordHash, registeredAt, timestamp, premium,
-            registeredIp, ip, totpSecret, dialogPreference
-        )
-    }
+    fun withLogin(timestamp: Long, ip: String?): AuthRecord = AuthRecord(
+        uniqueId, username, realName, passwordHash, registeredAt, timestamp, premium,
+        registeredIp, ip, totpSecret, dialogPreference,
+    )
 
-    fun withPremium(premium: Boolean): AuthRecord {
-        return AuthRecord(
-            uniqueId, username, realName, passwordHash, registeredAt, lastLoginAt, premium,
-            registeredIp, lastIp, totpSecret, dialogPreference
-        )
-    }
+    fun withPremium(premium: Boolean): AuthRecord = AuthRecord(
+        uniqueId, username, realName, passwordHash, registeredAt, lastLoginAt, premium,
+        registeredIp, lastIp, totpSecret, dialogPreference,
+    )
 
-    fun withTotpSecret(totpSecret: String?): AuthRecord {
-        return AuthRecord(
-            uniqueId, username, realName, passwordHash, registeredAt, lastLoginAt, premium,
-            registeredIp, lastIp, totpSecret, dialogPreference
-        )
-    }
+    fun withTotpSecret(totpSecret: String?): AuthRecord = AuthRecord(
+        uniqueId, username, realName, passwordHash, registeredAt, lastLoginAt, premium,
+        registeredIp, lastIp, totpSecret, dialogPreference,
+    )
 
-    fun withDialogPreference(preference: DialogPreference): AuthRecord {
-        return AuthRecord(
-            uniqueId, username, realName, passwordHash, registeredAt, lastLoginAt, premium,
-            registeredIp, lastIp, totpSecret, preference
-        )
-    }
+    fun withDialogPreference(preference: DialogPreference): AuthRecord = AuthRecord(
+        uniqueId, username, realName, passwordHash, registeredAt, lastLoginAt, premium,
+        registeredIp, lastIp, totpSecret, preference,
+    )
 
     companion object {
         @JvmStatic
-        fun registered(
-            uniqueId: UUID, username: String, realName: String, passwordHash: PasswordHash, timestamp: Long, ip: String?
-        ): AuthRecord {
-            return AuthRecord(
-                uniqueId, username, realName, passwordHash, timestamp, timestamp,
-                false, ip, ip, null, DialogPreference.AUTO
-            )
-        }
+        fun registered(uniqueId: UUID, username: String, realName: String, passwordHash: PasswordHash, timestamp: Long, ip: String?): AuthRecord = AuthRecord(
+            uniqueId, username, realName, passwordHash, timestamp, timestamp,
+            false, ip, ip, null, DialogPreference.AUTO,
+        )
     }
 }

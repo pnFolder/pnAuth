@@ -3,10 +3,7 @@ package ru.privatenull.pnauth.platform
 import java.util.UUID
 
 /** Shared identity for every named resource owned by a player. */
-class PlayerResourceKey(
-    @JvmField val playerId: UUID,
-    resourceId: String
-) {
+class PlayerResourceKey(@JvmField val playerId: UUID, resourceId: String) {
     @JvmField val name: String = resourceId
 
     init {
@@ -22,11 +19,7 @@ class PlayerResourceKey(
         return playerId == other.playerId && name == other.name
     }
 
-    override fun hashCode(): Int {
-        return 31 * playerId.hashCode() + name.hashCode()
-    }
+    override fun hashCode(): Int = 31 * playerId.hashCode() + name.hashCode()
 
-    override fun toString(): String {
-        return "PlayerResourceKey(playerId=$playerId, name=$name)"
-    }
+    override fun toString(): String = "PlayerResourceKey(playerId=$playerId, name=$name)"
 }

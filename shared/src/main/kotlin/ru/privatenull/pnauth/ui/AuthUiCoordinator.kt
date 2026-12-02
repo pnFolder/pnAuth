@@ -3,39 +3,37 @@ package ru.privatenull.pnauth.ui
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.event.HoverEvent
+import org.pnfolder.pnlibrary.api.audience.AudienceExtensions
+import org.pnfolder.pnlibrary.api.audience.OnlinePlayer
+import org.pnfolder.pnlibrary.api.network.NetworkPlayer
+import org.pnfolder.pnlibrary.api.tasks.TaskHandle
+import org.pnfolder.pnlibrary.api.tasks.spec.TaskExecution
+import org.pnfolder.pnlibrary.api.tasks.spec.TaskSpec
 import ru.privatenull.pnauth.api.AuthApi
 import ru.privatenull.pnauth.api.AuthStatus
 import ru.privatenull.pnauth.command.AuthCommandRequest
 import ru.privatenull.pnauth.command.AuthCommandService
-import ru.privatenull.pnauth.command.CommandContext
-import ru.privatenull.pnauth.command.CommandRegistry
-import ru.privatenull.pnauth.command.CommandService
-import ru.privatenull.pnauth.command.CommandSpec
-import ru.privatenull.pnauth.config.FeatureSettings
-import ru.privatenull.pnauth.config.ProcessingTitleSettings
-import ru.privatenull.pnauth.dialog.CustomActionTransport
+import ru.privatenull.pnauth.config.settings.FeatureSettings
+import ru.privatenull.pnauth.config.settings.ProcessingTitleSettings
 import ru.privatenull.pnauth.dialog.AuthDialogFormFactory
+import ru.privatenull.pnauth.dialog.CustomActionTransport
 import ru.privatenull.pnauth.dialog.DialogHandle
-import ru.privatenull.pnauth.message.AuthMessages
-import ru.privatenull.pnauth.message.MessageComponents
 import ru.privatenull.pnauth.display.ProcessingTitleAnimation
 import ru.privatenull.pnauth.display.TitleHandle
 import ru.privatenull.pnauth.display.TitleOptions
-import ru.privatenull.pnauth.platform.Platform
-import ru.privatenull.pnauth.platform.Player
-import ru.privatenull.pnauth.platform.TaskHandle
+import ru.privatenull.pnauth.message.AuthMessages
+import ru.privatenull.pnauth.message.MessageComponents
+import ru.privatenull.pnauth.platform.AuthEnvironment
 import ru.privatenull.pnauth.security.ClickCaptchaService
-import java.util.UUID
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionStage
-import java.util.concurrent.ConcurrentHashMap
-import java.util.function.Consumer
-import java.util.function.BiConsumer
 import java.time.Duration
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.function.BiConsumer
+import java.util.function.Consumer
 
 /**
  * Owns the complete platform-independent authentication UI lifecycle.
- * Platform modules only forward native player events and the internal command.
+ * AuthEnvironment modules only forward native player events and the internal command.
  */
 class AuthUiCoordinator(
     private val auth: AuthApi,
@@ -44,23 +42,25 @@ class AuthUiCoordinator(
     private val features: FeatureSettings,
     private val processingTitle: ProcessingTitleSettings,
     private val maxPasswordLength: Int,
-    private val authServer: String,
-    private val platform: Platform,
+    private val authServer: (String) -> Boolean,
+    private val platform: AuthEnvironment,
     private val renderer: AuthUiRenderer,
-    commandRegistry: CommandRegistry,
-    private val diagnostics: Consumer<String>
 ) : AutoCloseable {
+    private val logger = platform.module.logger.with("component", "auth-ui")
 
     private val captcha: ClickCaptchaService = ClickCaptchaService(features.captcha)
     private val sessions = ConcurrentHashMap<UUID, Session>()
     private val submissions = ConcurrentHashMap<UUID, Submission>()
     private val dialogs = ConcurrentHashMap<UUID, DialogHandle>()
     private val protocols = ConcurrentHashMap<UUID, Int>()
-    private val commandService: CommandService = UiCommandService()
-    private val commandRegistration: AutoCloseable = commandRegistry.register(commandService)
-    private val actionRegistration: AutoCloseable? = (platform.dialogs() as? CustomActionTransport)?.onAction(
+    private val commandRegistration = platform.module.registerCommand("_pnauthui") { command ->
+        command.playerOnly().acceptsExtraArguments().executes { context ->
+            context.sender.get(net.kyori.adventure.identity.Identity.UUID).ifPresent { handleCommand(it, context.arguments) }
+        }
+    }
+    private val actionRegistration: AutoCloseable? = (platform.dialogs as? CustomActionTransport)?.onAction(
         OPEN_DIALOG_ACTION,
-        BiConsumer { playerId, _ -> dispatchOpenAction(playerId) }
+        BiConsumer { playerId, _ -> dispatchOpenAction(playerId) },
     )
 
     /** Returns false when the adapter should display the command fallback. */
@@ -68,29 +68,33 @@ class AuthUiCoordinator(
         protocols[playerId] = protocol
         val player = player(playerId)
         if (player == null) {
-            diagnostics.accept("[pnAuth-DEBUG] AuthUiCoordinator.show: player is NULL for $playerId")
+            logger.debug("AuthUiCoordinator.show: player is NULL for $playerId")
             return false
         }
         val isOnAuth = onAuthServer(player)
-        diagnostics.accept("[pnAuth-DEBUG] AuthUiCoordinator.show: player=${player.username()}, onAuthServer=$isOnAuth, currentServer=${player.currentServer().orElse("none")}, authServer=$authServer")
+        logger.debug(
+            "AuthUiCoordinator.show: player=${AudienceExtensions.name(
+                player,
+            )}, onAuthServer=$isOnAuth, currentServer=${(player as? NetworkPlayer)?.currentServer?.name}, authServer=$authServer",
+        )
         if (!isOnAuth) return false
         val session = sessions.computeIfAbsent(playerId) { Session() }
         val running = submissions[playerId]
         if (running != null && running.session == session) return true
         clear(playerId)
         if (!passwordStage(status)) {
-            diagnostics.accept("[pnAuth-DEBUG] AuthUiCoordinator.show: status $status is NOT passwordStage")
+            logger.debug("AuthUiCoordinator.show: status $status is NOT passwordStage")
             return false
         }
-        val isSupported = player.dialogs().supported(player)
+        val isSupported = platform.dialogs.supported(player)
         val useDialog = auth.shouldUseDialog(playerId, protocol, isSupported)
-        diagnostics.accept("[pnAuth-DEBUG] AuthUiCoordinator.show: supported=$isSupported, shouldUseDialog=$useDialog, protocol=$protocol")
+        logger.debug("AuthUiCoordinator.show: supported=$isSupported, shouldUseDialog=$useDialog, protocol=$protocol")
         if (!useDialog) return false
         if (!captcha.verified(playerId)) {
             sendCaptcha(player)
             return true
         }
-        diagnostics.accept("[pnAuth-DEBUG] AuthUiCoordinator.show: calling open() for ${player.username()}")
+        logger.debug("AuthUiCoordinator.show: calling open() for ${AudienceExtensions.name(player)}")
         open(player, status, null, session)
         return true
     }
@@ -126,7 +130,7 @@ class AuthUiCoordinator(
         if (result != ClickCaptchaService.Result.INVALID) {
             player.sendMessage(
                 renderer.render("captcha.retry")
-                    .clickEvent(ClickEvent.runCommand(UI_COMMAND + " open"))
+                    .clickEvent(ClickEvent.runCommand(UI_COMMAND + " open")),
             )
         }
     }
@@ -163,40 +167,40 @@ class AuthUiCoordinator(
         }
     }
 
-    private fun open(player: Player, status: AuthStatus, notice: Component?, session: Session) {
+    private fun open(player: OnlinePlayer, status: AuthStatus, notice: Component?, session: Session) {
         val register = status == AuthStatus.UNREGISTERED
         val command = if (register) "register" else "login"
         val content = AuthDialogFormFactory.Content(
             renderer.render(if (register) "dialog.register.title" else "dialog.login.title"),
-            renderer.render(if (register) "dialog.register.description" else "dialog.login.description"), notice,
+            renderer.render(if (register) "dialog.register.description" else "dialog.login.description"),
+            notice,
             renderer.render(if (register) "dialog.register.password" else "dialog.login.password"),
             if (register) renderer.render("dialog.register.repeat") else null,
-            renderer.render(if (register) "dialog.register.button" else "dialog.login.button")
+            renderer.render(if (register) "dialog.register.button" else "dialog.login.button"),
         )
         val form = AuthDialogFormFactory.create(
             if (register) AuthDialogFormFactory.Mode.REGISTER else AuthDialogFormFactory.Mode.LOGIN,
-            features.repeatPasswordWhenRegister, maxPasswordLength, content,
-            { credentials -> submit(player.uniqueId(), command, credentials, session) },
-            { closeWithError(player.uniqueId(), messages.text("operation-error")) }
+            features.repeatPasswordWhenRegister,
+            maxPasswordLength,
+            content,
+            { credentials -> submit(player.uniqueId, command, credentials, session) },
+            { closeWithError(player.uniqueId, messages.text("operation-error")) },
         )
-        clear(player.uniqueId())
-        val handle = player.dialogs().show(player, form)
-        dialogs[player.uniqueId()] = handle
+        clear(player.uniqueId)
+        val handle = platform.dialogs.show(player, form)
+        dialogs[player.uniqueId] = handle
     }
 
-    private fun submit(
-        playerId: UUID, command: String, credentials: AuthDialogFormFactory.Credentials,
-        session: Session
-    ) {
+    private fun submit(playerId: UUID, command: String, credentials: AuthDialogFormFactory.Credentials, session: Session) {
         dialogs.remove(playerId)
         val player = player(playerId)
-        diagnostics.accept("[auth-ui] Received $command form response for $playerId")
+        logger.debug("Received $command form response for $playerId")
         if (player == null) {
-            diagnostics.accept("[auth-ui] Response ignored because the player is no longer available")
+            logger.debug("Response ignored because the player is no longer available")
             return
         }
         if (sessions[playerId] != session) {
-            diagnostics.accept("[auth-ui] Response ignored because its UI session is stale")
+            logger.debug("Response ignored because its UI session is stale")
             return
         }
         if (!onAuthServer(player)) {
@@ -214,42 +218,41 @@ class AuthUiCoordinator(
         val submission = Submission(session, command, startProcessing(player))
         if (submissions.putIfAbsent(playerId, submission) != null) return
         val current = auth.status(playerId)
-        if ((command == "register" && current != AuthStatus.UNREGISTERED)
-            || (command == "login" && current != AuthStatus.UNAUTHENTICATED)
+        if ((command == "register" && current != AuthStatus.UNREGISTERED) ||
+            (command == "login" && current != AuthStatus.UNAUTHENTICATED)
         ) {
             submissions.remove(playerId, submission)
             submission.feedback?.close()
             showNotice(playerId, messages.prompt(current))
             return
         }
-        val arguments: List<String> = if (command == "register")
+        val arguments: List<String> = if (command == "register") {
             listOf(credentials.password, credentials.confirmation)
-        else
+        } else {
             listOf(credentials.password)
+        }
         commands.execute(
-            AuthCommandRequest(playerId, player.username(), command, arguments) { player.hasPermission(it) }
+            AuthCommandRequest(playerId, AudienceExtensions.name(player), command, arguments) { AudienceExtensions.hasPermission(player, it) },
         ).whenComplete { output, error ->
-            diagnostics.accept(
-                "[auth-ui] " + command + " operation completed for " + playerId +
-                        (if (error == null) "" else " with an error")
+            if (error != null) {
+                logger.with("player", playerId).with("operation", command)
+                    .error("Authentication operation failed", error)
+            }
+            logger.debug(
+                "" + command + " operation completed for " + playerId +
+                    (if (error == null) "" else " with an error"),
             )
             dispatchFinish(playerId, submission, output, error)
         }
     }
 
-    private fun dispatchFinish(
-        playerId: UUID, submission: Submission,
-        output: List<String>?, error: Throwable?
-    ) {
+    private fun dispatchFinish(playerId: UUID, submission: Submission, output: List<String>?, error: Throwable?) {
         val completion = Runnable {
-            diagnostics.accept("[auth-ui] Starting result delivery for $playerId")
+            logger.debug("Starting result delivery for $playerId")
             try {
                 finish(playerId, submission, output, error)
             } catch (failure: Throwable) {
-                diagnostics.accept(
-                    "[auth-ui] Result delivery crashed: " +
-                            failure.javaClass.name + ": " + failure.message
-                )
+                logger.with("player", playerId).error("Authentication result delivery crashed", failure)
                 submissions.remove(playerId, submission)
                 closeWithError(playerId, messages.text("operation-error"))
             }
@@ -263,56 +266,50 @@ class AuthUiCoordinator(
             val remaining = submission.feedback?.remaining(processingTitle.timings.minimumDisplay)
                 ?: Duration.ZERO
             if (remaining.isZero || remaining.isNegative) {
-                current.scheduler().execute(current, completion)
+                schedule(current, Duration.ZERO, null, completion)
             } else {
-                current.scheduler().delayed(current, remaining, completion)
+                schedule(current, remaining, null, completion)
             }
         } catch (schedulingFailure: RuntimeException) {
-            diagnostics.accept("[auth-ui] Platform executor rejected result delivery; running immediately")
-            completion.run()
+            logger.debug("Result delivery cancelled because the owning task scope is closed", schedulingFailure)
         }
     }
 
-    private fun finish(
-        playerId: UUID, submission: Submission,
-        output: List<String>?, error: Throwable?
-    ) {
+    private fun finish(playerId: UUID, submission: Submission, output: List<String>?, error: Throwable?) {
         if (!submissions.remove(playerId, submission)) {
-            diagnostics.accept("[auth-ui] Completion ignored because this exact submission was already handled")
+            logger.debug("Completion ignored because this exact submission was already handled")
             return
         }
         try {
             val player = player(playerId)
             if (player == null) {
-                diagnostics.accept("[auth-ui] Completion cannot be delivered because the player left")
+                logger.debug("Completion cannot be delivered because the player left")
                 return
             }
             if (error != null) {
                 completeProcessing(player, submission, false, messages.text("operation-error"))
-                diagnostics.accept("[auth-ui] Delivering operation-error to $playerId")
+                logger.debug("Delivering operation-error to $playerId")
                 closeWithError(playerId, messages.text("operation-error"))
             } else if (auth.isAuthenticated(playerId)) {
                 clear(playerId)
                 val success = if (output.isNullOrEmpty()) messages.text("auth.success") else output[0]
                 completeProcessing(player, submission, true, success)
                 player.sendMessage(renderer.renderText(success))
-                diagnostics.accept("[auth-ui] Delivered successful authentication result to $playerId")
+                logger.debug("Delivered successful authentication result to $playerId")
             } else {
                 val notice = if (output.isNullOrEmpty()) messages.prompt(auth.status(playerId)) else output[0]
                 completeProcessing(player, submission, false, notice)
                 val next = auth.status(playerId)
-                if (passwordStage(next)) closeWithError(playerId, notice)
-                else {
+                if (passwordStage(next)) {
+                    closeWithError(playerId, notice)
+                } else {
                     clear(playerId)
                     player.sendMessage(renderer.renderText(notice))
                 }
-                diagnostics.accept("[auth-ui] Delivered rejected authentication result to $playerId")
+                logger.debug("Delivered rejected authentication result to $playerId")
             }
         } catch (exception: RuntimeException) {
-            diagnostics.accept(
-                "[auth-ui] Failed to deliver authentication result: " +
-                        exception.javaClass.simpleName + ": " + exception.message
-            )
+            logger.with("player", playerId).error("Failed to deliver authentication result", exception)
             closeWithError(playerId, messages.text("operation-error"))
         }
     }
@@ -322,8 +319,10 @@ class AuthUiCoordinator(
         val status = auth.status(playerId)
         if (player != null && passwordStage(status)) {
             open(
-                player, status, renderer.renderText(notice),
-                sessions.computeIfAbsent(playerId) { Session() }
+                player,
+                status,
+                renderer.renderText(notice),
+                sessions.computeIfAbsent(playerId) { Session() },
             )
         }
     }
@@ -338,15 +337,15 @@ class AuthUiCoordinator(
         player.sendMessage(renderer.render("dialog.error", mapOf("error" to visibleText(error))))
     }
 
-    private fun sendCaptcha(player: Player) {
-        val challenge = captcha.issue(player.uniqueId())
+    private fun sendCaptcha(player: OnlinePlayer) {
+        val challenge = captcha.issue(player.uniqueId)
         player.sendMessage(renderer.render("captcha.prompt", mapOf("answer" to challenge.answer)))
         var options = Component.empty()
         for (option in challenge.options) {
             options = options.append(
                 renderer.render("captcha.option", mapOf("value" to option.label))
                     .clickEvent(ClickEvent.runCommand(UI_COMMAND + " captcha " + option.token))
-                    .hoverEvent(HoverEvent.showText(renderer.render("captcha.hover")))
+                    .hoverEvent(HoverEvent.showText(renderer.render("captcha.hover"))),
             ).append(Component.space())
         }
         player.sendMessage(options)
@@ -354,89 +353,121 @@ class AuthUiCoordinator(
 
     private fun dispatchOpenAction(playerId: UUID) {
         val player = player(playerId) ?: return
-        player.scheduler().execute(player, Runnable {
-            if (!auth.isAuthenticated(playerId)) {
-                show(playerId, auth.status(playerId), protocols.getOrDefault(playerId, Int.MAX_VALUE))
-            }
-        })
+        schedule(
+            player,
+            Duration.ZERO,
+            null,
+            Runnable {
+                if (!auth.isAuthenticated(playerId)) {
+                    show(playerId, auth.status(playerId), protocols.getOrDefault(playerId, Int.MAX_VALUE))
+                }
+            },
+        )
     }
 
-    private fun startProcessing(player: Player): ProcessingFeedback? {
+    private fun startProcessing(player: OnlinePlayer): ProcessingFeedback? {
         if (!processingTitle.enabled) return null
         val frames = ProcessingTitleAnimation.generateFrames(
-            messages.text("title.processing"), processingTitle.animation
+            messages.text("title.processing"),
+            processingTitle.animation,
         )
         if (frames.isEmpty()) return null
         val timings = processingTitle.timings
-        val title = player.display().title(
-            player.uniqueId(), PROCESSING_TITLE_ID,
+        val title = platform.display.title(
+            player.uniqueId,
+            PROCESSING_TITLE_ID,
             TitleOptions(
-                frames[0], messages.text("subtitle.processing"),
-                timings.fadeIn, timings.stay, timings.fadeOut, Duration.ZERO, Duration.ZERO
-            )
+                frames[0],
+                messages.text("subtitle.processing"),
+                timings.fadeIn,
+                timings.stay,
+                timings.fadeOut,
+                Duration.ZERO,
+                Duration.ZERO,
+            ),
         )
         if (frames.size == 1) return ProcessingFeedback(title, null)
         var frame = 0
-        val animation = player.scheduler().repeating(
-            player, timings.frameInterval, timings.frameInterval,
+        val animation = schedule(
+            player,
+            timings.frameInterval,
+            timings.frameInterval,
             Runnable {
                 frame = (frame + 1) % frames.size
                 title.title(frames[frame])
-            }
+            },
         )
         return ProcessingFeedback(title, animation)
     }
 
-    private fun completeProcessing(player: Player, submission: Submission, success: Boolean, detail: String) {
+    private fun completeProcessing(player: OnlinePlayer, submission: Submission, success: Boolean, detail: String) {
         val feedback = submission.feedback ?: return
         feedback.release()
         val timings = processingTitle.timings
         val titleKey = if (success) {
             if (submission.command == "register") "title.register.success" else "title.login.success"
-        } else "title.error"
+        } else {
+            "title.error"
+        }
         val subtitleKey = if (success) {
             if (submission.command == "register") "subtitle.register.success" else "subtitle.login.success"
-        } else "subtitle.error"
-        val subtitle = if (success) messages.text(subtitleKey)
-        else messages.text(subtitleKey, mapOf("error" to visibleText(detail)))
-        player.display().title(
-            player.uniqueId(), PROCESSING_TITLE_ID,
+        } else {
+            "subtitle.error"
+        }
+        val subtitle = if (success) {
+            messages.text(subtitleKey)
+        } else {
+            messages.text(subtitleKey, mapOf("error" to visibleText(detail)))
+        }
+        platform.display.title(
+            player.uniqueId,
+            PROCESSING_TITLE_ID,
             TitleOptions(
-                messages.text(titleKey), subtitle,
-                timings.resultFadeIn, timings.resultDisplay, timings.resultFadeOut,
-                Duration.ZERO, timings.resultFadeIn.plus(timings.resultDisplay).plus(timings.resultFadeOut)
-            )
+                messages.text(titleKey),
+                subtitle,
+                timings.resultFadeIn,
+                timings.resultDisplay,
+                timings.resultFadeOut,
+                Duration.ZERO,
+                timings.resultFadeIn.plus(timings.resultDisplay).plus(timings.resultFadeOut),
+            ),
         )
     }
 
     private fun requiresCaptcha(playerId: UUID): Boolean {
         val player = player(playerId)
-        return player != null && onAuthServer(player) && !captcha.verified(playerId)
-                && !auth.isAuthenticated(playerId) && passwordStage(auth.status(playerId))
+        return player != null && onAuthServer(player) && !captcha.verified(playerId) &&
+            !auth.isAuthenticated(playerId) && passwordStage(auth.status(playerId))
     }
 
     private fun visibleText(value: String): String = MessageComponents.serializePlain(
-        MessageComponents.deserialize(value, messages.format)
+        MessageComponents.deserialize(value, messages.format),
     )
 
-    private fun player(playerId: UUID): Player? = platform.player(playerId).orElse(null)
-    private fun onAuthServer(player: Player): Boolean {
-        return player.connected() && player.currentServer()
-            .map { server -> server.equals(authServer, ignoreCase = true) }.orElse(false)
+    private fun player(playerId: UUID): OnlinePlayer? = platform.audiences.player(playerId)
+    private fun onAuthServer(player: OnlinePlayer): Boolean {
+        val current = (player as? NetworkPlayer)?.currentServer?.name ?: platform.serverName
+        return platform.audiences.player(player.uniqueId) != null && authServer(current)
+    }
+
+    private fun schedule(player: OnlinePlayer, delay: Duration, interval: Duration?, task: Runnable): TaskHandle {
+        val execution = if (platform.proxy ==
+            null
+        ) {
+            TaskExecution.entity(requireNotNull(platform.taskTarget(player.uniqueId)) { "Player left before task execution" })
+        } else {
+            TaskExecution.global()
+        }
+        return platform.tasks.schedule(
+            TaskSpec.builder().execution(execution).delay(delay).interval(interval)
+                .action { task.run() }.build(),
+        )
     }
 
     private class Session
-    private class Submission(
-        val session: Session,
-        val command: String,
-        val feedback: ProcessingFeedback?
-    )
+    private class Submission(val session: Session, val command: String, val feedback: ProcessingFeedback?)
 
-    private class ProcessingFeedback(
-        private val title: TitleHandle,
-        private val animation: TaskHandle?,
-        private val startedAtNanos: Long = System.nanoTime()
-    ) {
+    private class ProcessingFeedback(private val title: TitleHandle, private val animation: TaskHandle?, private val startedAtNanos: Long = System.nanoTime()) {
         fun remaining(minimum: Duration): Duration {
             val elapsed = Duration.ofNanos((System.nanoTime() - startedAtNanos).coerceAtLeast(0L))
             return minimum.minus(elapsed).let { if (it.isNegative) Duration.ZERO else it }
@@ -453,28 +484,10 @@ class AuthUiCoordinator(
         }
     }
 
-    private inner class UiCommandService : CommandService {
-        override fun definitions(): List<CommandSpec> {
-            return listOf(CommandSpec("_pnauthui", emptyList()))
-        }
-
-        override fun execute(context: CommandContext): CompletionStage<List<String>> {
-            if (context.source.isPlayer()) {
-                val uid = context.source.uniqueId()
-                if (uid != null) handleCommand(uid, context.arguments)
-            }
-            return CompletableFuture.completedFuture(emptyList())
-        }
-
-        override fun suggest(context: CommandContext): List<String> = emptyList()
-    }
-
     companion object {
         private const val UI_COMMAND = "/_pnauthui"
         private const val OPEN_DIALOG_ACTION = "pnauth:open_dialog"
         private const val PROCESSING_TITLE_ID = "pnauth:password-result"
-        private fun passwordStage(status: AuthStatus): Boolean {
-            return status == AuthStatus.UNREGISTERED || status == AuthStatus.UNAUTHENTICATED
-        }
+        private fun passwordStage(status: AuthStatus): Boolean = status == AuthStatus.UNREGISTERED || status == AuthStatus.UNAUTHENTICATED
     }
 }

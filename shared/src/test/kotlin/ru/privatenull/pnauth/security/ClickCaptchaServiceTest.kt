@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import ru.privatenull.pnauth.config.CaptchaSettings
+import ru.privatenull.pnauth.config.settings.CaptchaSettings
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -14,7 +14,7 @@ class ClickCaptchaServiceTest {
     @Test
     fun acceptsOnlyThePlayerBoundOneTimeToken() {
         val captcha = ClickCaptchaService(
-            CaptchaSettings(true, Duration.ofSeconds(30), 3)
+            CaptchaSettings(true, Duration.ofSeconds(30), 3),
         )
         val player = UUID.randomUUID()
         val challenge = captcha.issue(player)
@@ -23,7 +23,7 @@ class ClickCaptchaServiceTest {
         assertFalse(captcha.verified(player))
         assertEquals(
             ClickCaptchaService.Result.EXPIRED,
-            captcha.verify(UUID.randomUUID(), correct.token)
+            captcha.verify(UUID.randomUUID(), correct.token),
         )
         assertEquals(ClickCaptchaService.Result.SUCCESS, captcha.verify(player, correct.token))
         assertTrue(captcha.verified(player))
@@ -33,7 +33,7 @@ class ClickCaptchaServiceTest {
     @Test
     fun locksChallengeAfterConfiguredWrongAttempts() {
         val captcha = ClickCaptchaService(
-            CaptchaSettings(true, Duration.ofSeconds(30), 2)
+            CaptchaSettings(true, Duration.ofSeconds(30), 2),
         )
         val player = UUID.randomUUID()
         val challenge = captcha.issue(player)
@@ -47,7 +47,7 @@ class ClickCaptchaServiceTest {
     @Test
     fun acceptsConcurrentCorrectAnswerOnlyOnce() {
         val captcha = ClickCaptchaService(
-            CaptchaSettings(true, Duration.ofSeconds(30), 3)
+            CaptchaSettings(true, Duration.ofSeconds(30), 3),
         )
         val player = UUID.randomUUID()
         val correct = captcha.issue(player).options.first { it.correct }
@@ -58,7 +58,7 @@ class ClickCaptchaServiceTest {
             val second = executor.submit(attempt)
 
             val successes = (if (first.get() == ClickCaptchaService.Result.SUCCESS) 1 else 0) +
-                    (if (second.get() == ClickCaptchaService.Result.SUCCESS) 1 else 0)
+                (if (second.get() == ClickCaptchaService.Result.SUCCESS) 1 else 0)
             assertEquals(1, successes)
             assertTrue(captcha.verified(player))
         } finally {

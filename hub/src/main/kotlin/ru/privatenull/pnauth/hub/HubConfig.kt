@@ -11,37 +11,54 @@ import java.nio.file.Path
 
 class HubConfig(path: Path) : YamlSerializable(path, SERIALIZER) {
     @Comment(CommentValue("Версия схемы pnAuth Hub. Обновляется автоматически."))
-    @JvmField var configVersion: Int = 1
+    @JvmField
+    var configVersion: Int = 1
 
     @JvmField var server: Server = Server()
+
     @JvmField var database: Database = Database()
 
     @Comment(
         CommentValue("Клиенты Hub: ключ — client-id узла, значение — секрет минимум из 32 символов."),
-        CommentValue("Рекомендуемый формат значения: ${'$'}{ENV:PNAUTH_CLIENT_PROXY_1}.")
+        CommentValue("Рекомендуемый формат значения: ${'$'}{ENV:PNAUTH_CLIENT_PROXY_1}."),
     )
-    @JvmField var clients: Map<String, String> = linkedMapOf("proxy-1" to "${'$'}{ENV:PNAUTH_CLIENT_PROXY_1}")
+    @JvmField
+    var clients: Map<String, String> = linkedMapOf("proxy-1" to "${'$'}{ENV:PNAUTH_CLIENT_PROXY_1}")
 
     class Server {
         @Comment(CommentValue("Локальный адрес Hub. Для production оставьте loopback и поставьте HTTPS reverse proxy."))
-        @JvmField var host: String = "127.0.0.1"
+        @JvmField
+        var host: String = "127.0.0.1"
+
         @Comment(CommentValue("Локальный порт HTTP API Hub."))
-        @JvmField var port: Int = 8780
+        @JvmField
+        var port: Int = 8780
+
         @Comment(CommentValue("Максимальный размер JSON-запроса в байтах."))
-        @JvmField var maxRequestBytes: Int = 16_384
+        @JvmField
+        var maxRequestBytes: Int = 16_384
+
         @Comment(CommentValue("Допустимое расхождение часов подписанного запроса, в секундах."))
-        @JvmField var timestampToleranceSeconds: Int = 30
+        @JvmField
+        var timestampToleranceSeconds: Int = 30
+
         @Comment(CommentValue("Максимум credential-запросов одного клиента за минуту."))
-        @JvmField var requestsPerMinute: Int = 300
+        @JvmField
+        var requestsPerMinute: Int = 300
     }
 
     class Database {
         @Comment(CommentValue("JDBC URL центральной базы Hub. Для production используйте PostgreSQL/MariaDB/MySQL."))
-        @JvmField var url: String = "jdbc:sqlite:pnauth-hub.db"
+        @JvmField
+        var url: String = "jdbc:sqlite:pnauth-hub.db"
+
         @Comment(CommentValue("Пользователь SQL-базы или ссылка ${'$'}{ENV:PNAUTH_HUB_DB_USER}."))
-        @JvmField var username: String = ""
+        @JvmField
+        var username: String = ""
+
         @Comment(CommentValue("Пароль SQL-базы или ссылка ${'$'}{ENV:PNAUTH_HUB_DB_PASSWORD}."))
-        @JvmField var password: String = ""
+        @JvmField
+        var password: String = ""
     }
 
     fun validated(): Runtime {
@@ -57,14 +74,20 @@ class HubConfig(path: Path) : YamlSerializable(path, SERIALIZER) {
         return Runtime(
             server.host, server.port, server.maxRequestBytes, server.timestampToleranceSeconds,
             server.requestsPerMinute, database.url, SecretResolver.resolve(database.username),
-            SecretResolver.resolve(database.password), resolvedClients
+            SecretResolver.resolve(database.password), resolvedClients,
         )
     }
 
     data class Runtime(
-        val host: String, val port: Int, val maxRequestBytes: Int, val timestampToleranceSeconds: Int,
-        val requestsPerMinute: Int, val databaseUrl: String, val databaseUsername: String,
-        val databasePassword: String, val clients: Map<String, String>
+        val host: String,
+        val port: Int,
+        val maxRequestBytes: Int,
+        val timestampToleranceSeconds: Int,
+        val requestsPerMinute: Int,
+        val databaseUrl: String,
+        val databaseUsername: String,
+        val databasePassword: String,
+        val clients: Map<String, String>,
     )
 
     companion object {

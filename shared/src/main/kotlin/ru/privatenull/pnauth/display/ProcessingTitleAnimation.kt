@@ -1,6 +1,6 @@
 package ru.privatenull.pnauth.display
 
-import ru.privatenull.pnauth.config.ProcessingTitleSettings
+import ru.privatenull.pnauth.config.settings.ProcessingTitleSettings
 import java.util.Locale
 
 /**
@@ -17,7 +17,7 @@ object ProcessingTitleAnimation {
         val colors = if (settings.colors.size >= 2) settings.colors else listOf("#ff4ecd", "#8b5cf6", "#38bdf8")
         val count = Math.max(1, settings.frameCount)
         val frames = ArrayList<String>(count)
-        val palette = java.lang.String.join(":", colors)
+        val palette = colors.joinToString(":")
         for (i in 0 until count) {
             val phase = -1.0 + (2.0 * i / count)
             frames += "<gradient:$palette:${String.format(Locale.ROOT, "%.4f", phase)}><bold>$text</bold></gradient>"

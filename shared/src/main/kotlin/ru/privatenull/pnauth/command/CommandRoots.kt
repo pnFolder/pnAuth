@@ -19,8 +19,8 @@ object CommandRoots {
         val command = normalizedCommand(rawCommand) ?: return false
         val separator = firstWhitespace(command)
         val root = if (separator < 0) command else command.substring(0, separator)
-        if (root.equals("login", ignoreCase = true) || root.equals("l", ignoreCase = true)
-            || root.equals("register", ignoreCase = true) || root.equals("reg", ignoreCase = true)
+        if (root.equals("login", ignoreCase = true) || root.equals("l", ignoreCase = true) ||
+            root.equals("register", ignoreCase = true) || root.equals("reg", ignoreCase = true)
         ) {
             return true
         }

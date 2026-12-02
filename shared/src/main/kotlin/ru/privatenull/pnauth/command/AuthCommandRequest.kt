@@ -9,19 +9,19 @@ data class AuthCommandRequest(
     val username: String?,
     val command: String = "",
     val arguments: List<String> = emptyList(),
-    val permissionChecker: Predicate<String> = Predicate { false }
+    val permissionChecker: Predicate<String> = Predicate { false },
 ) {
     constructor(
         uniqueId: UUID?,
         username: String?,
         command: String?,
-        arguments: List<String>?
+        arguments: List<String>?,
     ) : this(
         uniqueId,
         username,
         command ?: "",
         arguments?.toList() ?: emptyList(),
-        Predicate { false }
+        Predicate { false },
     )
 
     fun isPlayer(): Boolean = uniqueId != null

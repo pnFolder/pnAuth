@@ -5,18 +5,18 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import ru.privatenull.pnauth.config.settings.ProxySettings
+import ru.privatenull.pnauth.config.settings.ServerTargetType
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 
-class ServerRoutingConfigTest {
+class ServerRoutingConfigTest : ConfigTestSupport() {
     @Test
     fun generatesStructuredServerGroups(@TempDir directory: Path) {
         val configFile = directory.resolve("config.yml")
 
-        val config = AuthConfig.load(
-            configFile,
-            "jdbc:sqlite:" + directory.resolve("fallback.db")
-        )
+        val config = loadConfig(configFile)
 
         assertEquals(listOf("auth"), config.proxy.authServers)
         assertEquals(listOf("hub"), config.proxy.backendServers)
@@ -52,13 +52,10 @@ class ServerRoutingConfigTest {
                   online: 250
               balancer-mode: LOWEST_LOAD_PERCENT
               require-auth-before-server: true
-            """.trimIndent()
+        """.trimIndent()
         Files.writeString(configFile, currentConfig)
 
-        val config = AuthConfig.load(
-            configFile,
-            "jdbc:sqlite:" + directory.resolve("fallback.db")
-        )
+        val config = loadConfig(configFile)
 
         assertEquals(listOf("auth-1", "auth-2"), config.proxy.authServers)
         assertEquals(listOf("lobby-1", "lobby-2"), config.proxy.backendServers)
@@ -95,10 +92,7 @@ class ServerRoutingConfigTest {
         """.trimIndent()
         Files.writeString(configFile, legacy)
 
-        val config = AuthConfig.load(
-            configFile,
-            "jdbc:sqlite:" + directory.resolve("fallback.db")
-        )
+        val config = loadConfig(configFile)
 
         assertEquals(listOf("auth-a", "auth-b"), config.proxy.authServers)
         assertEquals(listOf("lobby-a", "lobby-b"), config.proxy.backendServers)
@@ -107,8 +101,12 @@ class ServerRoutingConfigTest {
         assertEquals(150, config.proxy.serverLimits["lobby-a"])
         assertEquals(300, config.proxy.serverLimits["lobby-b"])
 
-        assertEquals(legacy, Files.readString(configFile))
-        assertFalse(Files.exists(configFile.resolveSibling("config.yml.bak")))
+        val migrated = Files.readString(configFile)
+        assertTrue(migrated.contains("_config-version: 2"))
+        assertFalse(migrated.contains("auth-server:"))
+        Files.list(directory).use { files ->
+            assertTrue(files.filter { it.fileName.toString().endsWith(".bak") }.anyMatch { Files.readString(it).trimEnd() == legacy.trimEnd() })
+        }
     }
 
     @Test
@@ -130,10 +128,10 @@ class ServerRoutingConfigTest {
             limbo:
               enabled: true
               server-name: auth
-            """.trimIndent()
+            """.trimIndent(),
         )
 
-        val config = AuthConfig.load(configFile, "jdbc:sqlite:" + directory.resolve("fallback.db"))
+        val config = loadConfig(configFile)
 
         assertEquals(ServerTargetType.LIMBO, config.proxy.serverType("auth"))
         assertEquals(ServerTargetType.SERVER, config.proxy.serverType("auth-2"))
@@ -157,10 +155,10 @@ class ServerRoutingConfigTest {
             limbo:
               enabled: true
               server-name: auth
-            """.trimIndent()
+        """.trimIndent()
         Files.writeString(configFile, oldConfig)
 
-        val config = AuthConfig.load(configFile, "jdbc:sqlite:" + directory.resolve("fallback.db"))
+        val config = loadConfig(configFile)
 
         assertEquals(ServerTargetType.LIMBO, config.proxy.serverType("auth"))
         assertEquals(ServerTargetType.SERVER, config.proxy.serverType("lobby"))
@@ -181,11 +179,11 @@ class ServerRoutingConfigTest {
               backend:
                 - server: lobby
                   online: 200
-            """.trimIndent()
+            """.trimIndent(),
         )
 
-        val error = org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException::class.java) {
-            AuthConfig.load(configFile, "jdbc:sqlite:" + directory.resolve("fallback.db"))
+        val error = org.junit.jupiter.api.Assertions.assertThrows(IOException::class.java) {
+            loadConfig(configFile)
         }
         assertTrue(error.message!!.contains("cannot be both AUTH"))
     }
@@ -207,11 +205,11 @@ class ServerRoutingConfigTest {
             limbo:
               enabled: true
               server-name: auth
-            """.trimIndent()
+            """.trimIndent(),
         )
 
-        val error = org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException::class.java) {
-            AuthConfig.load(configFile, "jdbc:sqlite:" + directory.resolve("fallback.db"))
+        val error = org.junit.jupiter.api.Assertions.assertThrows(IOException::class.java) {
+            loadConfig(configFile)
         }
         assertTrue(error.message!!.contains("conflicts with enabled Limbo"))
     }

@@ -12,7 +12,7 @@ data class VerificationTicket(
     val operation: AuthOperation,
     val message: String,
     val expiresAt: Instant,
-    val status: Status
+    val status: Status,
 ) {
     enum class Status { PENDING, APPROVED, DENIED, EXPIRED }
 }

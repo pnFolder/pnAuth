@@ -6,5 +6,5 @@ enum class ServerBalancerMode {
     FIRST_AVAILABLE,
     ROUND_ROBIN,
     RANDOM,
-    FILLING
+    FILLING,
 }

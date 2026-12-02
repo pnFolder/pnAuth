@@ -1,10 +1,22 @@
 package ru.privatenull.pnauth.config
 
-import ru.privatenull.pnauth.message.MessageFormat
-import ru.privatenull.pnauth.policy.AccessSettings
-import ru.privatenull.pnauth.security.HashAlgorithm
-import ru.privatenull.pnauth.extension.AuthOperation
 import ru.privatenull.pnauth.cluster.ClusterMode
+import ru.privatenull.pnauth.config.settings.AccessSettings
+import ru.privatenull.pnauth.config.settings.AuthSettings
+import ru.privatenull.pnauth.config.settings.CaptchaSettings
+import ru.privatenull.pnauth.config.settings.ClusterSettings
+import ru.privatenull.pnauth.config.settings.DialogSettings
+import ru.privatenull.pnauth.config.settings.ExternalVerificationSettings
+import ru.privatenull.pnauth.config.settings.FeatureSettings
+import ru.privatenull.pnauth.config.settings.LimboSettings
+import ru.privatenull.pnauth.config.settings.PaperSettings
+import ru.privatenull.pnauth.config.settings.ProcessingTitleSettings
+import ru.privatenull.pnauth.config.settings.ProxySettings
+import ru.privatenull.pnauth.config.settings.ServerTargetType
+import ru.privatenull.pnauth.extension.AuthOperation
+import ru.privatenull.pnauth.message.MessageFormat
+import ru.privatenull.pnauth.routing.ServerBalancerMode
+import ru.privatenull.pnauth.security.password.HashAlgorithm
 import java.io.IOException
 import java.nio.file.Path
 import java.time.Duration
@@ -25,7 +37,7 @@ data class AuthConfig(
     val messageFormat: MessageFormat,
     val processingTitle: ProcessingTitleSettings,
     val externalVerification: ExternalVerificationSettings,
-    val cluster: ClusterSettings
+    val cluster: ClusterSettings,
 ) {
     @JvmRecord
     data class StorageConfig(val url: String, val username: String, val password: String)
@@ -39,17 +51,11 @@ data class AuthConfig(
 
         @JvmStatic
         @Throws(IOException::class)
-        fun load(file: Path, fallbackJdbcUrl: String?): AuthConfig {
-            return PnAuthConfigManager(file, fallbackJdbcUrl).load()
-        }
-
-        @JvmStatic
-        @Throws(IOException::class)
         internal fun fromYaml(yaml: PnAuthYamlConfig, configFile: Path, fallbackJdbcUrl: String?): AuthConfig {
             if (yaml.configVersion > CURRENT_SCHEMA_VERSION) {
                 throw IOException(
                     "config.yml uses unsupported schema version ${yaml.configVersion}" +
-                            "; this pnAuth build supports up to $CURRENT_SCHEMA_VERSION"
+                        "; this pnAuth build supports up to $CURRENT_SCHEMA_VERSION",
                 )
             }
             val database = yaml.database ?: PnAuthYamlConfig.Database()
@@ -86,7 +92,7 @@ data class AuthConfig(
             if (overlap != null) {
                 throw IOException(
                     "Server '${overlap.name}' cannot be both AUTH (servers.auth) and BACKEND (servers.backend). " +
-                        "Put each server in exactly one routing group."
+                        "Put each server in exactly one routing group.",
                 )
             }
 
@@ -97,7 +103,7 @@ data class AuthConfig(
                 if (existing != null && existing != target.online) {
                     throw IOException(
                         "Server '${target.name}' has conflicting online limits ($existing and ${target.online}). " +
-                            "Each proxy server must have one online limit."
+                            "Each proxy server must have one online limit.",
                     )
                 }
                 serverTypes[target.name.lowercase(Locale.ROOT)] = target.type
@@ -116,7 +122,7 @@ data class AuthConfig(
                 hashing.bcryptCost,
                 hashing.argon2Iterations,
                 hashing.argon2MemoryKb,
-                hashing.argon2Parallelism
+                hashing.argon2Parallelism,
             )
             return AuthConfig(
                 locale(yaml.locale),
@@ -127,10 +133,10 @@ data class AuthConfig(
                     authServers = authTargets.map { it.name },
                     backendServers = backendTargets.map { it.name },
                     forcedHosts = lowerCaseKeys(servers.forcedHosts),
-                    balancerMode = enumValue(servers.balancerMode, ru.privatenull.pnauth.routing.ServerBalancerMode.LEAST_PLAYERS),
+                    balancerMode = enumValue(servers.balancerMode, ServerBalancerMode.LEAST_PLAYERS),
                     maxPlayersPerServer = defaultServerLimit,
                     serverLimits = serverLimits,
-                    serverTypes = serverTypes
+                    serverTypes = serverTypes,
                 ),
                 AccessSettings(
                     access.blockChat,
@@ -159,15 +165,15 @@ data class AuthConfig(
                         dialogs.fallbackToCommands,
                         dialogs.allowPlayerPreference,
                         dialogs.minClientProtocol,
-                        dialogs.reopenOnFailure
+                        dialogs.reopenOnFailure,
                     ),
                     CaptchaSettings(
                         captcha.enabled,
                         Duration.ofSeconds(captcha.lifetimeSeconds.toLong()),
-                        captcha.maxAttempts
+                        captcha.maxAttempts,
                     ),
                     ui.title,
-                    ui.actionbar
+                    ui.actionbar,
                 ),
                 LimboSettings(
                     limbo.provider,
@@ -177,7 +183,7 @@ data class AuthConfig(
                     limbo.port,
                     limbo.autoDownload,
                     limbo.downloadBaseUrl,
-                    limbo.downloadSha256
+                    limbo.downloadSha256,
                 ),
                 PaperSettings(
                     teleport.enabled, teleport.world, teleport.x, teleport.y, teleport.z,
@@ -187,12 +193,12 @@ data class AuthConfig(
                     successTeleport.yaw, successTeleport.pitch, successTeleport.delayMillis,
                     restrictions.movement, restrictions.chat,
                     restrictions.commands, restrictions.interaction, restrictions.breaking,
-                    restrictions.placing, restrictions.inventory
+                    restrictions.placing, restrictions.inventory,
                 ),
                 messageFormat(yaml.messages),
                 processingTitle(processingTitle),
                 externalVerification(external),
-                cluster(cluster)
+                cluster(cluster),
             )
         }
 
@@ -206,12 +212,15 @@ data class AuthConfig(
                 mode,
                 source.nodeId.trim(),
                 ClusterSettings.Redis(
-                    SecretResolver.resolve(source.redis.uri), source.redis.stream.trim()
+                    SecretResolver.resolve(source.redis.uri),
+                    source.redis.stream.trim(),
                 ),
                 ClusterSettings.Hub(
-                    source.hub.url.trimEnd('/'), source.hub.clientId.trim(),
-                    SecretResolver.resolve(source.hub.clientSecret), source.hub.connectTimeoutMillis
-                )
+                    source.hub.url.trimEnd('/'),
+                    source.hub.clientId.trim(),
+                    SecretResolver.resolve(source.hub.clientSecret),
+                    source.hub.connectTimeoutMillis,
+                ),
             )
         }
 
@@ -228,39 +237,44 @@ data class AuthConfig(
                 operations,
                 Duration.ofSeconds(source.lifetimeSeconds.toLong()),
                 ExternalVerificationSettings.Callback(
-                    source.callback.host.trim(), source.callback.port, source.callback.publicUrl.trimEnd('/')
+                    source.callback.host.trim(),
+                    source.callback.port,
+                    source.callback.publicUrl.trimEnd('/'),
                 ),
                 ExternalVerificationSettings.Discord(source.discord.enabled, source.discord.webhookUrl.trim()),
                 ExternalVerificationSettings.Telegram(
-                    source.telegram.enabled, source.telegram.botToken.trim(), source.telegram.chatId.trim()
+                    source.telegram.enabled,
+                    source.telegram.botToken.trim(),
+                    source.telegram.chatId.trim(),
                 ),
                 ExternalVerificationSettings.Vk(
-                    source.vk.enabled, source.vk.accessToken.trim(), source.vk.peerId.trim(), source.vk.apiVersion.trim()
+                    source.vk.enabled,
+                    source.vk.accessToken.trim(),
+                    source.vk.peerId.trim(),
+                    source.vk.apiVersion.trim(),
                 ),
                 ExternalVerificationSettings.Custom(
-                    source.custom.enabled, source.custom.url.trim(), SecretResolver.resolve(source.custom.secret)
-                )
+                    source.custom.enabled,
+                    source.custom.url.trim(),
+                    SecretResolver.resolve(source.custom.secret),
+                ),
             )
         }
 
-        private data class ParsedServerTarget(
-            val name: String,
-            val online: Int,
-            val type: ServerTargetType
-        )
+        private data class ParsedServerTarget(val name: String, val online: Int, val type: ServerTargetType)
 
         private fun serverTargets(
             source: List<PnAuthYamlConfig.ServerTarget>?,
             path: String,
             required: Boolean,
             allowLimbo: Boolean,
-            limbo: PnAuthYamlConfig.Limbo
+            limbo: PnAuthYamlConfig.Limbo,
         ): List<ParsedServerTarget> {
             val values = source ?: emptyList()
             if (required && values.isEmpty()) {
                 throw IOException(
                     "$path must contain at least one server. Example:\n" +
-                        "$path:\n  - server: auth\n    online: 100"
+                        "$path:\n  - server: auth\n    online: 100",
                 )
             }
             val result = ArrayList<ParsedServerTarget>(values.size)
@@ -272,7 +286,7 @@ data class AuthConfig(
                 }
                 if (target.online < 1) {
                     throw IOException(
-                        "$path[$index].online for server '$name' must be greater than 0; got ${target.online}"
+                        "$path[$index].online for server '$name' must be greater than 0; got ${target.online}",
                     )
                 }
                 if (!seen.add(name.lowercase(Locale.ROOT))) {
@@ -288,7 +302,7 @@ data class AuthConfig(
                 if (!allowLimbo && limbo.enabled && name.equals(limbo.serverName, ignoreCase = true)) {
                     throw IOException(
                         "$path[$index] route '$name' conflicts with enabled Limbo. " +
-                            "Use a different backend server name or change limbo.server-name."
+                            "Use a different backend server name or change limbo.server-name.",
                     )
                 }
 
@@ -297,11 +311,7 @@ data class AuthConfig(
             return result
         }
 
-        private fun storage(
-            database: PnAuthYamlConfig.Database,
-            configFile: Path,
-            fallbackJdbcUrl: String?
-        ): StorageConfig {
+        private fun storage(database: PnAuthYamlConfig.Database, configFile: Path, fallbackJdbcUrl: String?): StorageConfig {
             val type = database.type?.trim()?.uppercase(Locale.ROOT) ?: ""
             if (type == "SQLITE" || type == "H2") {
                 if (database.file.isNullOrBlank() && !fallbackJdbcUrl.isNullOrBlank()) {
@@ -312,20 +322,29 @@ data class AuthConfig(
                 if (!file.isAbsolute && configFile.parent != null) file = configFile.parent.resolve(file)
                 return StorageConfig(
                     "jdbc:" + type.lowercase(Locale.ROOT) + (if (type == "H2") ":file:" else ":") +
-                            file.toAbsolutePath().normalize(), "", ""
+                        file.toAbsolutePath().normalize(),
+                    "",
+                    "",
                 )
             }
             if (type == "MYSQL" || type == "MARIADB" || type == "POSTGRESQL") {
-                val connection = if (type == "POSTGRESQL")
+                val connection = if (type == "POSTGRESQL") {
                     database.postgresql ?: PnAuthYamlConfig.Connection(5432)
-                else
+                } else {
                     database.mysql ?: PnAuthYamlConfig.Connection(3306)
-                if (connection.host.isNullOrBlank() || connection.database.isNullOrBlank()
-                    || connection.port < 1 || connection.port > 65_535
+                }
+                if (connection.host.isNullOrBlank() || connection.database.isNullOrBlank() ||
+                    connection.port < 1 || connection.port > 65_535
                 ) {
                     throw IOException("Invalid ${type.lowercase(Locale.ROOT)} connection settings")
                 }
-                val scheme = if (type == "MARIADB") "mariadb" else if (type == "POSTGRESQL") "postgresql" else "mysql"
+                val scheme = if (type == "MARIADB") {
+                    "mariadb"
+                } else if (type == "POSTGRESQL") {
+                    "postgresql"
+                } else {
+                    "mysql"
+                }
                 val timezone = if (connection.serverTimezone.isNullOrBlank()) "UTC" else connection.serverTimezone
                 try {
                     ZoneId.of(timezone)
@@ -334,15 +353,19 @@ data class AuthConfig(
                 }
                 val query = when (type) {
                     "MYSQL" -> "sslMode=" + (if (connection.useSsl) "VERIFY_IDENTITY" else "DISABLED") +
-                            "&serverTimezone=" + timezone
+                        "&serverTimezone=" + timezone
+
                     "MARIADB" -> "sslMode=" + (if (connection.useSsl) "VERIFY_FULL" else "DISABLE") +
-                            "&serverTimezone=" + timezone
+                        "&serverTimezone=" + timezone
+
                     "POSTGRESQL" -> "sslmode=" + (if (connection.useSsl) "verify-full" else "disable")
+
                     else -> throw IllegalStateException("Unexpected database type: $type")
                 }
                 return StorageConfig(
                     "jdbc:$scheme://${connection.host}:${connection.port}/${connection.database}?$query",
-                    connection.username ?: "", connection.password ?: ""
+                    connection.username ?: "",
+                    connection.password ?: "",
                 )
             }
             if (type == "JDBC") {
@@ -382,9 +405,7 @@ data class AuthConfig(
             }
         }
 
-        private fun messageFormat(messages: PnAuthYamlConfig.Messages?): MessageFormat {
-            return messages?.format ?: MessageFormat.LEGACY
-        }
+        private fun messageFormat(messages: PnAuthYamlConfig.Messages?): MessageFormat = messages?.format ?: MessageFormat.LEGACY
 
         private fun processingTitle(value: PnAuthYamlConfig.Ui.ProcessingTitle): ProcessingTitleSettings {
             val animation = value.animation ?: PnAuthYamlConfig.Ui.ProcessingTitle.Animation()
@@ -396,7 +417,7 @@ data class AuthConfig(
                         ProcessingTitleSettings.Type.valueOf(animation.type.uppercase(Locale.ROOT)),
                         animation.colors ?: emptyList(),
                         animation.frameCount,
-                        animation.frames ?: emptyList()
+                        animation.frames ?: emptyList(),
                     ),
                     ProcessingTitleSettings.Timings(
                         Duration.ofMillis(Math.multiplyExact(timings.frameIntervalTicks.toLong(), 50L)),
@@ -406,8 +427,8 @@ data class AuthConfig(
                         Duration.ofMillis(timings.resultFadeOutMillis.toLong()),
                         Duration.ofMillis(timings.fadeInMillis.toLong()),
                         Duration.ofMillis(timings.stayMillis.toLong()),
-                        Duration.ofMillis(timings.fadeOutMillis.toLong())
-                    )
+                        Duration.ofMillis(timings.fadeOutMillis.toLong()),
+                    ),
                 )
             } catch (exception: RuntimeException) {
                 throw IOException("Invalid ui.processing-title settings", exception)
@@ -421,9 +442,7 @@ data class AuthConfig(
         }
 
         private object SetDefaults {
-            fun commands(): Set<String> {
-                return AccessSettings.defaults().unauthenticatedCommands()
-            }
+            fun commands(): Set<String> = AccessSettings.defaults().unauthenticatedCommands()
         }
     }
 }

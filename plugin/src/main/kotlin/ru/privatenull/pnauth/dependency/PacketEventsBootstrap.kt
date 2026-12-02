@@ -1,6 +1,6 @@
 package ru.privatenull.pnauth.dependency
 
-import ru.privatenull.pnauth.configuration.SafeYaml
+import ru.privatenull.pnauth.config.yaml.SafeYaml
 import java.io.InputStream
 import java.net.URI
 import java.net.http.HttpClient
@@ -20,23 +20,18 @@ import java.util.zip.ZipFile
 /** Downloads a verified, platform-specific PacketEvents plugin on the first proxy start. */
 object PacketEventsBootstrap {
     private const val BUNGEE_URL = "https://github.com/retrooper/packetevents/releases/download/" +
-            "v2.13.0/packetevents-bungeecord-2.13.0.jar"
+        "v2.13.0/packetevents-bungeecord-2.13.0.jar"
     private const val BUNGEE_SHA = "F37CE9320B2E009E9D3A1E405992DE47B41AC5805A6F83147EFD4B869DB25494"
     private const val VELOCITY_URL = "https://github.com/retrooper/packetevents/releases/download/" +
-            "v2.13.0/packetevents-velocity-2.13.0.jar"
+        "v2.13.0/packetevents-velocity-2.13.0.jar"
     private const val VELOCITY_SHA = "E797F84ABC349C137396E511CE4F0D7B85E385727A2E82E2FFB6BED0D2FE5C05"
     private const val PAPER_URL = "https://github.com/retrooper/packetevents/releases/download/" +
-            "v2.13.0/packetevents-spigot-2.13.0.jar"
+        "v2.13.0/packetevents-spigot-2.13.0.jar"
     private const val PAPER_SHA = "6D9ECE0D87EE727A79A20B7FFBD432021609C6F52BAFCB654FC2D3E9B6F064C5"
 
     @JvmStatic
     @Throws(Exception::class)
-    fun ensure(
-        platform: Platform,
-        dataDirectory: Path,
-        pluginsDirectory: Path,
-        log: Consumer<String>
-    ): Result {
+    fun ensure(platform: Platform, dataDirectory: Path, pluginsDirectory: Path, log: Consumer<String>): Result {
         val configFile = dataDirectory.resolve("dependencies.yml")
         if (Files.notExists(configFile)) writeDefaults(configFile)
         ensurePlatformDefaults(configFile, platform)
@@ -90,7 +85,7 @@ object PacketEventsBootstrap {
                 url = string(selected, "url"),
                 sha256 = string(selected, "sha-256"),
                 fileName = string(selected, "file-name"),
-                timeoutSeconds = timeout.coerceAtLeast(5)
+                timeoutSeconds = timeout.coerceAtLeast(5),
             )
         }
     }
@@ -133,7 +128,7 @@ object PacketEventsBootstrap {
                 url: "$PAPER_URL"
                 sha-256: "$PAPER_SHA"
                 file-name: "packetevents-spigot-2.13.0.jar"
-            """.trimIndent()
+        """.trimIndent()
         Files.writeString(file, yaml)
     }
 
@@ -147,7 +142,7 @@ object PacketEventsBootstrap {
                 url: "$PAPER_URL"
                 sha-256: "$PAPER_SHA"
                 file-name: "packetevents-spigot-2.13.0.jar"
-            """.trimIndent()
+        """.trimIndent()
         Files.writeString(file, source.trimEnd() + System.lineSeparator() + paperDefaults + System.lineSeparator())
     }
 
@@ -190,18 +185,14 @@ object PacketEventsBootstrap {
         throw IllegalArgumentException("Missing dependency configuration value: $key")
     }
 
-    private fun booleanValue(value: Any?, fallback: Boolean): Boolean {
-        return if (value is Boolean) value else fallback
-    }
+    private fun booleanValue(value: Any?, fallback: Boolean): Boolean = if (value is Boolean) value else fallback
 
-    private fun integerValue(value: Any?, fallback: Int): Int {
-        return if (value is Number) value.toInt() else fallback
-    }
+    private fun integerValue(value: Any?, fallback: Int): Int = if (value is Number) value.toInt() else fallback
 
     enum class Platform(val configKey: String, val descriptor: String) {
         BUNGEECORD("bungeecord", "plugin.yml"),
         VELOCITY("velocity", "velocity-plugin.json"),
-        PAPER("paper", "plugin.yml")
+        PAPER("paper", "plugin.yml"),
     }
 
     enum class Result { AVAILABLE, INSTALLED_RESTART_REQUIRED, DISABLED }
@@ -229,11 +220,5 @@ object PacketEventsBootstrap {
         warn.accept("============================================================")
     }
 
-    private data class Settings(
-        val enabled: Boolean,
-        val url: String,
-        val sha256: String,
-        val fileName: String,
-        val timeoutSeconds: Int
-    )
+    private data class Settings(val enabled: Boolean, val url: String, val sha256: String, val fileName: String, val timeoutSeconds: Int)
 }

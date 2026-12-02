@@ -2,13 +2,13 @@ package ru.privatenull.pnauth.paper
 
 import org.bukkit.Bukkit
 import org.bukkit.plugin.java.JavaPlugin
-import ru.privatenull.pnauth.api.AuthApi
-import ru.privatenull.pnauth.kernel.ExtensionKernel
-import ru.privatenull.pnauth.platform.Platform
 import org.pnfolder.pnlibrary.bukkit.bootstrap.PnLibraryBootstrap
+import ru.privatenull.pnauth.api.AuthApi
+import ru.privatenull.pnauth.api.ExtensionKernel
 import ru.privatenull.pnauth.dependency.PacketEventsBootstrap
 import ru.privatenull.pnauth.integration.PnLibraryRuntime
-import ru.privatenull.pnauth.log.Log
+import ru.privatenull.pnauth.platform.AuthEnvironment
+import java.util.logging.Level
 
 /** Paper/Folia bootstrap. All reusable behavior remains in the shared module. */
 class PnAuthPaperPlugin : JavaPlugin() {
@@ -18,21 +18,19 @@ class PnAuthPaperPlugin : JavaPlugin() {
     private var pnLibrary: PnLibraryRuntime? = null
 
     override fun onLoad() {
-        Log.fallback = Log.JulSink(logger)
-        // pnAuth keeps protecting the server even when pnLibrary cannot be prepared; only the shared services go missing.
         pnLibraryReady = try {
             PnLibraryBootstrap.ensureInstalled(this, PnLibraryRuntime.MINIMUM_VERSION)
         } catch (failure: Throwable) {
-            Log.warning("Не удалось подготовить pnLibrary; pnAuth работает без обновлений и диагностики.", failure)
+            logger.log(Level.WARNING, "Не удалось подготовить pnLibrary; pnAuth требует pnLibrary для запуска.", failure)
             false
         }
         val result = PacketEventsBootstrap.ensure(
             PacketEventsBootstrap.Platform.PAPER,
             dataFolder.toPath(),
-            dataFolder.toPath().parent
-        ) { message -> Log.info(message) }
+            dataFolder.toPath().parent,
+        ) { message -> logger.info(message) }
         if (result == PacketEventsBootstrap.Result.INSTALLED_RESTART_REQUIRED) {
-            PacketEventsBootstrap.logRestartNotice(PacketEventsBootstrap.Platform.PAPER, Log::warning)
+            PacketEventsBootstrap.logRestartNotice(PacketEventsBootstrap.Platform.PAPER, logger::warning)
             Bukkit.shutdown()
             return
         }
@@ -46,32 +44,44 @@ class PnAuthPaperPlugin : JavaPlugin() {
         if (!packetEvents.isEnabled) {
             throw IllegalStateException("PacketEvents must be enabled before pnAuth")
         }
-        val created = PnAuthPaperRuntime.builder().plugin(this).build()
+        if (!pnLibraryReady) {
+            Bukkit.shutdown()
+            return
+        }
+        val connected = connectPnLibrary()
+        val created = PnAuthPaperRuntime.builder().plugin(this).build().library(connected.context())
         runtime = created
+        created.observeApi(connected::bindApi)
         created.onEnable()
-        connectPnLibrary()
+        connected.enabled("Paper")
     }
 
-    private fun connectPnLibrary() {
-        if (!pnLibraryReady) return
+    private fun connectPnLibrary(): PnLibraryRuntime {
+        check(pnLibraryReady) { "pnAuth requires pnLibrary; restart after installing it" }
         try {
             val connected = PnLibraryRuntime.connect(this)
             pnLibrary = connected
             connected.register(dataFolder.toPath(), "Paper") {
                 mapOf("version" to description.version, "folia" to isFolia())
             }
-            connected.enabled("Paper")
+            runtime?.observeApi(connected::bindApi)
             server.pluginManager.registerEvents(PnLibraryLifecycleListener(this), this)
+            return connected
         } catch (failure: Throwable) {
-            Log.warning("pnLibrary не подключена к pnAuth; плагин работает без неё.", failure)
+            logger.log(Level.SEVERE, "pnLibrary не подключена к pnAuth; запуск pnAuth невозможен.", failure)
             closePnLibrary()
+            throw IllegalStateException("pnAuth requires pnLibrary", failure)
         }
     }
 
     internal fun closePnLibrary() {
         val closing = pnLibrary ?: return
         pnLibrary = null
-        runCatching { closing.close() }
+        try {
+            closing.close()
+        } catch (failure: Exception) {
+            logger.log(Level.SEVERE, "pnAuth module shutdown failed", failure)
+        }
     }
 
     private fun isFolia(): Boolean = runCatching {
@@ -79,8 +89,14 @@ class PnAuthPaperPlugin : JavaPlugin() {
     }.isSuccess
 
     override fun onDisable() {
-        closePnLibrary()
-        runtime?.close()
+        try {
+            runtime?.close()
+        } catch (failure: Exception) {
+            pnLibrary?.context()?.logger?.with("component", "shutdown")?.error("pnAuth shutdown failed", failure)
+            throw failure
+        } finally {
+            closePnLibrary()
+        }
     }
 
     /** Returns the authentication API for plugins which explicitly need auth operations. */
@@ -90,7 +106,7 @@ class PnAuthPaperPlugin : JavaPlugin() {
     fun getKernel(): ExtensionKernel? = runtime?.kernel()
 
     /** Returns the platform-neutral player API. */
-    fun getPlatform(): Platform? = runtime?.platform()
+    fun getPlatform(): AuthEnvironment? = runtime?.platform()
 
     fun reloadConfiguration(): String = runtime?.reloadConfiguration()
         ?: "pnAuth ещё не инициализирован."

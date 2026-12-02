@@ -8,7 +8,7 @@ class MessageComponentsTest {
     fun `auth open dialog tag creates a portable click and hover component`() {
         val component = MessageComponents.deserialize(
             "<auth:open_dialog><hover:show_text:'<gray>Подсказка</gray>'>[Повторить]</hover></auth>",
-            MessageFormat.MINI_MESSAGE
+            MessageFormat.MINI_MESSAGE,
         )
         val json = MessageComponents.serializeJson(component)
 
@@ -22,7 +22,7 @@ class MessageComponentsTest {
     fun `auth action remains available when ordinary messages use legacy`() {
         val component = MessageComponents.deserialize(
             "<auth:open_dialog>[Повторить]</auth>",
-            MessageFormat.LEGACY
+            MessageFormat.LEGACY,
         )
 
         assertTrue(MessageComponents.serializeJson(component).contains("pnauth:open_dialog"))
@@ -33,7 +33,7 @@ class MessageComponentsTest {
         MessageFormat.entries.forEach { format ->
             val component = MessageComponents.deserialize(
                 "<auth:open_dialog><hover:show_text:'Подсказка'>[Повторить]</hover></auth>",
-                format
+                format,
             )
             val json = MessageComponents.serializeJson(component)
             assertTrue(json.contains("pnauth:open_dialog"), "missing action for $format")
@@ -47,7 +47,7 @@ class MessageComponentsTest {
             "<hover:show_text:'<gray>Подсказка</gray>'>[Повторить]</hover></auth>"
         val rendered = MessageRenderers.forFormat(MessageFormat.MINI_MESSAGE).render(template)
         val json = MessageComponents.serializeJson(
-            MessageComponents.deserialize(rendered, MessageFormat.MINI_MESSAGE)
+            MessageComponents.deserialize(rendered, MessageFormat.MINI_MESSAGE),
         )
 
         assertTrue(json.contains("show_text"))
@@ -59,14 +59,14 @@ class MessageComponentsTest {
     fun `formatted error replacement is inserted as visible text without escaped tags`() {
         val formattedError = "<gradient:#a855f7:#38bdf8>Неверный пароль.</gradient>"
         val visibleError = MessageComponents.serializePlain(
-            MessageComponents.deserialize(formattedError, MessageFormat.MINI_MESSAGE)
+            MessageComponents.deserialize(formattedError, MessageFormat.MINI_MESSAGE),
         )
         val rendered = MessageRenderers.forFormat(MessageFormat.MINI_MESSAGE).render(
             "<red>{error}</red> <auth:open_dialog>[Повторить]</auth>",
-            mapOf("error" to visibleError)
+            mapOf("error" to visibleError),
         )
         val json = MessageComponents.serializeJson(
-            MessageComponents.deserialize(rendered, MessageFormat.MINI_MESSAGE)
+            MessageComponents.deserialize(rendered, MessageFormat.MINI_MESSAGE),
         )
 
         assertTrue(json.contains("Неверный пароль."))

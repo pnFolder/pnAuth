@@ -4,7 +4,7 @@ plugins {
 }
 
 def pluginVersion = version.toString()
-def pnLibraryVersion = '0.1.0-dev.10'
+def pnLibraryVersion = rootProject.ext.pnLibraryVersion
 def generatedSources = layout.buildDirectory.dir('generated/sources/pnauth')
 configurations.runtimeClasspath {
     // PacketEvents is a required external plugin and owns Adventure on BungeeCord.
@@ -43,6 +43,7 @@ sourceSets {
 
 def generateBuildInfo = tasks.register('generatePnAuthBuildInfo') {
     inputs.property('pluginVersion', pluginVersion)
+    inputs.property('pnLibraryVersion', pnLibraryVersion)
     outputs.file(generatedSources.map { it.file('ru/privatenull/pnauth/velocity/PnAuthBuild.kt') })
     doLast {
         File output = generatedSources.get().file('ru/privatenull/pnauth/velocity/PnAuthBuild.kt').asFile
@@ -52,6 +53,7 @@ def generateBuildInfo = tasks.register('generatePnAuthBuildInfo') {
 /** Generated at build time from the Gradle project version. */
 object PnAuthBuild {
     const val VERSION: String = "${pluginVersion}"
+    const val PN_LIBRARY_VERSION: String = "${pnLibraryVersion}"
 }
 """
     }
@@ -87,6 +89,7 @@ dependencies {
     implementation 'com.fasterxml.jackson.core:jackson-databind:2.17.2'
     adventureSerializerApi('net.kyori:adventure-api:4.26.1') { transitive = false }
 
+    testImplementation "io.github.pnfolder:pnlibrary-api:${pnLibraryVersion}"
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testImplementation 'net.md-5:bungeecord-api:1.21-R0.4'
     testImplementation 'com.velocitypowered:velocity-api:3.3.0-SNAPSHOT'
@@ -114,7 +117,6 @@ tasks.named('shadowJar') {
         include 'net/kyori/adventure/text/serializer/*.class'
     }
     relocate 'org.yaml.snakeyaml', 'ru.privatenull.pnauth.libs.snakeyaml'
-    relocate 'net.elytrium.serializer', 'ru.privatenull.pnauth.libs.serializer'
     relocate 'com.fasterxml.jackson', 'ru.privatenull.pnauth.libs.jackson'
     relocate 'org.pnfolder.pnlibrary.bootstrap', 'ru.privatenull.pnauth.libs.pnbootstrap'
     relocate 'org.pnfolder.pnlibrary.bukkit.bootstrap', 'ru.privatenull.pnauth.libs.pnbootstrap.bukkit'

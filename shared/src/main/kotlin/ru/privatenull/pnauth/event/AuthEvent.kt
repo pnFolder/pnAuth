@@ -1,5 +1,5 @@
 package ru.privatenull.pnauth.event
 
-import ru.privatenull.pnauth.kernel.event.ExtensionEvent
+import org.pnfolder.pnlibrary.api.events.Event
 
-interface AuthEvent : ExtensionEvent
+abstract class AuthEvent : Event()

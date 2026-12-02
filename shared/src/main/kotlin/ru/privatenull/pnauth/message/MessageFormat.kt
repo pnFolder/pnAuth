@@ -6,7 +6,8 @@ enum class MessageFormat {
     LEGACY,
     MINI_MESSAGE,
     JSON,
-    PLAIN;
+    PLAIN,
+    ;
 
     companion object {
         @JvmStatic

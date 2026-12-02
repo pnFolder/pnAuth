@@ -3,16 +3,25 @@ package ru.privatenull.pnauth.hub
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import ru.privatenull.pnauth.hub.client.HubEventWire
+import ru.privatenull.pnauth.hub.wire.AdminPasswordRequest
+import ru.privatenull.pnauth.hub.wire.AdmissionRequest
+import ru.privatenull.pnauth.hub.wire.BeginTotpRequest
+import ru.privatenull.pnauth.hub.wire.ChangePasswordRequest
+import ru.privatenull.pnauth.hub.wire.CredentialRequest
+import ru.privatenull.pnauth.hub.wire.DisableTotpRequest
+import ru.privatenull.pnauth.hub.wire.PlayerRequest
+import ru.privatenull.pnauth.hub.wire.TotpCodeRequest
+import ru.privatenull.pnauth.hub.wire.UnregisterRequest
+import ru.privatenull.pnauth.hub.wire.UsernameRequest
+import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-class HubHttpServer(
-    private val config: HubConfig.Runtime,
-    private val credentials: HubCredentialService
-) : AutoCloseable {
+class HubHttpServer(private val config: HubConfig.Runtime, private val credentials: HubCredentialService) : AutoCloseable {
     private val json = ObjectMapper()
     private val authenticator = HubRequestAuthenticator(config.clients, config.timestampToleranceSeconds)
     private val limits = ConcurrentHashMap<String, Window>()
@@ -38,7 +47,7 @@ class HubHttpServer(
         createContext("/api/v1/account/premium") { exchange -> secured(exchange, UsernameRequest::class.java, credentials::premium) }
         createContext("/api/v1/admission/check") { exchange -> secured(exchange, AdmissionRequest::class.java, credentials::admission) }
         createContext("/api/v1/events/publish") { exchange ->
-            secured(exchange, ru.privatenull.pnauth.hub.HubEventWire::class.java) { event ->
+            secured(exchange, HubEventWire::class.java) { event ->
                 mapOf("sequence" to events.publish(event))
             }
         }
@@ -92,7 +101,7 @@ class HubHttpServer(
     private fun readBounded(exchange: HttpExchange): ByteArray {
         val declared = exchange.requestHeaders.getFirst("Content-Length")?.toLongOrNull()
         if (declared != null && declared > config.maxRequestBytes) throw RequestTooLargeException()
-        val output = java.io.ByteArrayOutputStream()
+        val output = ByteArrayOutputStream()
         val buffer = ByteArray(4096)
         exchange.requestBody.use { input ->
             while (true) {

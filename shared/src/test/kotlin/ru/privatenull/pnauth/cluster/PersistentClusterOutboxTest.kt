@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import ru.privatenull.pnauth.cluster.transport.ClusterTransport
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
@@ -18,8 +19,12 @@ class PersistentClusterOutboxTest {
     fun `keeps failed event and retries until transport accepts it`(@TempDir directory: Path) {
         val transport = FlakyTransport()
         val event = ClusterEvent(
-            UUID.randomUUID(), ClusterEvent.Type.ACCOUNT_CHANGED, "node-a",
-            UUID.randomUUID(), null, Instant.now()
+            UUID.randomUUID(),
+            ClusterEvent.Type.ACCOUNT_CHANGED,
+            "node-a",
+            UUID.randomUUID(),
+            null,
+            Instant.now(),
         )
 
         PersistentClusterOutbox(directory, transport).use { outbox ->
@@ -50,4 +55,3 @@ class PersistentClusterOutboxTest {
         override fun close() = Unit
     }
 }
-

@@ -12,7 +12,7 @@ class VelocityMessagesTest {
             """
             {"text":"Open","clickEvent":{"action":"run_command","value":"/login password"},"hoverEvent":{"action":"show_text","contents":{"text":"Authenticate"}}}
             """.trimIndent(),
-            MessageFormat.JSON
+            MessageFormat.JSON,
         )
 
         assertEquals("/login password", component.clickEvent()?.value())

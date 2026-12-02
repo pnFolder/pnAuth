@@ -14,17 +14,18 @@ import com.github.retrooper.packetevents.wrapper.PacketWrapper
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCustomClickAction
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerClearDialog
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerShowDialog
-import ru.privatenull.pnauth.dialog.DialogAction
-import ru.privatenull.pnauth.dialog.DialogButton
-import ru.privatenull.pnauth.dialog.DialogHandle
-import ru.privatenull.pnauth.dialog.DialogLayout
-import ru.privatenull.pnauth.dialog.DialogResponse
-import ru.privatenull.pnauth.dialog.DialogSubscription
-import ru.privatenull.pnauth.dialog.DialogType
+import org.pnfolder.pnlibrary.api.audience.OnlinePlayer
+import org.pnfolder.pnlibrary.api.logging.PnLogger
 import ru.privatenull.pnauth.dialog.CustomActionTransport
+import ru.privatenull.pnauth.dialog.DialogHandle
+import ru.privatenull.pnauth.dialog.DialogSubscription
 import ru.privatenull.pnauth.dialog.PlayerDialog
 import ru.privatenull.pnauth.dialog.PlayerDialogs
-import ru.privatenull.pnauth.platform.Player
+import ru.privatenull.pnauth.dialog.model.DialogAction
+import ru.privatenull.pnauth.dialog.model.DialogButton
+import ru.privatenull.pnauth.dialog.model.DialogLayout
+import ru.privatenull.pnauth.dialog.model.DialogResponse
+import ru.privatenull.pnauth.dialog.model.DialogType
 import ru.privatenull.pnauth.platform.PlayerResourceKey
 import java.util.Optional
 import java.util.UUID
@@ -33,15 +34,15 @@ import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.function.Consumer
 import java.util.function.BiConsumer
+import java.util.function.Consumer
 import java.util.function.Function
 
 /** Complete native dialog transport shared by BungeeCord, Velocity and Paper/Folia. */
-class PacketEventsPlayerDialogs @JvmOverloads constructor(
-    private val nativePlayer: Function<UUID, Any?>,
-    private val diagnostics: Consumer<String> = Consumer { }
-) : ru.privatenull.pnauth.platform.adapter.PlatformDialogAdapter, CustomActionTransport, AutoCloseable {
+class PacketEventsPlayerDialogs(private val nativePlayer: Function<UUID, Any?>, private val logger: PnLogger) :
+    PlayerDialogs,
+    CustomActionTransport,
+    AutoCloseable {
 
     private val packets = PacketEvents.getAPI()
     private val handles: ConcurrentMap<PlayerResourceKey, Handle> = ConcurrentHashMap()
@@ -55,28 +56,27 @@ class PacketEventsPlayerDialogs @JvmOverloads constructor(
         listener = packets.eventManager.registerListener(ResponseListener())
     }
 
-    override fun supported(player: Player): Boolean {
-        val nativeValue = nativePlayer.apply(player.uniqueId()) ?: return false
+    override fun supported(player: OnlinePlayer): Boolean {
+        val nativeValue = nativePlayer.apply(player.uniqueId) ?: return false
         return attached(nativeValue)
     }
 
-    override fun show(player: Player, dialog: PlayerDialog): DialogHandle {
+    override fun show(player: OnlinePlayer, dialog: PlayerDialog): DialogHandle {
         if (!supported(player)) {
             throw UnsupportedOperationException("PacketEvents connection is not attached to the player yet")
         }
-        val key = PlayerResourceKey(player.uniqueId(), dialog.id)
+        val key = PlayerResourceKey(player.uniqueId, dialog.id)
         return handles.compute(key) { _, current ->
-            if (current == null || !current.active()) Handle(key, dialog)
-            else {
+            if (current == null || !current.active()) {
+                Handle(key, dialog)
+            } else {
                 current.replace(dialog)
                 current
             }
         }!!
     }
 
-    override fun find(playerId: UUID, dialogId: String): Optional<DialogHandle> {
-        return Optional.ofNullable(handles[PlayerResourceKey(playerId, dialogId)])
-    }
+    override fun find(playerId: UUID, dialogId: String): Optional<DialogHandle> = Optional.ofNullable(handles[PlayerResourceKey(playerId, dialogId)])
 
     override fun close(playerId: UUID, dialogId: String): Boolean {
         val handle = handles[PlayerResourceKey(playerId, dialogId)] ?: return false
@@ -106,13 +106,12 @@ class PacketEventsPlayerDialogs @JvmOverloads constructor(
         return AutoCloseable { customActions.remove(actionId, handler) }
     }
 
-    private inner class Handle(
-        private val key: PlayerResourceKey,
-        dialog: PlayerDialog
-    ) : DialogHandle {
+    private inner class Handle(private val key: PlayerResourceKey, dialog: PlayerDialog) : DialogHandle {
         private val firstResponse = CompletableFuture<DialogResponse>()
         private val listeners = CopyOnWriteArrayList<Consumer<DialogResponse>>()
+
         @Volatile private var currentDialog: PlayerDialog = dialog
+
         @Volatile private var isActive = true
 
         init {
@@ -178,11 +177,13 @@ class PacketEventsPlayerDialogs @JvmOverloads constructor(
                     is DialogAction.DynamicCustom -> {
                         actions[PlayerResourceKey(key.playerId, action.id)] = this
                     }
+
                     is DialogAction.Static -> {
                         if (action.type.replace("minecraft:", "") == "custom") {
                             actions[PlayerResourceKey(key.playerId, action.payload["id"].toString())] = this
                         }
                     }
+
                     else -> {}
                 }
             }
@@ -237,7 +238,7 @@ class PacketEventsPlayerDialogs @JvmOverloads constructor(
                         custom.accept(playerId, payload)
                         return
                     }
-                    diagnostics.accept("[dialogs] Rejected an unmatched pnAuth action $actionId")
+                    logger.debug("[dialogs] Rejected an unmatched pnAuth action $actionId")
                     return
                 }
                 event.isCancelled = true
@@ -282,28 +283,28 @@ class PacketEventsPlayerDialogs @JvmOverloads constructor(
             return java.util.Map.copyOf(result)
         }
 
-        private fun value(value: NBT): Any {
-            return when (value) {
-                is NBTString -> value.value
-                is NBTNumber -> value.asNumber
-                is NBTCompound -> values(value)
-                is NBTList<*> -> value.tags.map { value(it as NBT) }
-                else -> value.toString()
-            }
+        private fun value(value: NBT): Any = when (value) {
+            is NBTString -> value.value
+            is NBTNumber -> value.asNumber
+            is NBTCompound -> values(value)
+            is NBTList<*> -> value.tags.map { value(it as NBT) }
+            else -> value.toString()
         }
 
-        private fun buttons(type: DialogType): List<DialogButton> {
-            return when (type) {
-                is DialogType.Notice -> listOf(type.action)
-                is DialogType.Confirmation -> listOf(type.yes, type.no)
-                is DialogType.MultiAction -> {
-                    val result = ArrayList(type.actions)
-                    if (type.exitAction != null) result.add(type.exitAction!!)
-                    result
-                }
-                is DialogType.ServerLinks -> if (type.exitAction != null) listOf(type.exitAction!!) else emptyList()
-                is DialogType.DialogList -> if (type.exitAction != null) listOf(type.exitAction!!) else emptyList()
+        private fun buttons(type: DialogType): List<DialogButton> = when (type) {
+            is DialogType.Notice -> listOf(type.action)
+
+            is DialogType.Confirmation -> listOf(type.yes, type.no)
+
+            is DialogType.MultiAction -> {
+                val result = ArrayList(type.actions)
+                if (type.exitAction != null) result.add(type.exitAction!!)
+                result
             }
+
+            is DialogType.ServerLinks -> if (type.exitAction != null) listOf(type.exitAction!!) else emptyList()
+
+            is DialogType.DialogList -> if (type.exitAction != null) listOf(type.exitAction!!) else emptyList()
         }
     }
 }

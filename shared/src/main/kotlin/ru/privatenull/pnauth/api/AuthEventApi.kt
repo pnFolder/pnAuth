@@ -1,7 +1,7 @@
 package ru.privatenull.pnauth.api
 
-import ru.privatenull.pnauth.event.AuthEventBus
+import org.pnfolder.pnlibrary.api.events.bus.EventScope
 
 interface AuthEventApi {
-    fun events(): AuthEventBus
+    fun events(): EventScope
 }

@@ -1,7 +1,7 @@
 package ru.privatenull.pnauth.hub
 
-import ru.privatenull.pnauth.hub.HubEventBatch
-import ru.privatenull.pnauth.hub.HubEventWire
+import ru.privatenull.pnauth.hub.client.HubEventBatch
+import ru.privatenull.pnauth.hub.client.HubEventWire
 import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicLong
 

@@ -1,4 +1,5 @@
 @file:Suppress("DEPRECATION")
+
 package ru.privatenull.pnauth.bungee
 
 import net.md_5.bungee.api.ProxyServer
@@ -9,20 +10,17 @@ import net.md_5.bungee.api.event.PlayerDisconnectEvent
 import net.md_5.bungee.api.event.PostLoginEvent
 import net.md_5.bungee.api.event.PreLoginEvent
 import net.md_5.bungee.api.event.ServerConnectEvent
-import net.md_5.bungee.api.event.TabCompleteEvent
 import net.md_5.bungee.api.plugin.Listener
 import net.md_5.bungee.api.plugin.Plugin
 import net.md_5.bungee.event.EventHandler
+import org.pnfolder.pnlibrary.api.network.NetworkProxy
+import ru.privatenull.pnauth.access.AuthAccessService
 import ru.privatenull.pnauth.api.AdmissionDecision
-import ru.privatenull.pnauth.command.CommandContext
 import ru.privatenull.pnauth.command.CommandRoots
-import ru.privatenull.pnauth.command.CommandService
-import ru.privatenull.pnauth.config.ProxySettings
+import ru.privatenull.pnauth.config.settings.ProxySettings
 import ru.privatenull.pnauth.flow.AuthLifecycleCoordinator
 import ru.privatenull.pnauth.flow.PlayerConnection
 import ru.privatenull.pnauth.message.AuthMessages
-import ru.privatenull.pnauth.platform.Proxy
-import ru.privatenull.pnauth.policy.AuthAccessService
 import ru.privatenull.pnauth.routing.ServerBalancerFactory
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -32,10 +30,9 @@ class BungeeAuthListener(
     private val owner: Plugin,
     private val lifecycle: AuthLifecycleCoordinator,
     private val messages: AuthMessages,
-    private val commands: CommandService,
     private val dialogs: BungeeDialogListener,
     private val proxySettings: ProxySettings,
-    private val proxyAdapter: Proxy? = null
+    private val proxyAdapter: NetworkProxy? = null,
 ) : Listener {
 
     @EventHandler
@@ -102,8 +99,8 @@ class BungeeAuthListener(
             return
         }
         if (event.isCommand && CommandRoots.isExactRoot(event.message, "_pnauthui")) return
-        if (event.isCommand && CommandRoots.isPasswordAuthenticationCommand(event.message)
-            && !dialogs.allowAuthenticationCommand(sender)
+        if (event.isCommand && CommandRoots.isPasswordAuthenticationCommand(event.message) &&
+            !dialogs.allowAuthenticationCommand(sender)
         ) {
             event.isCancelled = true
             dialogs.requestCaptcha(sender)
@@ -122,39 +119,12 @@ class BungeeAuthListener(
         }
     }
 
-    @EventHandler
-    fun onTabComplete(event: TabCompleteEvent) {
-        val sender = event.sender
-        if (sender !is ProxiedPlayer) {
-            return
-        }
-        val cursor = event.cursor.trim()
-        val parts = cursor.split("\\s+".toRegex()).toTypedArray()
-        if (parts.isEmpty()) {
-            return
-        }
-        val command = if (parts[0].startsWith("/")) parts[0].substring(1) else parts[0]
-        if (!command.equals("auth", ignoreCase = true) && !command.equals("pnauth", ignoreCase = true)) {
-            return
-        }
-        event.suggestions.clear()
-        event.suggestions.addAll(
-            commands.suggest(
-                CommandContext(
-                    BungeeCommandSource(sender),
-                    command,
-                    parts.toList().subList(1, parts.size)
-                )
-            )
-        )
-    }
-
     private fun authServer(): ServerInfo? {
         val targets = proxySettings.getEffectiveAuthServers()
         val balancer = ServerBalancerFactory.create(
             proxySettings.balancerMode,
             proxySettings.maxPlayersPerServer,
-            proxySettings.serverLimits
+            proxySettings.serverLimits,
         )
         val selected = balancer.selectServer(targets, proxyAdapter).orElse(null)
             ?: targets.firstOrNull()

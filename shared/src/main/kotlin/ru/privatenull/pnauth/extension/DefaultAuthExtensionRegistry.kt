@@ -10,9 +10,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.function.Consumer
 
-class DefaultAuthExtensionRegistry internal constructor(
-    private val clock: Clock
-) : AuthExtensionRegistry {
+class DefaultAuthExtensionRegistry internal constructor(private val clock: Clock) : AuthExtensionRegistry {
 
     private val hooks = CopyOnWriteArrayList<HookEntry>()
     private val tickets = ConcurrentHashMap<String, TicketState>()
@@ -62,16 +60,23 @@ class DefaultAuthExtensionRegistry internal constructor(
         return result.handle { decision, error ->
             if (error == null && decision != null) decision else AuthPolicyDecision.deny("Extension failed")
         }.thenCompose { decision ->
-            if (decision.type == AuthPolicyDecision.Type.ALLOW) evaluateHook(context, index + 1)
-            else CompletableFuture.completedFuture(decision)
+            if (decision.type == AuthPolicyDecision.Type.ALLOW) {
+                evaluateHook(context, index + 1)
+            } else {
+                CompletableFuture.completedFuture(decision)
+            }
         }
     }
 
     private fun createTicket(key: OperationKey, context: AuthOperationContext, decision: AuthPolicyDecision) {
         val id = UUID.randomUUID().toString()
         val state = TicketState(
-            id, key, context, decision,
-            clock.millis() + decision.lifetime.toMillis(), VerificationTicket.Status.PENDING
+            id,
+            key,
+            context,
+            decision,
+            clock.millis() + decision.lifetime.toMillis(),
+            VerificationTicket.Status.PENDING,
         )
         tickets[id] = state
         val previous = ticketsByOperation.put(key, id)
@@ -115,21 +120,19 @@ class DefaultAuthExtensionRegistry internal constructor(
         }
     }
 
-    private fun view(state: TicketState): VerificationTicket {
-        return VerificationTicket(
-            state.id, state.decision.provider, state.context.uniqueId,
-            state.context.username, state.context.operation, state.decision.message,
-            Instant.ofEpochMilli(state.expiresAt), state.status
-        )
-    }
+    private fun view(state: TicketState): VerificationTicket = VerificationTicket(
+        state.id,
+        state.decision.provider,
+        state.context.uniqueId,
+        state.context.username,
+        state.context.operation,
+        state.decision.message,
+        Instant.ofEpochMilli(state.expiresAt),
+        state.status,
+    )
 
     private data class HookEntry(val id: String, val priority: Int, val hook: AuthPolicyHook)
-    private data class OperationKey(
-        val uniqueId: UUID?,
-        val username: String?,
-        val operation: AuthOperation,
-        val phase: AuthPhase
-    )
+    private data class OperationKey(val uniqueId: UUID?, val username: String?, val operation: AuthOperation, val phase: AuthPhase)
 
     private data class TicketState(
         val id: String,
@@ -137,10 +140,8 @@ class DefaultAuthExtensionRegistry internal constructor(
         val context: AuthOperationContext,
         val decision: AuthPolicyDecision,
         val expiresAt: Long,
-        val status: VerificationTicket.Status
+        val status: VerificationTicket.Status,
     ) {
-        fun withStatus(value: VerificationTicket.Status): TicketState {
-            return TicketState(id, key, context, decision, expiresAt, value)
-        }
+        fun withStatus(value: VerificationTicket.Status): TicketState = TicketState(id, key, context, decision, expiresAt, value)
     }
 }

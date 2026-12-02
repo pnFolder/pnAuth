@@ -1,6 +1,6 @@
 package ru.privatenull.pnauth.security
 
-import ru.privatenull.pnauth.config.CaptchaSettings
+import ru.privatenull.pnauth.config.settings.CaptchaSettings
 import java.security.SecureRandom
 import java.time.Clock
 import java.util.Collections
@@ -8,10 +8,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /** One-time, player-bound click captcha. Command arguments contain random tokens, never the answer. */
-class ClickCaptchaService @JvmOverloads constructor(
-    private val settings: CaptchaSettings,
-    private val clock: Clock = Clock.systemUTC()
-) {
+class ClickCaptchaService @JvmOverloads constructor(private val settings: CaptchaSettings, private val clock: Clock = Clock.systemUTC()) {
     private val random = SecureRandom()
     private val states: MutableMap<UUID, State> = ConcurrentHashMap()
 
@@ -70,9 +67,7 @@ class ClickCaptchaService @JvmOverloads constructor(
         states.clear()
     }
 
-    private fun option(label: Int, correct: Boolean): Option {
-        return Option(label.toString(), UUID.randomUUID().toString().replace("-", ""), correct)
-    }
+    private fun option(label: Int, correct: Boolean): Option = Option(label.toString(), UUID.randomUUID().toString().replace("-", ""), correct)
 
     @JvmRecord
     data class Challenge(val answer: String, val options: List<Option>)
@@ -82,13 +77,7 @@ class ClickCaptchaService @JvmOverloads constructor(
 
     enum class Result { SUCCESS, INVALID, EXPIRED, LOCKED }
 
-    private data class State(
-        val answer: Int,
-        val options: List<Option>,
-        val expiresAt: Long,
-        val attempts: Int,
-        val verified: Boolean
-    ) {
+    private data class State(val answer: Int, val options: List<Option>, val expiresAt: Long, val attempts: Int, val verified: Boolean) {
         fun asVerified(): State = State(answer, emptyList(), Long.MAX_VALUE, attempts, true)
     }
 }

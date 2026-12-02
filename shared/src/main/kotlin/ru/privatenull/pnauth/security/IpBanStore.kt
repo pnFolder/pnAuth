@@ -4,9 +4,7 @@ import java.time.Clock
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 
-class IpBanStore @JvmOverloads constructor(
-    private val clock: Clock = Clock.systemUTC()
-) {
+class IpBanStore @JvmOverloads constructor(private val clock: Clock = Clock.systemUTC()) {
     private val bans: MutableMap<String, Long> = ConcurrentHashMap()
 
     fun ban(ip: String?, duration: Duration) {
@@ -23,6 +21,11 @@ class IpBanStore @JvmOverloads constructor(
             return false
         }
         return true
+    }
+
+    fun prune() {
+        val now = clock.millis()
+        bans.entries.removeIf { it.value <= now }
     }
 
     fun clear() {

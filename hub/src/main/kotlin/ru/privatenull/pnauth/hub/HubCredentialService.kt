@@ -1,22 +1,36 @@
 package ru.privatenull.pnauth.hub
 
-import ru.privatenull.pnauth.config.AuthSettings
-import ru.privatenull.pnauth.security.PasswordHasher
-import ru.privatenull.pnauth.security.TotpService
 import ru.privatenull.pnauth.api.TotpSetup
+import ru.privatenull.pnauth.config.settings.AuthSettings
+import ru.privatenull.pnauth.hub.wire.AdminPasswordRequest
+import ru.privatenull.pnauth.hub.wire.AdmissionRequest
+import ru.privatenull.pnauth.hub.wire.AdmissionResult
+import ru.privatenull.pnauth.hub.wire.BeginTotpRequest
+import ru.privatenull.pnauth.hub.wire.ChangePasswordRequest
+import ru.privatenull.pnauth.hub.wire.CredentialRequest
+import ru.privatenull.pnauth.hub.wire.CredentialResult
+import ru.privatenull.pnauth.hub.wire.DisableTotpRequest
+import ru.privatenull.pnauth.hub.wire.PlayerRequest
+import ru.privatenull.pnauth.hub.wire.PremiumResult
+import ru.privatenull.pnauth.hub.wire.TotpCodeRequest
+import ru.privatenull.pnauth.hub.wire.TotpResult
+import ru.privatenull.pnauth.hub.wire.UnregisterRequest
+import ru.privatenull.pnauth.hub.wire.UsernameRequest
+import ru.privatenull.pnauth.security.password.PasswordHasher
+import ru.privatenull.pnauth.security.totp.TotpService
 import ru.privatenull.pnauth.storage.AuthRecord
 import ru.privatenull.pnauth.storage.AuthRepository
+import java.nio.charset.StandardCharsets
 import java.time.Clock
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.nio.charset.StandardCharsets
 
 class HubCredentialService(
     private val repository: AuthRepository,
     private val totp: TotpService,
     private val settings: AuthSettings = AuthSettings.defaults(),
-    private val clock: Clock = Clock.systemUTC()
+    private val clock: Clock = Clock.systemUTC(),
 ) {
     private val attempts = ConcurrentHashMap<UUID, Attempt>()
     private val pendingTotp = ConcurrentHashMap<UUID, PendingTotp>()
@@ -33,11 +47,18 @@ class HubCredentialService(
         }
         val now = clock.millis()
         val record = AuthRecord.registered(
-            id, request.username.lowercase(Locale.ROOT), request.username,
-            PasswordHasher.hash(request.password, settings), now, request.ip.takeIf { it.isNotBlank() }
+            id,
+            request.username.lowercase(Locale.ROOT),
+            request.username,
+            PasswordHasher.hash(request.password, settings),
+            now,
+            request.ip.takeIf { it.isNotBlank() },
         )
-        return if (repository.create(record)) CredentialResult("SUCCESS", id.toString(), request.username)
-        else CredentialResult("ALREADY_REGISTERED")
+        return if (repository.create(record)) {
+            CredentialResult("SUCCESS", id.toString(), request.username)
+        } else {
+            CredentialResult("ALREADY_REGISTERED")
+        }
     }
 
     fun verify(request: CredentialRequest): CredentialResult {
@@ -48,8 +69,11 @@ class HubCredentialService(
         val record = find(request) ?: return CredentialResult("NOT_REGISTERED")
         if (!PasswordHasher.matches(request.password, record.passwordHash)) {
             val failures = (attempt?.failures ?: 0) + 1
-            attempts[id] = if (failures >= settings.maxLoginAttempts) Attempt(0, now + settings.lockoutDuration.toMillis())
-            else Attempt(failures, 0)
+            attempts[id] = if (failures >= settings.maxLoginAttempts) {
+                Attempt(0, now + settings.lockoutDuration.toMillis())
+            } else {
+                Attempt(failures, 0)
+            }
             return CredentialResult("INVALID_CREDENTIALS")
         }
         attempts.remove(id)
@@ -60,7 +84,10 @@ class HubCredentialService(
         repository.updateLastIp(record.uniqueId, request.ip.takeIf { it.isNotBlank() })
         return CredentialResult(
             if (record.totpSecret.isNullOrBlank()) "SUCCESS" else "TOTP_REQUIRED",
-            record.uniqueId.toString(), record.realName, record.premium, !record.totpSecret.isNullOrBlank()
+            record.uniqueId.toString(),
+            record.realName,
+            record.premium,
+            !record.totpSecret.isNullOrBlank(),
         )
     }
 
@@ -81,8 +108,9 @@ class HubCredentialService(
         if (!PasswordHasher.matches(request.password, record.passwordHash)) return TotpResult("INVALID_CREDENTIALS")
         val secret = totp.generateSecret()
         val setup = TotpSetup(
-            secret, totp.provisioningUri(request.issuer.ifBlank { "pnAuth" }, record.realName, secret),
-            totp.generateRecoveryCodes(16)
+            secret,
+            totp.provisioningUri(request.issuer.ifBlank { "pnAuth" }, record.realName, secret),
+            totp.generateRecoveryCodes(16),
         )
         pendingTotp[id] = PendingTotp(setup, clock.millis() + 300_000)
         return TotpResult("SUCCESS", setup.secret, setup.provisioningUri, setup.recoveryCodes)
@@ -114,7 +142,12 @@ class HubCredentialService(
         val id = parseId(request.uniqueId) ?: return CredentialResult("INVALID_REQUEST")
         val record = repository.findByUniqueId(id).orElse(null) ?: return CredentialResult("NOT_REGISTERED")
         if (!PasswordHasher.matches(request.password, record.passwordHash)) return CredentialResult("INVALID_CREDENTIALS")
-        val verified = verifyTotp(TotpCodeRequest().apply { uniqueId = request.uniqueId; code = request.code })
+        val verified = verifyTotp(
+            TotpCodeRequest().apply {
+                uniqueId = request.uniqueId
+                code = request.code
+            },
+        )
         if (verified.status != "SUCCESS") return verified
         totp.clearTotpData(id)
         return CredentialResult("SUCCESS", id.toString(), record.realName)
@@ -154,11 +187,18 @@ class HubCredentialService(
         }
         val id = UUID.nameUUIDFromBytes("OfflinePlayer:${request.username}".toByteArray(StandardCharsets.UTF_8))
         val record = AuthRecord.registered(
-            id, request.username.lowercase(Locale.ROOT), request.username,
-            PasswordHasher.hash(request.password, settings), clock.millis(), null
+            id,
+            request.username.lowercase(Locale.ROOT),
+            request.username,
+            PasswordHasher.hash(request.password, settings),
+            clock.millis(),
+            null,
         )
-        return if (repository.create(record)) CredentialResult("SUCCESS", id.toString(), request.username)
-        else CredentialResult("ALREADY_REGISTERED")
+        return if (repository.create(record)) {
+            CredentialResult("SUCCESS", id.toString(), request.username)
+        } else {
+            CredentialResult("ALREADY_REGISTERED")
+        }
     }
 
     fun togglePremium(request: UsernameRequest): CredentialResult {
@@ -195,73 +235,3 @@ class HubCredentialService(
     private data class Attempt(val failures: Int, val lockedUntil: Long)
     private data class PendingTotp(val setup: TotpSetup, val expiresAt: Long)
 }
-
-open class PlayerRequest {
-    var uniqueId: String = ""
-    var username: String = ""
-}
-
-class CredentialRequest : PlayerRequest() {
-    var password: String = ""
-    var ip: String = ""
-}
-
-class ChangePasswordRequest {
-    var uniqueId: String = ""
-    var currentPassword: String = ""
-    var newPassword: String = ""
-}
-
-class BeginTotpRequest {
-    var uniqueId: String = ""
-    var password: String = ""
-    var issuer: String = ""
-}
-
-open class TotpCodeRequest {
-    var uniqueId: String = ""
-    var code: String = ""
-}
-
-class DisableTotpRequest : TotpCodeRequest() {
-    var password: String = ""
-}
-
-class UnregisterRequest {
-    var uniqueId: String = ""
-    var password: String = ""
-}
-
-open class UsernameRequest {
-    var username: String = ""
-}
-
-class AdminPasswordRequest : UsernameRequest() {
-    var password: String = ""
-}
-
-class AdmissionRequest : UsernameRequest() {
-    var ip: String = ""
-    var onlineAccounts: Int = 0
-    var maxOnline: Int = 10
-    var maxRegistered: Int = 10
-    var excluded: Boolean = false
-}
-
-data class CredentialResult(
-    val status: String,
-    val uniqueId: String? = null,
-    val username: String? = null,
-    val premium: Boolean = false,
-    val totpEnabled: Boolean = false
-)
-
-data class TotpResult(
-    val status: String,
-    val secret: String? = null,
-    val provisioningUri: String? = null,
-    val recoveryCodes: List<String> = emptyList()
-)
-
-data class PremiumResult(val premium: Boolean)
-data class AdmissionResult(val allowed: Boolean, val premium: Boolean, val reason: String)

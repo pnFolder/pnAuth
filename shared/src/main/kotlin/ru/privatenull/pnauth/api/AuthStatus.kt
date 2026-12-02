@@ -5,5 +5,5 @@ enum class AuthStatus {
     UNREGISTERED,
     UNAUTHENTICATED,
     TOTP_PENDING,
-    AUTHENTICATED
+    AUTHENTICATED,
 }

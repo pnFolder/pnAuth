@@ -47,12 +47,12 @@ import com.github.retrooper.packetevents.protocol.nbt.NBTString
 import com.github.retrooper.packetevents.protocol.nbt.NBTType
 import com.github.retrooper.packetevents.protocol.player.ClientVersion
 import com.github.retrooper.packetevents.resources.ResourceLocation
-import ru.privatenull.pnauth.dialog.DialogAction
-import ru.privatenull.pnauth.dialog.DialogBody
-import ru.privatenull.pnauth.dialog.DialogButton
-import ru.privatenull.pnauth.dialog.DialogInput
-import ru.privatenull.pnauth.dialog.DialogType
 import ru.privatenull.pnauth.dialog.PlayerDialog
+import ru.privatenull.pnauth.dialog.model.DialogAction
+import ru.privatenull.pnauth.dialog.model.DialogBody
+import ru.privatenull.pnauth.dialog.model.DialogButton
+import ru.privatenull.pnauth.dialog.model.DialogInput
+import ru.privatenull.pnauth.dialog.model.DialogType
 
 /** Lossless mapping from pnAuth dialogs to PacketEvents' vanilla protocol model. */
 object PacketEventsDialogMapper {
@@ -62,19 +62,23 @@ object PacketEventsDialogMapper {
         val common = common(source)
         return when (val type = source.type) {
             is DialogType.Notice -> NoticeDialog(common, button(type.action))
+
             is DialogType.Confirmation -> ConfirmationDialog(common, button(type.yes), button(type.no))
+
             is DialogType.MultiAction -> MultiActionDialog(
                 common,
                 buttons(type.actions),
                 nullableButton(type.exitAction),
-                type.columns
+                type.columns,
             )
+
             is DialogType.ServerLinks -> ServerLinksDialog(
                 common,
                 nullableButton(type.exitAction),
                 type.columns,
-                type.buttonWidth
+                type.buttonWidth,
             )
+
             is DialogType.DialogList -> {
                 val references = if (type.dialogTag == null) {
                     MappedEntitySet(type.dialogs.map { map(it) })
@@ -86,7 +90,7 @@ object PacketEventsDialogMapper {
                     references,
                     nullableButton(type.exitAction),
                     type.columns,
-                    type.buttonWidth
+                    type.buttonWidth,
                 )
             }
         }
@@ -101,7 +105,7 @@ object PacketEventsDialogMapper {
             layout.pause,
             com.github.retrooper.packetevents.protocol.dialog.DialogAction.valueOf(layout.afterAction.name),
             bodies(layout.body),
-            inputs(layout.inputs)
+            inputs(layout.inputs),
         )
     }
 
@@ -112,8 +116,10 @@ object PacketEventsDialogMapper {
                 is DialogBody.PlainMessage -> {
                     result.add(PlainMessageDialogBody(PlainMessage(body.content, body.width)))
                 }
+
                 is DialogBody.Item -> {
                     val description = body.description?.let { PlainMessage(it, body.descriptionWidth) }
+
                     @Suppress("DEPRECATION")
                     val item = ItemStack.decode(compound(body.itemStack), ClientVersion.V_1_21_6)
                     result.add(
@@ -123,8 +129,8 @@ object PacketEventsDialogMapper {
                             body.showDecorations,
                             body.showTooltip,
                             body.width,
-                            body.height
-                        )
+                            body.height,
+                        ),
                     )
                 }
             }
@@ -137,28 +143,33 @@ object PacketEventsDialogMapper {
         for (input in source) {
             val control: InputControl = when (input) {
                 is DialogInput.Text -> {
-                    val multiline = if (input.multiline == null) null
-                    else TextInputControl.MultilineOptions(
-                        input.multiline!!.maximumLines,
-                        input.multiline!!.height
-                    )
+                    val multiline = if (input.multiline == null) {
+                        null
+                    } else {
+                        TextInputControl.MultilineOptions(
+                            input.multiline!!.maximumLines,
+                            input.multiline!!.height,
+                        )
+                    }
                     TextInputControl(
                         input.width,
                         input.label(),
                         input.labelVisible,
                         input.initialValue,
                         input.maximumLength,
-                        multiline
+                        multiline,
                     )
                 }
+
                 is DialogInput.Toggle -> {
                     BooleanInputControl(
                         input.label(),
                         input.initialValue,
                         input.onTrue!!,
-                        input.onFalse!!
+                        input.onFalse!!,
                     )
                 }
+
                 is DialogInput.Choice -> {
                     val options = input.options.map { option ->
                         SingleOptionInputControl.Entry(option.id, option.display, option.initial)
@@ -167,9 +178,10 @@ object PacketEventsDialogMapper {
                         input.width,
                         options,
                         input.label(),
-                        input.labelVisible
+                        input.labelVisible,
                     )
                 }
+
                 is DialogInput.NumberRange -> {
                     NumberRangeInputControl(
                         input.width,
@@ -179,8 +191,8 @@ object PacketEventsDialogMapper {
                             input.start,
                             input.end,
                             input.initial,
-                            input.step
-                        )
+                            input.step,
+                        ),
                     )
                 }
             }
@@ -189,20 +201,14 @@ object PacketEventsDialogMapper {
         return result.toList()
     }
 
-    private fun buttons(source: List<DialogButton>): List<ActionButton> {
-        return source.map { button(it) }
-    }
+    private fun buttons(source: List<DialogButton>): List<ActionButton> = source.map { button(it) }
 
-    private fun nullableButton(source: DialogButton?): ActionButton? {
-        return source?.let { button(it) }
-    }
+    private fun nullableButton(source: DialogButton?): ActionButton? = source?.let { button(it) }
 
-    private fun button(source: DialogButton): ActionButton {
-        return ActionButton(
-            CommonButtonData(source.label, source.tooltip, source.width),
-            action(source.action)
-        )
-    }
+    private fun button(source: DialogButton): ActionButton = ActionButton(
+        CommonButtonData(source.label, source.tooltip, source.width),
+        action(source.action),
+    )
 
     private fun action(source: DialogAction?): Action? {
         if (source == null || source is DialogAction.None) return null

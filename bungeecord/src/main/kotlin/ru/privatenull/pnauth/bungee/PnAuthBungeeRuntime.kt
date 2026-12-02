@@ -1,20 +1,23 @@
 package ru.privatenull.pnauth.bungee
 
-import ru.privatenull.pnauth.log.Log
 import com.github.retrooper.packetevents.PacketEvents
 import net.md_5.bungee.api.ProxyServer
+import org.pnfolder.pnlibrary.api.network.NetworkProxy
+import org.pnfolder.pnlibrary.api.runtime.PnLibraryProvider
 import ru.privatenull.pnauth.api.AuthApi
+import ru.privatenull.pnauth.api.ExtensionKernel
 import ru.privatenull.pnauth.api.PnAuthHandle
-import ru.privatenull.pnauth.bungee.proxy.BungeeProxyAdapter
-import ru.privatenull.pnauth.command.CommandRegistry
+import ru.privatenull.pnauth.command.AuthCommands
 import ru.privatenull.pnauth.config.AuthConfig
+import ru.privatenull.pnauth.config.PnAuthConfiguration
+import ru.privatenull.pnauth.config.settings.ServerTargetType
 import ru.privatenull.pnauth.dependency.PacketEventsBootstrap
-import ru.privatenull.pnauth.kernel.ExtensionKernel
+import ru.privatenull.pnauth.display.AuthDisplay
+import ru.privatenull.pnauth.flow.ProxyAuthActions
+import ru.privatenull.pnauth.limbo.LimboServer
+import ru.privatenull.pnauth.platform.AuthEnvironment
 import ru.privatenull.pnauth.platform.PnAuthBootstrap
-import ru.privatenull.pnauth.platform.Platform
-import ru.privatenull.pnauth.platform.Proxy
 import ru.privatenull.pnauth.platform.adapter.DeferredAuthBridgeAdapter
-import ru.privatenull.pnauth.platform.adapter.PlatformLoggerAdapter
 import ru.privatenull.pnauth.transport.packetevents.PacketEventsPlayerDialogs
 import java.io.IOException
 import java.nio.file.Path
@@ -26,19 +29,33 @@ import java.util.function.Function
  *
  * Keeps `PnAuthBungeePlugin` minimal: the plugin delegates lifecycle and getters to this class.
  */
-class PnAuthBungeeRuntime private constructor(
-    private val plugin: PnAuthBungeePlugin,
-    private val proxyServer: ProxyServer
-) : PnAuthHandle {
+class PnAuthBungeeRuntime private constructor(private val plugin: PnAuthBungeePlugin, private val proxyServer: ProxyServer) : PnAuthHandle {
+    private lateinit var configuration: PnAuthConfiguration
+    private val log get() = requireNotNull(libraryContext).logger
+    private var libraryContext: org.pnfolder.pnlibrary.api.plugin.ModuleContext? = null
+    fun library(context: org.pnfolder.pnlibrary.api.plugin.ModuleContext): PnAuthBungeeRuntime {
+        check(libraryContext == null) { "pnAuth module is already assigned" }
+        configuration = PnAuthConfiguration(context.configs, plugin.dataFolder.toPath().resolve("config.yml"), ::validateServerTargets, context.logger)
+        libraryContext = context
+        return this
+    }
+
+    private var apiObserver: (AuthApi?) -> Unit = {}
+
+    fun observeApi(observer: (AuthApi?) -> Unit) {
+        apiObserver = observer
+        observer(bootstrap?.authService)
+    }
+
     private var bootstrap: PnAuthBootstrap? = null
-    private var commandRegistrar: BungeeCommandRegistrar? = null
+    private var commandRegistrar: AuthCommands? = null
     private var listener: BungeeAuthListener? = null
     private var dialogListener: BungeeDialogListener? = null
     private var authTasks: BungeeAuthTasks? = null
-    private var playerDisplay: BungeePlayerDisplay? = null
+    private var playerDisplay: AuthDisplay? = null
     private var playerDialogs: PacketEventsPlayerDialogs? = null
-    private var platform: BungeePlatform? = null
-    private var proxyAdapter: BungeeProxyAdapter? = null
+    private var platform: AuthEnvironment? = null
+    private var proxyAdapter: NetworkProxy? = null
     private var dependencyReady: Boolean = false
 
     fun onLoad(): Boolean {
@@ -46,10 +63,10 @@ class PnAuthBungeeRuntime private constructor(
             val result = PacketEventsBootstrap.ensure(
                 PacketEventsBootstrap.Platform.BUNGEECORD,
                 plugin.dataFolder.toPath(),
-                plugin.dataFolder.toPath().parent
-            ) { message -> Log.info(message) }
+                plugin.dataFolder.toPath().parent,
+            ) { message -> plugin.logger.info(message) }
             if (result == PacketEventsBootstrap.Result.INSTALLED_RESTART_REQUIRED) {
-                PacketEventsBootstrap.logRestartNotice(PacketEventsBootstrap.Platform.BUNGEECORD, Log::warning)
+                PacketEventsBootstrap.logRestartNotice(PacketEventsBootstrap.Platform.BUNGEECORD, plugin.logger::warning)
                 proxyServer.stop("PacketEvents installed by pnAuth; restart the proxy")
                 return false
             }
@@ -63,33 +80,35 @@ class PnAuthBungeeRuntime private constructor(
         }
     }
 
-    fun onEnable(retainedLimbo: ru.privatenull.pnauth.limbo.LimboServer? = null) {
+    fun onEnable(retainedLimbo: LimboServer? = null, acceptedConfig: AuthConfig? = null) {
         if (!dependencyReady) return
         try {
             val dataFolder: Path = plugin.dataFolder.toPath()
-            val defaultUrl = "jdbc:sqlite:" + dataFolder.resolve("auth.db").toAbsolutePath().normalize()
-            val config = AuthConfig.load(dataFolder.resolve("config.yml"), defaultUrl)
+
+            val config = acceptedConfig ?: configuration.load()
             validateServerTargets(config)
 
-            val display = BungeePlayerDisplay(proxyServer, config.messageFormat)
+            val display = AuthDisplay(PnLibraryProvider.get().audiences, requireNotNull(libraryContext).tasks, false, config.messageFormat)
             playerDisplay = display
 
             val dialogs = PacketEventsPlayerDialogs(
-                Function { uniqueId: UUID -> proxyServer.getPlayer(uniqueId) }
+                Function { uniqueId: UUID -> proxyServer.getPlayer(uniqueId) },
+                log.with("component", "dialog-transport"),
             )
             playerDialogs = dialogs
 
-            val bungeePlatform = BungeePlatform(plugin, display, config.messageFormat, dialogs)
+            val bungeePlatform =
+                AuthEnvironment(PnLibraryProvider.get().audiences, requireNotNull(libraryContext), dialogs, display, PnLibraryProvider.get().proxy, "")
             platform = bungeePlatform
 
-            val proxyFacade = BungeeProxyAdapter(plugin, proxyServer, bungeePlatform)
+            val proxyFacade = requireNotNull(PnLibraryProvider.get().proxy) { "pnLibrary proxy API is unavailable" }
             proxyAdapter = proxyFacade
 
             val bridge = DeferredAuthBridgeAdapter()
 
             val boot = PnAuthBootstrap.builder()
                 .dataFolder(dataFolder)
-                .logger(Log.adapter)
+                .configuration(config)
                 .platform(bungeePlatform)
                 .display(display)
                 .dialogs(dialogs)
@@ -98,27 +117,30 @@ class PnAuthBungeeRuntime private constructor(
                 .retainedLimbo(retainedLimbo)
                 .build()
             bootstrap = boot
+            apiObserver(boot.authService)
 
-            bridge.bind(BungeeAuthActions(proxyServer, boot.proxySettings, boot.messages, proxyFacade))
-
-            val commandRegistry = CommandRegistry()
-            commandRegistry.register(boot.commandService)
+            bridge.bind(
+                ProxyAuthActions(proxyFacade, boot.proxySettings, boot.messages) {
+                    proxyServer.getPlayer(it)?.pendingConnection?.virtualHost?.hostString
+                },
+            )
 
             val dListener = BungeeDialogListener(
                 plugin, boot.authService, boot.commandService, boot.messages, config.features, config.processingTitle,
-                config.security.maxPasswordLength, boot.proxySettings, bungeePlatform, commandRegistry
+                config.security.maxPasswordLength, boot.proxySettings, bungeePlatform,
             )
             dialogListener = dListener
 
-            val cRegistrar = BungeeCommandRegistrar(
-                plugin, proxyServer.pluginManager, commandRegistry, boot.messages, plugin::reloadConfiguration
-            )
-            commandRegistrar = cRegistrar
-            cRegistrar.register()
+            commandRegistrar = AuthCommands(requireNotNull(libraryContext), boot.commandService, boot.messages, plugin::reloadConfiguration)
 
             val aListener = BungeeAuthListener(
-                proxyServer, plugin, boot.lifecycleCoordinator, boot.messages, boot.commandService, dListener,
-                boot.proxySettings, proxyFacade
+                proxyServer,
+                plugin,
+                boot.lifecycleCoordinator,
+                boot.messages,
+                dListener,
+                boot.proxySettings,
+                proxyFacade,
             )
             listener = aListener
 
@@ -129,17 +151,19 @@ class PnAuthBungeeRuntime private constructor(
             pluginManager.registerListener(plugin, dialogListener)
             pluginManager.registerListener(plugin, authTasks)
 
-            Log.info("pnAuth enabled for BungeeCord via BungeeProxyAdapter architecture.")
+            log.info("pnAuth enabled for BungeeCord via NetworkProxy architecture.")
         } catch (exception: Exception) {
             if (exception is IOException || exception is ProxyConfigurationException) {
-                Log.error("pnAuth configuration error:\n${exception.message}", exception)
+                log.with("component", "config").critical("pnAuth configuration error: ${exception.message}", exception)
                 return
             }
+            log.with("component", "startup").critical("pnAuth could not be initialized", exception)
             throw IllegalStateException("pnAuth could not be initialized", exception)
         }
     }
 
     override fun close() {
+        apiObserver(null)
         if (listener != null) {
             proxyServer.pluginManager.unregisterListener(listener)
         }
@@ -159,30 +183,30 @@ class PnAuthBungeeRuntime private constructor(
 
     @Synchronized
     fun reloadConfiguration(): String {
-        val configPath = plugin.dataFolder.toPath().resolve("config.yml")
-        val defaultUrl = "jdbc:sqlite:" + plugin.dataFolder.toPath().resolve("auth.db").toAbsolutePath().normalize()
-        try {
-            val candidate = AuthConfig.load(configPath, defaultUrl)
+        val candidate = try {
+            val candidate = configuration.reload()
             validateServerTargets(candidate)
             val active = bootstrap?.config
             if (active != null && candidate.limbo != active.limbo) {
                 return message("config.reload.restart-required", mapOf("section" to "limbo"))
             }
+            candidate
         } catch (error: Exception) {
             return message("config.reload.invalid", mapOf("error" to (error.message ?: "ошибка проверки")))
         }
         return try {
             val retainedLimbo = bootstrap?.limbo
             closeForReload()
-            onEnable(retainedLimbo)
+            onEnable(retainedLimbo, candidate)
             message("config.reload.success")
         } catch (error: Exception) {
-            Log.error("pnAuth reload failed", error)
+            log.with("component", "reload").error("pnAuth reload failed", error)
             message("config.reload.failed", mapOf("error" to (error.message ?: "неизвестная ошибка")))
         }
     }
 
     private fun closeForReload() {
+        apiObserver(null)
         if (listener != null) proxyServer.pluginManager.unregisterListener(listener)
         if (dialogListener != null) {
             proxyServer.pluginManager.unregisterListener(dialogListener)
@@ -203,21 +227,18 @@ class PnAuthBungeeRuntime private constructor(
 
     override fun kernel(): ExtensionKernel = api()
 
-    override fun platform(): Platform? = platform
+    override fun platform(): AuthEnvironment? = platform
 
-    override fun proxy(): Proxy? = proxyAdapter
+    override fun proxy(): NetworkProxy? = proxyAdapter
 
-    fun proxyAdapter(): BungeeProxyAdapter? = proxyAdapter
-
-    private fun message(key: String, replacements: Map<String, String> = emptyMap()): String =
-        bootstrap?.messages?.text(key, replacements) ?: key
+    private fun message(key: String, replacements: Map<String, String> = emptyMap()): String = bootstrap?.messages?.text(key, replacements) ?: key
 
     private fun validateServerTargets(config: AuthConfig) {
         val errors = ArrayList<String>()
         val settings = config.proxy
 
         for (target in settings.getEffectiveAuthServers()) {
-            val providedByEmbeddedLimbo = settings.serverType(target) == ru.privatenull.pnauth.config.ServerTargetType.LIMBO
+            val providedByEmbeddedLimbo = settings.serverType(target) == ServerTargetType.LIMBO
             if (!providedByEmbeddedLimbo && proxyServer.getServerInfo(target) == null) {
                 errors += "Auth server '$target' from servers.auth is not registered in BungeeCord config. " +
                     "Register it there, remove it from servers.auth, or use the embedded Limbo route '${config.limbo.serverName}'."
@@ -237,7 +258,7 @@ class PnAuthBungeeRuntime private constructor(
 
         if (errors.isNotEmpty()) {
             throw ProxyConfigurationException(
-                "Invalid server routing configuration:\n" + errors.joinToString("\n") { " - $it" }
+                "Invalid server routing configuration:\n" + errors.joinToString("\n") { " - $it" },
             )
         }
     }

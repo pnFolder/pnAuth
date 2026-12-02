@@ -13,15 +13,19 @@ import ru.privatenull.pnauth.api.AuthStatus
 import ru.privatenull.pnauth.api.DialogPreference
 import ru.privatenull.pnauth.command.AuthCommandRequest
 import ru.privatenull.pnauth.command.AuthCommandService
-import ru.privatenull.pnauth.config.AuthSettings
-import ru.privatenull.pnauth.config.FeatureSettings
-import ru.privatenull.pnauth.event.SimpleAuthEventBus
+import ru.privatenull.pnauth.config.settings.AuthSettings
+import ru.privatenull.pnauth.config.settings.FeatureSettings
+import ru.privatenull.pnauth.display.DisplayHandle
+import ru.privatenull.pnauth.event.authEvents
+import ru.privatenull.pnauth.extension.AuthPolicyDecision
 import ru.privatenull.pnauth.extension.DefaultAuthExtensionRegistry
 import ru.privatenull.pnauth.message.AuthMessages
-import ru.privatenull.pnauth.security.TotpService
+import ru.privatenull.pnauth.security.totp.TotpService
+import ru.privatenull.pnauth.service.core.AuthState
 import ru.privatenull.pnauth.storage.AuthRecord
 import ru.privatenull.pnauth.storage.AuthRepository
 import ru.privatenull.pnauth.storage.PasswordHash
+import java.lang.reflect.Proxy
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -30,6 +34,11 @@ import java.util.HashMap
 import java.util.Locale
 import java.util.Optional
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.function.Supplier
 
 class AuthServiceTest {
     private lateinit var repository: InMemoryRepository
@@ -39,11 +48,153 @@ class AuthServiceTest {
     fun setUp() {
         repository = InMemoryRepository()
         service = AuthService(
-            repository, AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
-            TotpService(repository, ByteArray(32)), FeatureSettings.defaults(),
+            repository,
+            AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TotpService(repository, ByteArray(32)),
+            FeatureSettings.defaults(),
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
-            SimpleAuthEventBus(), DefaultAuthExtensionRegistry()
+            authEvents(),
+            DefaultAuthExtensionRegistry(),
         )
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    fun tearDown() {
+        service.close()
+    }
+
+    @Test
+    fun diagnosticSnapshotContainsOnlyAggregateSessionState() {
+        val id = UUID.randomUUID()
+        service.onJoin(id, "PrivateAccount").join()
+        service.register(id, "PrivateAccount", "private-password", "private-password").join()
+        val snapshot = service.diagnosticSnapshot()
+        assertEquals(1, snapshot["sessions"])
+        assertEquals(mapOf("AUTHENTICATED" to 1), snapshot["sessionsByStatus"])
+        for (privateValue in listOf(id.toString(), "PrivateAccount", "private-password")) {
+            assertFalse(snapshot.toString().contains(privateValue))
+        }
+        service.onQuit(id)
+        assertEquals(0, service.diagnosticSnapshot()["sessions"])
+        service.close()
+        assertEquals(true, service.diagnosticSnapshot()["closed"])
+    }
+
+    @Test
+    fun failingDisplayCleanupStillStopsWorkersAndClosesRepository() {
+        var repositoryCloses = 0
+        val ownedRepository = object : AuthRepository by repository {
+            override fun close() {
+                repositoryCloses++
+            }
+        }
+        val state = AuthState(
+            ownedRepository,
+            AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TotpService(ownedRepository, ByteArray(32)),
+            FeatureSettings.defaults(),
+            Clock.systemUTC(),
+            authEvents(),
+            DefaultAuthExtensionRegistry(),
+        )
+        val failure = IllegalStateException("display close failed")
+        val handleType = DisplayHandle::class.java
+        val handle = Proxy.newProxyInstance(handleType.classLoader, arrayOf(handleType)) { _, method, _ ->
+            if (method.name == "close") throw failure else null
+        } as DisplayHandle
+        state.verificationDisplays["test"] = listOf(handle)
+
+        org.junit.jupiter.api.Assertions.assertSame(
+            failure,
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException::class.java) { state.close() },
+        )
+        assertEquals(1, repositoryCloses)
+        assertTrue(state.verificationDisplays.isEmpty())
+        assertTrue(state.workers.submit(Supplier { 42 }).isCompletedExceptionally)
+        state.close()
+        assertEquals(1, repositoryCloses)
+    }
+
+    @Test
+    fun policyApprovalCannotMoveRegistrationToAnotherConnection() {
+        val id = UUID.randomUUID()
+        service.onJoin(id, "PolicyUser").join()
+        val decision = CompletableFuture<AuthPolicyDecision>()
+        val hook = service.extensions().register("delayed", 0) { decision }
+        val registration = service.register(id, "PolicyUser", "password123", "password123")
+        service.onQuit(id)
+        service.onJoin(id, "PolicyUser").join()
+        decision.complete(AuthPolicyDecision.allow())
+        assertEquals(AuthResult.NOT_JOINED, registration.join())
+        assertFalse(repository.findByUniqueId(id).isPresent)
+        assertEquals(AuthStatus.UNREGISTERED, service.status(id))
+        hook.close()
+    }
+
+    @Test
+    fun delayedLoginCannotAuthenticateANewConnection() {
+        val id = UUID.randomUUID()
+        service.onJoin(id, "Reconnect").join()
+        service.register(id, "Reconnect", "password123", "password123").join()
+        service.close()
+        val block = AtomicBoolean(false)
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val delayed = object : AuthRepository by repository {
+            override fun findByUniqueId(uniqueId: UUID): Optional<AuthRecord> {
+                if (block.compareAndSet(true, false)) {
+                    started.countDown()
+                    check(release.await(5, TimeUnit.SECONDS))
+                }
+                return repository.findByUniqueId(uniqueId)
+            }
+        }
+        service = AuthService(delayed, AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000), events = authEvents())
+        service.onJoin(id, "Reconnect").join()
+        block.set(true)
+        val login = service.login(id, "password123")
+        try {
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            service.onQuit(id)
+            service.onJoin(id, "Reconnect").join()
+        } finally {
+            release.countDown()
+        }
+        assertTrue(runCatching { login.join() }.isFailure)
+        assertEquals(AuthStatus.UNAUTHENTICATED, service.status(id))
+    }
+
+    @Test
+    fun revokedSessionCannotBeRestoredByInFlightLogin() {
+        val id = UUID.randomUUID()
+        service.onJoin(id, "Revoked").join()
+        service.register(id, "Revoked", "password123", "password123").join()
+        service.logout(id).join()
+        val block = AtomicBoolean(false)
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        service.close()
+        val delayed = object : AuthRepository by repository {
+            override fun findByUniqueId(uniqueId: UUID): Optional<AuthRecord> {
+                if (block.compareAndSet(true, false)) {
+                    started.countDown()
+                    check(release.await(5, TimeUnit.SECONDS))
+                }
+                return repository.findByUniqueId(uniqueId)
+            }
+        }
+        service = AuthService(delayed, AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000), events = authEvents())
+        service.onJoin(id, "Revoked").join()
+        block.set(true)
+        val login = service.login(id, "password123")
+        try {
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            service.revokeClusterSession(id)
+        } finally {
+            release.countDown()
+        }
+        assertTrue(runCatching { login.join() }.isFailure)
+        assertFalse(service.isAuthenticated(id))
     }
 
     @Test
@@ -119,8 +270,11 @@ class AuthServiceTest {
     @Test
     fun `password change revokes trusted ip session`() {
         val restoreService = AuthService(
-            repository, AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
-            TotpService(repository, ByteArray(32)), restoreSessionSettings()
+            repository,
+            AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TotpService(repository, ByteArray(32)),
+            restoreSessionSettings(),
+            events = authEvents(),
         )
         restoreService.use {
             val uniqueId = UUID.randomUUID()
@@ -139,10 +293,13 @@ class AuthServiceTest {
     fun restoresSessionWithinConfiguredLifetime() {
         val restoreSettings = restoreSessionSettings()
         val firstService = AuthService(
-            repository, AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
-            TotpService(repository, ByteArray(32)), restoreSettings,
+            repository,
+            AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TotpService(repository, ByteArray(32)),
+            restoreSettings,
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
-            SimpleAuthEventBus(), DefaultAuthExtensionRegistry()
+            authEvents(),
+            DefaultAuthExtensionRegistry(),
         )
         val uniqueId = UUID.randomUUID()
         firstService.onJoin(uniqueId, "SessionUser", "203.0.113.10").join()
@@ -152,9 +309,13 @@ class AuthServiceTest {
 
         val clockPlus30s = Clock.fixed(Instant.ofEpochMilli(31_000), ZoneOffset.UTC)
         val secondService = AuthService(
-            repository, AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
-            TotpService(repository, ByteArray(32)), restoreSettings, clockPlus30s,
-            SimpleAuthEventBus(), DefaultAuthExtensionRegistry()
+            repository,
+            AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TotpService(repository, ByteArray(32)),
+            restoreSettings,
+            clockPlus30s,
+            authEvents(),
+            DefaultAuthExtensionRegistry(),
         )
 
         secondService.onJoin(uniqueId, "SessionUser", "203.0.113.10").join()
@@ -166,10 +327,13 @@ class AuthServiceTest {
     fun doesNotRestoreSessionWhenIpDiffers() {
         val restoreSettings = restoreSessionSettings()
         val firstService = AuthService(
-            repository, AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
-            TotpService(repository, ByteArray(32)), restoreSettings,
+            repository,
+            AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TotpService(repository, ByteArray(32)),
+            restoreSettings,
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
-            SimpleAuthEventBus(), DefaultAuthExtensionRegistry()
+            authEvents(),
+            DefaultAuthExtensionRegistry(),
         )
         val uniqueId = UUID.randomUUID()
         firstService.onJoin(uniqueId, "SessionUser", "203.0.113.10").join()
@@ -186,10 +350,13 @@ class AuthServiceTest {
     fun restoresSessionAcrossMojangAndOfflineUuidForSameUsername() {
         val restoreSettings = restoreSessionSettings()
         val firstService = AuthService(
-            repository, AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
-            TotpService(repository, ByteArray(32)), restoreSettings,
+            repository,
+            AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TotpService(repository, ByteArray(32)),
+            restoreSettings,
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
-            SimpleAuthEventBus(), DefaultAuthExtensionRegistry()
+            authEvents(),
+            DefaultAuthExtensionRegistry(),
         )
         val offlineId = UUID.nameUUIDFromBytes("OfflinePlayer:SameUser".toByteArray(Charsets.UTF_8))
         val mojangId = UUID.randomUUID()
@@ -209,10 +376,13 @@ class AuthServiceTest {
     fun enforcesSingleSessionPerAccountAcrossRejoins() {
         val restoreSettings = restoreSessionSettings()
         val sessionService = AuthService(
-            repository, AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
-            TotpService(repository, ByteArray(32)), restoreSettings,
+            repository,
+            AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TotpService(repository, ByteArray(32)),
+            restoreSettings,
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
-            SimpleAuthEventBus(), DefaultAuthExtensionRegistry()
+            authEvents(),
+            DefaultAuthExtensionRegistry(),
         )
         val uniqueId = UUID.randomUUID()
         sessionService.onJoin(uniqueId, "UserA", "1.1.1.1").join()
@@ -232,13 +402,16 @@ class AuthServiceTest {
             defaults.totpEnabled, defaults.totpMaxAttempts, defaults.totpLockoutDuration,
             defaults.totpSetupLifetime, defaults.totpIssuer, defaults.recoveryCodesAmount,
             defaults.repeatPasswordWhenRegister, defaults.dialogs, defaults.captcha,
-            defaults.titleEnabled, defaults.actionBarEnabled
+            defaults.titleEnabled, defaults.actionBarEnabled,
         )
         val limitedService = AuthService(
-            repository, AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
-            TotpService(repository, ByteArray(32)), limitSettings,
+            repository,
+            AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TotpService(repository, ByteArray(32)),
+            limitSettings,
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
-            SimpleAuthEventBus(), DefaultAuthExtensionRegistry()
+            authEvents(),
+            DefaultAuthExtensionRegistry(),
         )
         for (i in 0 until 2) {
             val uid = UUID.randomUUID()
@@ -280,8 +453,8 @@ class AuthServiceTest {
         repository.create(
             AuthRecord(
                 uniqueId, "legacyuser", "LegacyUser", legacyHash, 1_000, 1_000,
-                false, "127.0.0.1", "127.0.0.1", null, DialogPreference.AUTO
-            )
+                false, "127.0.0.1", "127.0.0.1", null, DialogPreference.AUTO,
+            ),
         )
 
         service.onJoin(uniqueId, "LegacyUser").join()
@@ -296,10 +469,13 @@ class AuthServiceTest {
         val restoreSessions = restoreSessionSettings()
         val totpService = TotpService(repository, ByteArray(32))
         service = AuthService(
-            repository, AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
-            totpService, restoreSessions,
+            repository,
+            AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            totpService,
+            restoreSessions,
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
-            SimpleAuthEventBus(), DefaultAuthExtensionRegistry()
+            authEvents(),
+            DefaultAuthExtensionRegistry(),
         )
         val uniqueId = UUID.randomUUID()
         service.onJoin(uniqueId, "SessionUser", "203.0.113.10").join()
@@ -310,9 +486,13 @@ class AuthServiceTest {
 
         val clockPlus30s = Clock.fixed(Instant.ofEpochMilli(31_000), ZoneOffset.UTC)
         val secondService = AuthService(
-            repository, AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
-            totpService, restoreSessions, clockPlus30s,
-            SimpleAuthEventBus(), DefaultAuthExtensionRegistry()
+            repository,
+            AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            totpService,
+            restoreSessions,
+            clockPlus30s,
+            authEvents(),
+            DefaultAuthExtensionRegistry(),
         )
 
         secondService.onJoin(uniqueId, "SessionUser", "203.0.113.10").join()
@@ -342,8 +522,11 @@ class AuthServiceTest {
 
         val output = commands.execute(
             AuthCommandRequest(
-                uniqueId, "PremiumUser", "premium", emptyList()
-            ) { false }
+                uniqueId,
+                "PremiumUser",
+                "premium",
+                emptyList(),
+            ) { false },
         ).toCompletableFuture().join()
 
         assertTrue(output[0].contains("You do not have permission."))
@@ -357,8 +540,8 @@ class AuthServiceTest {
                 null,
                 null,
                 "auth",
-                listOf("forceregister", "ConsoleUser", "pass")
-            ) { permission -> permission == "pnauth.admin.commands.forceregister" }
+                listOf("forceregister", "ConsoleUser", "pass"),
+            ) { permission -> permission == "pnauth.admin.commands.forceregister" },
         ).toCompletableFuture().join()
 
         assertTrue(output[0].contains("ConsoleUser"))
@@ -374,7 +557,7 @@ class AuthServiceTest {
             defaults.totpEnabled, defaults.totpMaxAttempts, defaults.totpLockoutDuration,
             defaults.totpSetupLifetime, defaults.totpIssuer, defaults.recoveryCodesAmount,
             defaults.repeatPasswordWhenRegister, defaults.dialogs, defaults.captcha,
-            defaults.titleEnabled, defaults.actionBarEnabled
+            defaults.titleEnabled, defaults.actionBarEnabled,
         )
     }
 
@@ -382,21 +565,17 @@ class AuthServiceTest {
         private val records = HashMap<UUID, AuthRecord>()
 
         @Synchronized
-        override fun findByUniqueId(uniqueId: UUID): Optional<AuthRecord> {
-            return Optional.ofNullable(records[uniqueId])
-        }
+        override fun findByUniqueId(uniqueId: UUID): Optional<AuthRecord> = Optional.ofNullable(records[uniqueId])
 
         @Synchronized
-        override fun findByUsername(username: String): Optional<AuthRecord> {
-            return Optional.ofNullable(records.values.firstOrNull { record ->
+        override fun findByUsername(username: String): Optional<AuthRecord> = Optional.ofNullable(
+            records.values.firstOrNull { record ->
                 record.username.equals(username.lowercase(Locale.ROOT), ignoreCase = true)
-            })
-        }
+            },
+        )
 
         @Synchronized
-        override fun countRegisteredIp(ip: String): Long {
-            return records.values.count { record -> ip.equals(record.registeredIp, ignoreCase = true) }.toLong()
-        }
+        override fun countRegisteredIp(ip: String): Long = records.values.count { record -> ip.equals(record.registeredIp, ignoreCase = true) }.toLong()
 
         @Synchronized
         override fun create(record: AuthRecord): Boolean {
@@ -414,7 +593,11 @@ class AuthServiceTest {
                 return false
             }
             records[uniqueId] = AuthRecord(
-                current.uniqueId, username, current.passwordHash, current.registeredAt, current.lastLoginAt
+                current.uniqueId,
+                username,
+                current.passwordHash,
+                current.registeredAt,
+                current.lastLoginAt,
             )
             return true
         }
@@ -427,7 +610,7 @@ class AuthServiceTest {
             records[currentUniqueId] = AuthRecord(
                 currentUniqueId, current.username, current.realName, current.passwordHash,
                 current.registeredAt, current.lastLoginAt, current.premium, current.registeredIp,
-                current.lastIp, current.totpSecret, current.dialogPreference
+                current.lastIp, current.totpSecret, current.dialogPreference,
             )
             return true
         }
@@ -438,7 +621,7 @@ class AuthServiceTest {
             records[uniqueId] = AuthRecord(
                 current.uniqueId, current.username, current.realName, current.passwordHash,
                 current.registeredAt, timestamp, current.premium, current.registeredIp, current.lastIp,
-                current.totpSecret, current.dialogPreference
+                current.totpSecret, current.dialogPreference,
             )
         }
 
@@ -448,7 +631,7 @@ class AuthServiceTest {
             records[uniqueId] = AuthRecord(
                 current.uniqueId, current.username, current.realName, passwordHash,
                 current.registeredAt, current.lastLoginAt, current.premium, current.registeredIp,
-                current.lastIp, current.totpSecret, current.dialogPreference
+                current.lastIp, current.totpSecret, current.dialogPreference,
             )
         }
 
@@ -458,7 +641,7 @@ class AuthServiceTest {
             records[uniqueId] = AuthRecord(
                 current.uniqueId, current.username, current.realName, current.passwordHash,
                 current.registeredAt, current.lastLoginAt, current.premium, current.registeredIp, ip,
-                current.totpSecret, current.dialogPreference
+                current.totpSecret, current.dialogPreference,
             )
         }
 

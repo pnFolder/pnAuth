@@ -35,12 +35,13 @@ class AuthMessagesTest {
         val legacy = "&cRed {name}&r"
         assertEquals(legacy, MessageRenderers.forFormat(MessageFormat.LEGACY).render(legacy))
         assertEquals(
-            "<red>Red Alex</red>", MessageRenderers.forFormat(MessageFormat.MINI_MESSAGE)
-                .render(legacy, mapOf("name" to "Alex"))
+            "<red>Red Alex</red>",
+            MessageRenderers.forFormat(MessageFormat.MINI_MESSAGE)
+                .render(legacy, mapOf("name" to "Alex")),
         )
         assertEquals(
             "[{\"text\":\"Red Alex\",\"color\":\"red\"}]",
-            MessageRenderers.forFormat(MessageFormat.JSON).render(legacy, mapOf("name" to "Alex"))
+            MessageRenderers.forFormat(MessageFormat.JSON).render(legacy, mapOf("name" to "Alex")),
         )
         assertEquals("Red Alex", MessageRenderers.forFormat(MessageFormat.PLAIN).render(legacy, mapOf("name" to "Alex")))
     }
@@ -88,8 +89,9 @@ class AuthMessagesTest {
     @Test
     fun doesNotAllowPlaceholdersToInjectFormatting() {
         assertEquals(
-            "Hello \\<red\\>Admin", MessageRenderers.forFormat(MessageFormat.MINI_MESSAGE)
-                .render("Hello {name}", mapOf("name" to "<red>&cAdmin"))
+            "Hello \\<red\\>Admin",
+            MessageRenderers.forFormat(MessageFormat.MINI_MESSAGE)
+                .render("Hello {name}", mapOf("name" to "<red>&cAdmin")),
         )
     }
 
@@ -111,9 +113,10 @@ class AuthMessagesTest {
         MessageFileGenerator.ensureAll(directory)
         val file = directory.resolve("messages_en.yml")
         Files.writeString(
-            file, "# Keep this administrator comment\n" + Files.readString(file)
+            file,
+            "# Keep this administrator comment\n" + Files.readString(file)
                 .replace("Usage: /login <password>", "Custom login text")
-                .replace("(?m)^  \"?register-single\"?:.*(?:\\R|$)".toRegex(), "")
+                .replace("(?m)^  \"?register-single\"?:.*(?:\\R|$)".toRegex(), ""),
         )
         MessageFileGenerator.ensure(directory, "en")
         val updated = Files.readString(file)
@@ -122,7 +125,7 @@ class AuthMessagesTest {
         assertFalse(updated.contains("register-single"))
         assertTrue(
             AuthMessages.load(directory, "en", MessageFormat.LEGACY)
-                .text("usage.register-single").contains("Usage: /register <password>")
+                .text("usage.register-single").contains("Usage: /register <password>"),
         )
         assertTrue(Files.exists(directory.resolve("messages_ru.yml")))
     }
@@ -133,7 +136,7 @@ class AuthMessagesTest {
         Files.writeString(
             file,
             "dialog:\n  error: '&cСвоя ошибка: {error}'\n  retry: '&d[Ещё раз]'\n" +
-                "  retry_hover: '&7Снова открыть форму'\n"
+                "  retry_hover: '&7Снова открыть форму'\n",
         )
 
         MessageFileGenerator.ensure(directory, "ru")

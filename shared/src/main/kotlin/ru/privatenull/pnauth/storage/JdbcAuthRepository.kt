@@ -13,11 +13,7 @@ import java.util.Locale
 import java.util.Optional
 import java.util.UUID
 
-class JdbcAuthRepository @JvmOverloads constructor(
-    private val url: String,
-    username: String? = null,
-    password: String? = null
-) : AuthRepository {
+class JdbcAuthRepository @JvmOverloads constructor(private val url: String, username: String? = null, password: String? = null) : AuthRepository {
 
     private val username: String = username ?: ""
     private val password: String = password ?: ""
@@ -27,27 +23,25 @@ class JdbcAuthRepository @JvmOverloads constructor(
         initialize()
     }
 
-    override fun findByUniqueId(uniqueId: UUID): Optional<AuthRecord> {
-        return find(
-            "SELECT uuid, username, real_name, algorithm, salt, password_hash, iterations, registered_at, " +
-                    "last_login_at, premium, registered_ip, last_ip, totp_secret, dialog_preference " +
-                    "FROM pnauth_users WHERE uuid = ?", uniqueId.toString()
-        )
-    }
+    override fun findByUniqueId(uniqueId: UUID): Optional<AuthRecord> = find(
+        "SELECT uuid, username, real_name, algorithm, salt, password_hash, iterations, registered_at, " +
+            "last_login_at, premium, registered_ip, last_ip, totp_secret, dialog_preference " +
+            "FROM pnauth_users WHERE uuid = ?",
+        uniqueId.toString(),
+    )
 
-    override fun findByUsername(username: String): Optional<AuthRecord> {
-        return find(
-            "SELECT uuid, username, real_name, algorithm, salt, password_hash, iterations, registered_at, " +
-                    "last_login_at, premium, registered_ip, last_ip, totp_secret, dialog_preference " +
-                    "FROM pnauth_users WHERE username = ?", username.lowercase(Locale.ROOT)
-        )
-    }
+    override fun findByUsername(username: String): Optional<AuthRecord> = find(
+        "SELECT uuid, username, real_name, algorithm, salt, password_hash, iterations, registered_at, " +
+            "last_login_at, premium, registered_ip, last_ip, totp_secret, dialog_preference " +
+            "FROM pnauth_users WHERE username = ?",
+        username.lowercase(Locale.ROOT),
+    )
 
     override fun create(record: AuthRecord): Boolean {
         val sql = "INSERT INTO pnauth_users " +
-                "(uuid, username, real_name, algorithm, salt, password_hash, iterations, registered_at, " +
-                "last_login_at, premium, registered_ip, last_ip, totp_secret, dialog_preference) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            "(uuid, username, real_name, algorithm, salt, password_hash, iterations, registered_at, " +
+            "last_login_at, premium, registered_ip, last_ip, totp_secret, dialog_preference) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         try {
             open().use { connection ->
                 connection.prepareStatement(sql).use { statement ->
@@ -199,7 +193,7 @@ class JdbcAuthRepository @JvmOverloads constructor(
             open().use { connection ->
                 connection.prepareStatement(
                     "SELECT uuid, username, real_name, algorithm, salt, password_hash, iterations, registered_at, " +
-                            "last_login_at, premium, registered_ip, last_ip, totp_secret, dialog_preference FROM pnauth_users"
+                        "last_login_at, premium, registered_ip, last_ip, totp_secret, dialog_preference FROM pnauth_users",
                 ).use { statement ->
                     statement.executeQuery().use { result ->
                         while (result.next()) {
@@ -353,7 +347,7 @@ class JdbcAuthRepository @JvmOverloads constructor(
                 result.getString("algorithm"),
                 result.getString("salt"),
                 result.getString("password_hash"),
-                result.getInt("iterations")
+                result.getInt("iterations"),
             ),
             result.getLong("registered_at"),
             lastLogin?.toLongOrNull(),
@@ -361,7 +355,7 @@ class JdbcAuthRepository @JvmOverloads constructor(
             result.getString("registered_ip"),
             result.getString("last_ip"),
             result.getString("totp_secret"),
-            preference(result.getString("dialog_preference"))
+            preference(result.getString("dialog_preference")),
         )
     }
 
@@ -384,21 +378,21 @@ class JdbcAuthRepository @JvmOverloads constructor(
                 connection.createStatement().use { statement ->
                     statement.executeUpdate(
                         "CREATE TABLE IF NOT EXISTS pnauth_users (" +
-                                "uuid VARCHAR(36) PRIMARY KEY, " +
-                                "username VARCHAR(16) NOT NULL UNIQUE, " +
-                                "real_name VARCHAR(16) NOT NULL, " +
-                                "algorithm VARCHAR(16) NOT NULL DEFAULT 'PBKDF2', " +
-                                "salt VARCHAR(128) NOT NULL, " +
-                                "password_hash VARCHAR(256) NOT NULL, " +
-                                "iterations INTEGER NOT NULL, " +
-                                "registered_at BIGINT NOT NULL, " +
-                                "last_login_at BIGINT NULL, " +
-                                "premium BOOLEAN NOT NULL DEFAULT FALSE, " +
-                                "registered_ip VARCHAR(128) NULL, " +
-                                "last_ip VARCHAR(128) NULL, " +
-                                "totp_secret VARCHAR(512) NULL, " +
-                                "dialog_preference VARCHAR(16) NOT NULL DEFAULT 'AUTO'" +
-                                ")"
+                            "uuid VARCHAR(36) PRIMARY KEY, " +
+                            "username VARCHAR(16) NOT NULL UNIQUE, " +
+                            "real_name VARCHAR(16) NOT NULL, " +
+                            "algorithm VARCHAR(16) NOT NULL DEFAULT 'PBKDF2', " +
+                            "salt VARCHAR(128) NOT NULL, " +
+                            "password_hash VARCHAR(256) NOT NULL, " +
+                            "iterations INTEGER NOT NULL, " +
+                            "registered_at BIGINT NOT NULL, " +
+                            "last_login_at BIGINT NULL, " +
+                            "premium BOOLEAN NOT NULL DEFAULT FALSE, " +
+                            "registered_ip VARCHAR(128) NULL, " +
+                            "last_ip VARCHAR(128) NULL, " +
+                            "totp_secret VARCHAR(512) NULL, " +
+                            "dialog_preference VARCHAR(16) NOT NULL DEFAULT 'AUTO'" +
+                            ")",
                     )
                     addColumn(statement, "real_name VARCHAR(16) NOT NULL DEFAULT ''")
                     addColumn(statement, "algorithm VARCHAR(16) NOT NULL DEFAULT 'PBKDF2'")
@@ -409,10 +403,10 @@ class JdbcAuthRepository @JvmOverloads constructor(
                     addColumn(statement, "dialog_preference VARCHAR(16) NOT NULL DEFAULT 'AUTO'")
                     statement.executeUpdate(
                         "CREATE TABLE IF NOT EXISTS pnauth_recovery_codes (" +
-                                "uuid VARCHAR(36) NOT NULL, " +
-                                "code_hash VARCHAR(128) NOT NULL, " +
-                                "PRIMARY KEY (uuid, code_hash)" +
-                                ")"
+                            "uuid VARCHAR(36) NOT NULL, " +
+                            "code_hash VARCHAR(128) NOT NULL, " +
+                            "PRIMARY KEY (uuid, code_hash)" +
+                            ")",
                     )
                 }
             }
@@ -421,12 +415,10 @@ class JdbcAuthRepository @JvmOverloads constructor(
         }
     }
 
-    private fun open(): Connection {
-        return if (username.isBlank()) {
-            DriverManager.getConnection(url)
-        } else {
-            DriverManager.getConnection(url, username, password)
-        }
+    private fun open(): Connection = if (username.isBlank()) {
+        DriverManager.getConnection(url)
+    } else {
+        DriverManager.getConnection(url, username, password)
     }
 
     private fun interface StatementBinder {
@@ -464,12 +456,19 @@ class JdbcAuthRepository @JvmOverloads constructor(
         }
 
         private fun loadDriver(url: String) {
-            val driver = if (url.startsWith("jdbc:sqlite:")) "org.sqlite.JDBC"
-            else if (url.startsWith("jdbc:mysql:")) "com.mysql.cj.jdbc.Driver"
-            else if (url.startsWith("jdbc:mariadb:")) "org.mariadb.jdbc.Driver"
-            else if (url.startsWith("jdbc:h2:")) "org.h2.Driver"
-            else if (url.startsWith("jdbc:postgresql:")) "org.postgresql.Driver"
-            else null
+            val driver = if (url.startsWith("jdbc:sqlite:")) {
+                "org.sqlite.JDBC"
+            } else if (url.startsWith("jdbc:mysql:")) {
+                "com.mysql.cj.jdbc.Driver"
+            } else if (url.startsWith("jdbc:mariadb:")) {
+                "org.mariadb.jdbc.Driver"
+            } else if (url.startsWith("jdbc:h2:")) {
+                "org.h2.Driver"
+            } else if (url.startsWith("jdbc:postgresql:")) {
+                "org.postgresql.Driver"
+            } else {
+                null
+            }
             if (driver == null) return
             try {
                 Class.forName(driver)

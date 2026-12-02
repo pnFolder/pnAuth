@@ -1,7 +1,7 @@
 package ru.privatenull.pnauth.message
 
-import ru.privatenull.pnauth.configuration.SafeYaml
 import ru.privatenull.pnauth.api.AuthStatus
+import ru.privatenull.pnauth.config.yaml.SafeYaml
 import java.io.IOException
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
@@ -10,10 +10,7 @@ import java.nio.file.Path
 import java.util.HashMap
 import java.util.Locale
 
-class AuthMessages private constructor(
-    values: Map<String, Any>,
-    val format: MessageFormat
-) {
+class AuthMessages private constructor(values: Map<String, Any>, val format: MessageFormat) {
     private val values: Map<String, Any> = java.util.Map.copyOf(values)
     private val renderer: MessageRenderer = MessageRenderers.forFormat(format)
 
@@ -35,21 +32,16 @@ class AuthMessages private constructor(
         return listOf(text(key))
     }
 
-    fun prompt(status: AuthStatus): String {
-        return text("prompt." + status.name.lowercase(Locale.ROOT))
-    }
+    fun prompt(status: AuthStatus): String = text("prompt." + status.name.lowercase(Locale.ROOT))
 
-    fun format(): MessageFormat {
-        return format
-    }
+    fun format(): MessageFormat = format
 
     companion object {
         @JvmStatic
         @Throws(IOException::class)
         @JvmOverloads
-        fun load(locale: String, format: MessageFormat? = MessageFormat.LEGACY): AuthMessages {
-            return AuthMessages(MessageCatalog.defaults(locale), format ?: MessageFormat.LEGACY)
-        }
+        fun load(locale: String, format: MessageFormat? = MessageFormat.LEGACY): AuthMessages =
+            AuthMessages(MessageCatalog.defaults(locale), format ?: MessageFormat.LEGACY)
 
         @JvmStatic
         @Throws(IOException::class)
@@ -62,9 +54,7 @@ class AuthMessages private constructor(
             return AuthMessages(flattened, format ?: MessageFormat.LEGACY)
         }
 
-        private fun resource(name: String): InputStream? {
-            return AuthMessages::class.java.getResourceAsStream(name)
-        }
+        private fun resource(name: String): InputStream? = AuthMessages::class.java.getResourceAsStream(name)
 
         private fun flatten(prefix: String, value: Any?, output: MutableMap<String, Any>) {
             if (value is Map<*, *>) {

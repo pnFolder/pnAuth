@@ -61,11 +61,11 @@ object MessageFileGenerator {
             defaultScalarStyle = DumperOptions.ScalarStyle.DOUBLE_QUOTED
         }
         val header = "# Сообщения pnAuth созданы из Kotlin-конфигурации и доступны для редактирования.\n" +
-                "# Рекомендуемый формат — MINI_MESSAGE: стандартные цвета, gradient, hover и другие теги поддерживаются.\n" +
-                "# Дополнительное действие pnAuth: <auth:open_dialog>текст кнопки</auth>.\n" +
-                "# Доступные auth-действия: open_dialog. Неизвестное действие будет отклонено с предупреждением.\n" +
-                "# Пример hover: <auth:open_dialog><hover:show_text:'<gray>Подсказка</gray>'>[Кнопка]</hover></auth>.\n" +
-                "# {error} и другие плейсхолдеры заменяются безопасно и не могут внедрить MiniMessage-теги.\n\n"
+            "# Рекомендуемый формат — MINI_MESSAGE: стандартные цвета, gradient, hover и другие теги поддерживаются.\n" +
+            "# Дополнительное действие pnAuth: <auth:open_dialog>текст кнопки</auth>.\n" +
+            "# Доступные auth-действия: open_dialog. Неизвестное действие будет отклонено с предупреждением.\n" +
+            "# Пример hover: <auth:open_dialog><hover:show_text:'<gray>Подсказка</gray>'>[Кнопка]</hover></auth>.\n" +
+            "# {error} и другие плейсхолдеры заменяются безопасно и не могут внедрить MiniMessage-теги.\n\n"
         val parent = file.parent
         val temporary = Files.createTempFile(parent, file.fileName.toString(), ".tmp")
         try {
@@ -128,9 +128,7 @@ object MessageFileGenerator {
     private fun miniArgument(value: String): String = value.replace("\\", "\\\\").replace("'", "\\'")
 
     @Suppress("UNCHECKED_CAST")
-    private fun cast(value: Any): MutableMap<String, Any> {
-        return value as MutableMap<String, Any>
-    }
+    private fun cast(value: Any): MutableMap<String, Any> = value as MutableMap<String, Any>
 
     private fun normalize(locale: String?): String {
         val value = if (locale == null) "ru" else locale.trim().lowercase(Locale.ROOT)

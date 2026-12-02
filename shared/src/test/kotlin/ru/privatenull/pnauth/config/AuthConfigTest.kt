@@ -6,18 +6,70 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import ru.privatenull.pnauth.config.settings.LimboSettings
+import ru.privatenull.pnauth.config.settings.ProcessingTitleSettings
 import ru.privatenull.pnauth.message.MessageFormat
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 
-class AuthConfigTest {
+class AuthConfigTest : ConfigTestSupport() {
+    @Test
+    fun invalidReloadRetainsTheLastValidatedLibraryValue(@TempDir directory: Path) {
+        val file = directory.resolve("config.yml")
+        val config = configuration(file)
+        config.load()
+        for (invalid in listOf("locale: [broken", "locale: unknown-locale\n")) {
+            Files.writeString(file, invalid)
+            assertThrows(IOException::class.java) { config.reload() }
+            assertEquals("ru", config.document.value.locale)
+            assertEquals(invalid, Files.readString(file))
+        }
+        Files.writeString(file, "locale: en\n")
+        assertEquals("en", config.reload().locale)
+        assertEquals("en", config.document.value.locale)
+    }
+
+    @Test
+    fun nativeValidationAlsoPreservesTheLastLibraryValue(@TempDir directory: Path) {
+        val file = directory.resolve("config.yml")
+        val config = configuration(file) { require(it.locale != "en") { "Native target unavailable" } }
+        config.load()
+        Files.writeString(file, "locale: en\n")
+        assertThrows(IOException::class.java) { config.reload() }
+        assertEquals("ru", config.document.value.locale)
+    }
+
+    @Test
+    fun registeredFileHasSecretMetadataAndFollowsScopeLifetime(@TempDir directory: Path) {
+        val file = directory.resolve("config.yml")
+        val config = configuration(file)
+        config.load()
+        assertEquals("pnauth-test", config.document.id!!.plugin.value)
+        assertEquals("main", config.document.id!!.module.value)
+        assertEquals("config.yml", config.document.id!!.path)
+        assertTrue(
+            registrations.single().secretPaths.containsAll(
+                listOf(
+                    "database.password",
+                    "database.mysql.password",
+                    "external-verification.telegram.bot-token",
+                    "external-verification.discord.webhook-url",
+                    "cluster.hub.client-secret",
+                    "cluster.redis.uri",
+                ),
+            ),
+        )
+        val contents = Files.readString(file)
+        closeConfigurations()
+        assertFalse(config.document.isLoaded)
+        assertTrue(registrations.isEmpty())
+        assertEquals(contents, Files.readString(file))
+    }
+
     @Test
     fun createsReadableDefaultConfiguration(@TempDir directory: Path) {
-        val config = AuthConfig.load(
-            directory.resolve("config.yml"),
-            "jdbc:sqlite:" + directory.resolve("fallback.db")
-        )
+        val config = loadConfig(directory.resolve("config.yml"))
 
         assertEquals("ru", config.locale)
         assertTrue(config.storage.url.endsWith("auth.db"))
@@ -43,7 +95,7 @@ class AuthConfigTest {
     @Test
     fun configManagerCreatesDocumentedConfigurationAndNeverRewritesExistingFile(@TempDir directory: Path) {
         val configFile = directory.resolve("config.yml")
-        val manager = PnAuthConfigManager(configFile, "jdbc:sqlite:" + directory.resolve("fallback.db"))
+        val manager = configuration(configFile)
 
         val created = manager.load()
         val generated = Files.readString(configFile)
@@ -66,7 +118,7 @@ class AuthConfigTest {
     }
 
     @Test
-    fun repeatedLoadsPreserveEveryByteAndLeaveNoTemporaryFiles(@TempDir directory: Path) {
+    fun legacyMigrationKeepsUnknownValuesAndThenLeavesTheFileStable(@TempDir directory: Path) {
         val configFile = directory.resolve("config.yml")
         val original = """
             # This comment and the custom ordering must survive every reload.
@@ -76,15 +128,22 @@ class AuthConfigTest {
             servers:
               backend-server: custom-hub
               auth-server: custom-auth
-            """.trimIndent()
+        """.trimIndent()
         Files.writeString(configFile, original)
-        val manager = PnAuthConfigManager(configFile, "jdbc:sqlite:" + directory.resolve("fallback.db"))
+        val manager = configuration(configFile)
+
+        manager.load()
+        val migrated = Files.readString(configFile)
+        assertTrue(migrated.contains("unknown-extension-setting: keep-me"))
+        Files.list(directory).use { files ->
+            assertTrue(files.filter { it.fileName.toString().endsWith(".bak") }.anyMatch { Files.readString(it).trimEnd() == original.trimEnd() })
+        }
 
         repeat(5) {
             val loaded = manager.load()
             assertEquals(listOf("custom-auth"), loaded.proxy.authServers)
             assertEquals(listOf("custom-hub"), loaded.proxy.backendServers)
-            assertEquals(original, Files.readString(configFile))
+            assertEquals(migrated, Files.readString(configFile))
         }
 
         Files.list(directory).use { files ->
@@ -99,7 +158,7 @@ class AuthConfigTest {
         Files.writeString(configFile, invalid)
 
         assertThrows(IOException::class.java) {
-            PnAuthConfigManager(configFile, "jdbc:sqlite:" + directory.resolve("fallback.db")).load()
+            configuration(configFile).load()
         }
 
         assertEquals(invalid, Files.readString(configFile))
@@ -114,7 +173,7 @@ class AuthConfigTest {
         val original = "config-version: 1\nlocale: en\n"
         Files.writeString(configFile, original)
 
-        val loaded = PnAuthConfigManager(configFile, "jdbc:sqlite:" + directory.resolve("fallback.db")).load()
+        val loaded = configuration(configFile).load()
 
         assertEquals("en", loaded.locale)
         assertEquals(original, Files.readString(configFile))
@@ -133,7 +192,7 @@ class AuthConfigTest {
         """.trimIndent()
         Files.writeString(configFile, original)
 
-        val loaded = PnAuthConfigManager(configFile, "jdbc:sqlite:" + directory.resolve("fallback.db")).load()
+        val loaded = configuration(configFile).load()
 
         assertFalse(loaded.features.restoreSessionOnSameIp)
         assertEquals(original, Files.readString(configFile))
@@ -144,7 +203,8 @@ class AuthConfigTest {
     fun readsCustomUsernameRule(@TempDir directory: Path) {
         val configFile = directory.resolve("config.yml")
         Files.writeString(
-            configFile, """
+            configFile,
+            """
             locale: en
             messages:
               format: MINI_MESSAGE
@@ -153,10 +213,10 @@ class AuthConfigTest {
               file: auth.db
             validation:
               username-pattern: '^player_[0-9]+$'
-        """.trimIndent()
+            """.trimIndent(),
         )
 
-        val config = AuthConfig.load(configFile, "jdbc:sqlite:" + directory.resolve("fallback.db"))
+        val config = loadConfig(configFile)
 
         assertEquals("en", config.locale)
         assertEquals(MessageFormat.MINI_MESSAGE, config.messageFormat)
@@ -170,7 +230,7 @@ class AuthConfigTest {
         Files.writeString(configFile, "locale: de\n")
 
         val error = assertThrows(IOException::class.java) {
-            AuthConfig.load(configFile, "jdbc:sqlite:" + directory.resolve("fallback.db"))
+            loadConfig(configFile)
         }
 
         assertTrue(error.message?.contains("Supported locales: ru, en") == true)
@@ -181,7 +241,7 @@ class AuthConfigTest {
         val configFile = directory.resolve("config.yml")
         Files.writeString(configFile, "features:\n  session:\n    reminder-seconds: 0\n")
 
-        val config = AuthConfig.load(configFile, "jdbc:sqlite:" + directory.resolve("fallback.db"))
+        val config = loadConfig(configFile)
 
         assertTrue(config.features.reminderInterval.isZero)
     }
@@ -189,7 +249,9 @@ class AuthConfigTest {
     @Test
     fun buildsDriverSpecificTlsDatabaseUrls(@TempDir directory: Path) {
         val configFile = directory.resolve("config.yml")
-        Files.writeString(configFile, """
+        Files.writeString(
+            configFile,
+            """
             database:
               type: MYSQL
               mysql:
@@ -198,10 +260,13 @@ class AuthConfigTest {
                 database: pnauth
                 use-ssl: true
                 server-timezone: UTC
-        """.trimIndent())
-        assertTrue(AuthConfig.load(configFile, "").storage.url.contains("sslMode=VERIFY_IDENTITY"))
+            """.trimIndent(),
+        )
+        assertTrue(loadConfig(configFile).storage.url.contains("sslMode=VERIFY_IDENTITY"))
 
-        Files.writeString(configFile, """
+        Files.writeString(
+            configFile,
+            """
             database:
               type: POSTGRESQL
               postgresql:
@@ -209,8 +274,9 @@ class AuthConfigTest {
                 port: 5432
                 database: pnauth
                 use-ssl: true
-        """.trimIndent())
-        val postgresUrl = AuthConfig.load(configFile, "").storage.url
+            """.trimIndent(),
+        )
+        val postgresUrl = loadConfig(configFile).storage.url
         assertTrue(postgresUrl.contains("sslmode=verify-full"))
         assertFalse(postgresUrl.contains("serverTimezone"))
     }
@@ -218,13 +284,16 @@ class AuthConfigTest {
     @Test
     fun migratesLegacyForkedPicoLimboDownload(@TempDir directory: Path) {
         val configFile = directory.resolve("config.yml")
-        Files.writeString(configFile, """
+        Files.writeString(
+            configFile,
+            """
             limbo:
               download-base-url: "https://github.com/pnFolder/PicoLimbo/releases/download/v1.13.2-pn.2%2Bmc26.2/"
               download-sha-256: "701ad39c987e01edc659198d166e91d91a3182b8ae7df3bcc7c8366629089e13"
-        """.trimIndent())
+            """.trimIndent(),
+        )
 
-        val config = AuthConfig.load(configFile, "jdbc:sqlite:" + directory.resolve("fallback.db"))
+        val config = loadConfig(configFile)
 
         assertEquals(LimboSettings.OFFICIAL_DOWNLOAD_BASE_URL, config.limbo.downloadBaseUrl)
         assertEquals(LimboSettings.OFFICIAL_DOWNLOAD_SHA256, config.limbo.downloadSha256)

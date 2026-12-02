@@ -1,24 +1,28 @@
 package ru.privatenull.pnauth.cluster
 
-import ru.privatenull.pnauth.event.AuthSubscription
+import org.pnfolder.pnlibrary.api.events.listener.EventSubscription
+import ru.privatenull.pnauth.cluster.transport.ClusterTransport
 import ru.privatenull.pnauth.event.PasswordChangedEvent
 import ru.privatenull.pnauth.event.UserAuthenticatedEvent
 import ru.privatenull.pnauth.event.UserLoggedOutEvent
 import ru.privatenull.pnauth.event.UserUnregisteredEvent
 import ru.privatenull.pnauth.service.AuthService
-import java.time.Instant
 import java.nio.file.Path
+import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ScheduledExecutorService
 
 class AuthClusterCoordinator(
     private val nodeId: String,
     private val auth: AuthService,
     private val transport: ClusterTransport,
-    outboxDirectory: Path
+    outboxDirectory: Path,
+    outboxExecutor: ScheduledExecutorService? = null,
+    logger: org.pnfolder.pnlibrary.api.logging.PnLogger? = null,
 ) : AutoCloseable {
-    private val subscriptions = ArrayList<AuthSubscription>()
+    private val subscriptions = ArrayList<EventSubscription>()
     private val clusterSubscription: AutoCloseable
-    private val outbox = PersistentClusterOutbox(outboxDirectory, transport)
+    private val outbox = PersistentClusterOutbox(outboxDirectory, transport, outboxExecutor, logger)
 
     init {
         subscriptions += auth.events().subscribe(UserAuthenticatedEvent::class.java) { event ->
@@ -40,8 +44,11 @@ class AuthClusterCoordinator(
             val playerId = event.playerId ?: return@subscribe
             when (event.type) {
                 ClusterEvent.Type.SESSION_INVALIDATED,
-                ClusterEvent.Type.ACCOUNT_DELETED -> auth.invalidateClusterSession(playerId)
+                ClusterEvent.Type.ACCOUNT_DELETED,
+                -> auth.invalidateClusterSession(playerId)
+
                 ClusterEvent.Type.ACCOUNT_CHANGED -> auth.revokeClusterSession(playerId)
+
                 else -> Unit
             }
         }

@@ -1,12 +1,15 @@
 package ru.privatenull.pnauth.cluster
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import ru.privatenull.pnauth.cluster.transport.ClusterTransport
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -18,11 +21,13 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 internal class PersistentClusterOutbox(
     private val directory: Path,
-    private val transport: ClusterTransport
+    private val transport: ClusterTransport,
+    providedExecutor: ScheduledExecutorService? = null,
+    private val logger: org.pnfolder.pnlibrary.api.logging.PnLogger? = null,
 ) : AutoCloseable {
     private val json = ObjectMapper()
     private val running = AtomicBoolean(true)
-    private val executor = Executors.newSingleThreadScheduledExecutor { task ->
+    private val executor = providedExecutor ?: Executors.newSingleThreadScheduledExecutor { task ->
         Thread(task, "pnauth-cluster-outbox").apply { isDaemon = true }
     }
 
@@ -38,7 +43,7 @@ internal class PersistentClusterOutbox(
             Files.write(temporary, json.writeValueAsBytes(StoredEvent.from(event)))
             try {
                 Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+            } catch (_: AtomicMoveNotSupportedException) {
                 Files.move(temporary, target)
             }
         } finally {
@@ -55,7 +60,7 @@ internal class PersistentClusterOutbox(
                     .sorted()
                     .forEach(::flush)
             }
-        }
+        }.onFailure { logger?.warning("Could not read the cluster outbox", it) }
     }
 
     private fun flush(file: Path) {
@@ -64,7 +69,7 @@ internal class PersistentClusterOutbox(
             val event = json.readValue(file.toFile(), StoredEvent::class.java).event()
             transport.publish(event)
             Files.deleteIfExists(file)
-        }
+        }.onFailure { logger?.warning("Cluster event remains queued for retry", it) }
     }
 
     fun pending(): Long = Files.list(directory).use { files ->
@@ -95,7 +100,7 @@ internal class PersistentClusterOutbox(
             playerId?.let(UUID::fromString),
             ticketId,
             Instant.ofEpochMilli(occurredAt),
-            attributes
+            attributes,
         )
 
         companion object {

@@ -7,9 +7,7 @@ import java.util.concurrent.CompletableFuture
 interface AuthSessionApi {
     fun onJoin(uniqueId: UUID, username: String): CompletableFuture<AuthStatus>
 
-    fun onJoin(uniqueId: UUID, username: String, ip: String?): CompletableFuture<AuthStatus> {
-        return onJoin(uniqueId, username)
-    }
+    fun onJoin(uniqueId: UUID, username: String, ip: String?): CompletableFuture<AuthStatus> = onJoin(uniqueId, username)
 
     fun onQuit(uniqueId: UUID)
 

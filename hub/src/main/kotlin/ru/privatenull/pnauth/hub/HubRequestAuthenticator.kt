@@ -8,11 +8,7 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
-class HubRequestAuthenticator(
-    private val clients: Map<String, String>,
-    private val toleranceSeconds: Int,
-    private val clock: Clock = Clock.systemUTC()
-) {
+class HubRequestAuthenticator(private val clients: Map<String, String>, private val toleranceSeconds: Int, private val clock: Clock = Clock.systemUTC()) {
     private val nonces = ConcurrentHashMap<String, Long>()
 
     fun authenticate(method: String, path: String, headers: Headers, body: ByteArray): String? {

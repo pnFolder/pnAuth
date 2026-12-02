@@ -12,6 +12,5 @@ data class AuthUser @JvmOverloads constructor(
     val premium: Boolean = false,
     val totpEnabled: Boolean = false,
     val lastIp: String? = null,
-    val dialogPreference: DialogPreference = DialogPreference.AUTO
+    val dialogPreference: DialogPreference = DialogPreference.AUTO,
 )
-

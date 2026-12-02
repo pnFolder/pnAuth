@@ -11,18 +11,18 @@ import com.velocitypowered.api.event.player.ServerPreConnectEvent
 import com.velocitypowered.api.proxy.Player
 import com.velocitypowered.api.proxy.ProxyServer
 import com.velocitypowered.api.proxy.server.RegisteredServer
+import org.pnfolder.pnlibrary.api.network.NetworkProxy
+import ru.privatenull.pnauth.access.AuthAccessService
 import ru.privatenull.pnauth.api.AdmissionDecision
 import ru.privatenull.pnauth.api.AuthApi
 import ru.privatenull.pnauth.api.AuthStatus
 import ru.privatenull.pnauth.command.CommandRoots
-import ru.privatenull.pnauth.config.ProxySettings
+import ru.privatenull.pnauth.config.settings.ProxySettings
 import ru.privatenull.pnauth.flow.AuthLifecycleCoordinator
 import ru.privatenull.pnauth.flow.JoinDecision
 import ru.privatenull.pnauth.flow.PlayerConnection
 import ru.privatenull.pnauth.message.AuthMessages
 import ru.privatenull.pnauth.message.MessageFormat
-import ru.privatenull.pnauth.platform.Proxy
-import ru.privatenull.pnauth.policy.AuthAccessService
 import ru.privatenull.pnauth.routing.ServerBalancerFactory
 import ru.privatenull.pnauth.velocity.dialog.VelocityDialogCoordinator
 import java.net.InetAddress
@@ -39,7 +39,7 @@ class VelocityAuthListener(
     private val proxySettings: ProxySettings,
     private val dialogs: VelocityDialogCoordinator?,
     private val messages: AuthMessages,
-    private val proxyAdapter: Proxy? = null
+    private val proxyAdapter: NetworkProxy? = null,
 ) {
 
     @Subscribe
@@ -65,7 +65,7 @@ class VelocityAuthListener(
                         }
                     }
                     null
-                }.toCompletableFuture()
+                }.toCompletableFuture(),
         )
     }
 
@@ -80,8 +80,7 @@ class VelocityAuthListener(
         val dialogStatus = status == AuthStatus.UNREGISTERED || status == AuthStatus.UNAUTHENTICATED
         val protocol = player.protocolVersion.protocol
         val platformSupportsDialogs = dialogs != null && dialogs.available()
-        if (!dialogShown && (!dialogStatus || auth.shouldUseCommandFallback(
-                player.uniqueId, protocol, platformSupportsDialogs))) {
+        if (!dialogShown && (!dialogStatus || auth.shouldUseCommandFallback(player.uniqueId, protocol, platformSupportsDialogs))) {
             player.sendMessage(VelocityMessages.component(messages.prompt(auth.status(player.uniqueId)), messageFormat))
         }
     }
@@ -96,7 +95,7 @@ class VelocityAuthListener(
         lifecycle.admit(event.username, ip, online).whenComplete { decision, error ->
             if (error != null) {
                 event.result = PreLoginEvent.PreLoginComponentResult.denied(
-                    VelocityMessages.component(lifecycle.blockedMessage(), messageFormat)
+                    VelocityMessages.component(lifecycle.blockedMessage(), messageFormat),
                 )
             } else if (!decision.allowed) {
                 val key = when (decision.reason) {
@@ -106,7 +105,7 @@ class VelocityAuthListener(
                     else -> "access.ip_registered_limit"
                 }
                 event.result = PreLoginEvent.PreLoginComponentResult.denied(
-                    VelocityMessages.component(lifecycle.message(key), messageFormat)
+                    VelocityMessages.component(lifecycle.message(key), messageFormat),
                 )
             } else if (decision.forceOnlineMode) {
                 event.result = PreLoginEvent.PreLoginComponentResult.forceOnlineMode()
@@ -122,8 +121,9 @@ class VelocityAuthListener(
     fun onCommand(event: CommandExecuteEvent) {
         val player = event.commandSource as? Player ?: return
         if (CommandRoots.isExactRoot(event.command, "_pnauthui")) return
-        if (CommandRoots.isPasswordAuthenticationCommand(event.command) && dialogs != null
-            && !dialogs.allowAuthenticationCommand(player)) {
+        if (CommandRoots.isPasswordAuthenticationCommand(event.command) && dialogs != null &&
+            !dialogs.allowAuthenticationCommand(player)
+        ) {
             event.result = CommandExecuteEvent.CommandResult.denied()
             dialogs.requestCaptcha(player)
             return
@@ -137,7 +137,8 @@ class VelocityAuthListener(
     @Subscribe
     fun onServerPreConnect(event: ServerPreConnectEvent) {
         if (lifecycle.server(event.player.uniqueId, event.originalServer.serverInfo.name)
-            == AuthAccessService.ServerAccessDecision.ALLOW) {
+            == AuthAccessService.ServerAccessDecision.ALLOW
+        ) {
             return
         }
         val authServer = authServer()
@@ -161,8 +162,8 @@ class VelocityAuthListener(
         }
         event.result = KickedFromServerEvent.DisconnectPlayer.create(
             event.serverKickReason.orElse(
-                VelocityMessages.component(lifecycle.authServerMissingMessage(), messageFormat)
-            )
+                VelocityMessages.component(lifecycle.authServerMissingMessage(), messageFormat),
+            ),
         )
     }
 
@@ -172,7 +173,7 @@ class VelocityAuthListener(
         val balancer = ServerBalancerFactory.create(
             proxySettings.balancerMode,
             proxySettings.maxPlayersPerServer,
-            proxySettings.serverLimits
+            proxySettings.serverLimits,
         )
         val selected = balancer.selectServer(targets, proxyAdapter).orElse(null)
             ?: targets.firstOrNull()
@@ -192,7 +193,7 @@ class VelocityAuthListener(
         val balancer = ServerBalancerFactory.create(
             proxySettings.balancerMode,
             proxySettings.maxPlayersPerServer,
-            proxySettings.serverLimits
+            proxySettings.serverLimits,
         )
         val selected = balancer.selectServer(targets, proxyAdapter).orElse(null)
             ?: targets.firstOrNull()

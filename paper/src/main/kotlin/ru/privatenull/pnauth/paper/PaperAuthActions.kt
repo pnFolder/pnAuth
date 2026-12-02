@@ -12,7 +12,8 @@ import java.util.UUID
 internal class PaperAuthActions(
     private val plugin: Plugin,
     private val messages: AuthMessages,
-    private val onAuthenticated: (UUID) -> Unit
+    private val module: org.pnfolder.pnlibrary.api.plugin.ModuleContext,
+    private val onAuthenticated: (UUID) -> Unit,
 ) : AuthPlatformBridge {
 
     override fun authenticated(uniqueId: UUID) = onAuthenticated(uniqueId)
@@ -29,29 +30,22 @@ internal class PaperAuthActions(
     }
 
     override fun accountDeleted(username: String) {
-        val player = Bukkit.getPlayerExact(username)
-        player?.scheduler?.run(
-            plugin,
-            { player.kick(component(messages.text("unregister.disconnect"))) },
-            null
-        )
-    }
-
-    override fun broadcast(message: String) {
-        val rendered = messages.text("broadcast.message", mapOf("message" to message))
-        Bukkit.getOnlinePlayers().forEach { player ->
-            player.scheduler.run(plugin, { player.sendMessage(component(rendered)) }, null)
+        Bukkit.getPlayerExact(username)?.let { player ->
+            schedule(player) { player.kick(component(messages.text("unregister.disconnect"))) }
         }
     }
-
+    override fun broadcast(message: String) {
+        val rendered = messages.text("broadcast.message", mapOf("message" to message))
+        Bukkit.getOnlinePlayers().forEach { player -> schedule(player) { player.sendMessage(component(rendered)) } }
+    }
     private fun disconnect(uniqueId: UUID, reason: String) {
-        val player = Bukkit.getPlayer(uniqueId)
-        player?.scheduler?.run(
-            plugin,
-            { player.kick(component(reason)) },
-            null
+        Bukkit.getPlayer(uniqueId)?.let { player -> schedule(player) { player.kick(component(reason)) } }
+    }
+    private fun schedule(player: org.bukkit.entity.Player, action: () -> Unit) {
+        module.tasks.schedule(
+            org.pnfolder.pnlibrary.api.tasks.spec.TaskSpec.builder()
+                .execution(org.pnfolder.pnlibrary.api.tasks.spec.TaskExecution.entity(player)).action { action() }.build(),
         )
     }
-
     private fun component(value: String): Component = MessageComponents.deserialize(value, messages.format)
 }

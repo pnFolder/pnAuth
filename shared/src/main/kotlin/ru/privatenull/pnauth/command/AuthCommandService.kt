@@ -1,11 +1,15 @@
 package ru.privatenull.pnauth.command
 
+import net.kyori.adventure.identity.Identity
+import org.pnfolder.pnlibrary.api.audience.AudienceExtensions
+import org.pnfolder.pnlibrary.api.commands.CommandContext
+import org.pnfolder.pnlibrary.api.commands.definition.CommandDefinition
 import ru.privatenull.pnauth.api.AuthApi
 import ru.privatenull.pnauth.api.AuthResult
 import ru.privatenull.pnauth.api.AuthStatus
 import ru.privatenull.pnauth.api.DialogPreference
 import ru.privatenull.pnauth.api.TotpSetup
-import ru.privatenull.pnauth.config.FeatureSettings
+import ru.privatenull.pnauth.config.settings.FeatureSettings
 import ru.privatenull.pnauth.event.BroadcastRequestedEvent
 import ru.privatenull.pnauth.extension.AuthOperationRejectedException
 import ru.privatenull.pnauth.message.AuthMessages
@@ -13,6 +17,7 @@ import ru.privatenull.pnauth.storage.AuthMigrationService
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
 import java.util.concurrent.CompletionStage
 
 /** Platform-independent command implementation used by both proxy adapters. */
@@ -21,40 +26,38 @@ class AuthCommandService @JvmOverloads constructor(
     private val messages: AuthMessages,
     actions: AuthPlatformBridge? = AuthPlatformBridge.NONE,
     private val migration: AuthMigrationService? = null,
-    private val features: FeatureSettings = FeatureSettings.defaults()
-) : CommandService {
+    private val features: FeatureSettings = FeatureSettings.defaults(),
+) : AutoCloseable {
 
     private val platformEvents: AuthPlatformEventAdapter? =
-        if (actions == null || actions === AuthPlatformBridge.NONE) null
-        else AuthPlatformEventAdapter(api.events(), actions)
+        if (actions == null || actions === AuthPlatformBridge.NONE) {
+            null
+        } else {
+            AuthPlatformEventAdapter(api.events(), actions)
+        }
 
-    override fun definitions(): List<CommandSpec> {
-        return listOf(
-            CommandSpec("auth", listOf("pnauth")),
-            CommandSpec("register", listOf("reg")),
-            CommandSpec("login", listOf("l")),
-            CommandSpec("logout", emptyList()),
-            CommandSpec("changepassword", listOf("changepass")),
-            CommandSpec("totp", listOf("2fa")),
-            CommandSpec("unregister", listOf("unreg")),
-            CommandSpec("status", emptyList())
-        )
-    }
+    fun definitions(): List<CommandDefinition> = listOf(
+        "auth" to listOf("pnauth"),
+        "register" to listOf("reg"),
+        "login" to listOf("l"),
+        "logout" to emptyList(),
+        "changepassword" to listOf("changepass"),
+        "totp" to listOf("2fa"),
+        "unregister" to listOf("unreg"),
+        "status" to emptyList(),
+    ).map { (name, aliases) -> CommandDefinition.command(name) { it.aliases(*aliases.toTypedArray()) } }
 
-    fun commands(): List<CommandSpec> = definitions()
+    fun commands(): List<CommandDefinition> = definitions()
 
-    override fun execute(context: CommandContext): CompletionStage<List<String>> {
-        val source = context.source
-        return execute(
-            AuthCommandRequest(
-                source.uniqueId(),
-                source.username(),
-                context.command,
-                context.arguments,
-                { permission -> source.hasPermission(permission) }
-            )
-        )
-    }
+    fun execute(context: CommandContext): CompletionStage<List<String>> = execute(
+        AuthCommandRequest(
+            context.sender.get(Identity.UUID).orElse(null),
+            AudienceExtensions.name(context.sender),
+            context.invokedAlias,
+            context.arguments,
+            { AudienceExtensions.hasPermission(context.sender, it) },
+        ),
+    )
 
     fun execute(request: AuthCommandRequest): CompletionStage<List<String>> {
         var command = normalize(request.command)
@@ -83,42 +86,48 @@ class AuthCommandService @JvmOverloads constructor(
                 if (args.size != expectedArguments) {
                     return completed(
                         messages.text(
-                            if (features.repeatPasswordWhenRegister) "usage.register" else "usage.register-single"
-                        )
+                            if (features.repeatPasswordWhenRegister) "usage.register" else "usage.register-single",
+                        ),
                     )
                 }
                 api.register(
                     uniqueId,
                     username,
                     args[0],
-                    if (features.repeatPasswordWhenRegister) args[1] else args[0]
+                    if (features.repeatPasswordWhenRegister) args[1] else args[0],
                 )
             }
+
             "login", "l" -> {
                 if (args.size != 1) {
                     return completed(messages.text("usage.login"))
                 }
                 api.login(uniqueId, args[0])
             }
+
             "logout" -> {
                 if (args.isNotEmpty()) {
                     return completed(messages.text("usage.logout"))
                 }
                 api.logout(uniqueId)
             }
+
             "changepassword", "changepass" -> {
                 if (args.size != 2) {
                     return completed(messages.text("usage.changepassword"))
                 }
                 api.changePassword(uniqueId, args[0], args[1])
             }
+
             "unregister", "unreg" -> {
                 if (args.size != 1) return completed(messages.text("usage.unregister"))
                 api.unregister(uniqueId, args[0])
             }
+
             "premium" -> {
                 return completed(messages.text("no-permission"))
             }
+
             "ui", "dialogs" -> {
                 if (args.size != 1) return completed(messages.text("usage.ui"))
                 val preference = when (normalize(args[0])) {
@@ -129,6 +138,7 @@ class AuthCommandService @JvmOverloads constructor(
                 } ?: return completed(messages.text("usage.ui"))
                 api.setDialogPreference(uniqueId, preference)
             }
+
             "totp", "2fa" -> {
                 if (args.isEmpty()) return completed(messages.text("usage.totp"))
                 val action = normalize(args[0])
@@ -138,10 +148,11 @@ class AuthCommandService @JvmOverloads constructor(
                     return api.beginTotpSetup(uniqueId, password, features.totpIssuer)
                         .thenApply { setup -> totpSetupMessages(setup) }
                         .exceptionally { error ->
-                            val cause = if (error is java.util.concurrent.CompletionException) error.cause else error
+                            val cause = if (error is CompletionException) error.cause else error
                             if (cause is AuthOperationRejectedException) {
                                 listOf(resultMessage(cause.result))
                             } else {
+                                logFailure("totp", error)
                                 listOf(messages.text("operation-error"))
                             }
                         }
@@ -154,19 +165,24 @@ class AuthCommandService @JvmOverloads constructor(
                     return completed(messages.text("usage.totp"))
                 }
             }
+
             "status" -> {
                 if (args.isNotEmpty()) {
                     return completed(messages.text("usage.status"))
                 }
                 return completed(statusMessage(api.status(uniqueId)))
             }
+
             else -> {
                 return completed(help())
             }
         }
 
         return operation.handle { result, error ->
-            if (error != null) return@handle listOf(messages.text("operation-error"))
+            if (error != null) {
+                logFailure(command, error)
+                return@handle listOf(messages.text("operation-error"))
+            }
             if (result == AuthResult.SUCCESS) {
                 if (api.isAuthenticated(uniqueId)) {
                     return@handle listOf(messages.text("auth.success"))
@@ -176,9 +192,7 @@ class AuthCommandService @JvmOverloads constructor(
         }
     }
 
-    override fun suggest(context: CommandContext): List<String> {
-        return suggest(context.command, context.arguments)
-    }
+    fun suggest(context: CommandContext): List<String> = suggest(context.invokedAlias, context.arguments)
 
     fun suggest(command: String, arguments: List<String>): List<String> {
         val normalized = normalize(command)
@@ -193,30 +207,20 @@ class AuthCommandService @JvmOverloads constructor(
         return emptyList()
     }
 
-    fun prompt(status: AuthStatus): String {
-        return messages.prompt(status)
-    }
+    fun prompt(status: AuthStatus): String = messages.prompt(status)
 
-    private fun resultMessage(result: AuthResult): String {
-        return messages.text("result." + result.name.lowercase(Locale.ROOT))
-    }
+    private fun resultMessage(result: AuthResult): String = messages.text("result." + result.name.lowercase(Locale.ROOT))
 
-    private fun statusMessage(status: AuthStatus): String {
-        return messages.text("status." + status.name.lowercase(Locale.ROOT))
-    }
+    private fun statusMessage(status: AuthStatus): String = messages.text("status." + status.name.lowercase(Locale.ROOT))
 
-    private fun help(): List<String> {
-        return messages.lines("help")
-    }
+    private fun help(): List<String> = messages.lines("help")
 
-    private fun totpSetupMessages(setup: TotpSetup): List<String> {
-        return listOf(
-            messages.text("totp.secret", java.util.Map.of("secret", setup.secret)),
-            messages.text("totp.uri", java.util.Map.of("uri", setup.provisioningUri)),
-            messages.text("totp.recovery", java.util.Map.of("codes", java.lang.String.join(", ", setup.recoveryCodes))),
-            messages.text("totp.confirm")
-        )
-    }
+    private fun totpSetupMessages(setup: TotpSetup): List<String> = listOf(
+        messages.text("totp.secret", java.util.Map.of("secret", setup.secret)),
+        messages.text("totp.uri", java.util.Map.of("uri", setup.provisioningUri)),
+        messages.text("totp.recovery", java.util.Map.of("codes", setup.recoveryCodes.joinToString(", "))),
+        messages.text("totp.confirm"),
+    )
 
     private fun executeAdmin(request: AuthCommandRequest, command: String, args: List<String>): CompletionStage<List<String>> {
         val permission = "pnauth.admin.commands." + when (command) {
@@ -232,7 +236,7 @@ class AuthCommandService @JvmOverloads constructor(
         }
         if (command == "broadcast") {
             if (args.isEmpty()) return completed(messages.text("admin.commands.broadcast"))
-            api.events().publish(BroadcastRequestedEvent(java.lang.String.join(" ", args)))
+            api.events().callEvent(BroadcastRequestedEvent(args.joinToString(" ")))
             return completed(messages.text("admin.broadcast.success"))
         }
         if (command == "unregister" || command == "unreg") {
@@ -271,7 +275,10 @@ class AuthCommandService @JvmOverloads constructor(
                 val password = if (args.size > 3) args[3] else ""
                 return migration.migrate(source, args[1], user, password)
                     .thenApply { count -> listOf(messages.text("admin.migrate.success", java.util.Map.of("count", count.toString()))) }
-                    .exceptionally { listOf(messages.text("admin.migrate.error")) }
+                    .exceptionally {
+                        logFailure("migrate", it)
+                        listOf(messages.text("admin.migrate.error"))
+                    }
             } catch (exception: IllegalArgumentException) {
                 return completed(messages.text("admin.migrate.error"))
             }
@@ -279,17 +286,18 @@ class AuthCommandService @JvmOverloads constructor(
         return completed(help())
     }
 
-    private fun isAdminCommand(command: String): Boolean {
-        return command == "unregister" || command == "unreg" ||
-                command == "changepassword" || command == "changepass" ||
-                command == "forcelogin" || command == "forceregister" || command == "forcereg" ||
-                command == "forcepremium" || command == "premium" || command == "register" ||
-                command == "broadcast" || command == "migrate"
+    private fun logFailure(operation: String, error: Throwable) {
+        api.platform()?.module?.logger?.with("component", "commands")?.with("operation", operation)
+            ?.error("Authentication command failed", error)
     }
 
-    private fun adminHelp(request: AuthCommandRequest): List<String> {
-        return listOf(messages.text("admin.usage"))
-    }
+    private fun isAdminCommand(command: String): Boolean = command == "unregister" || command == "unreg" ||
+        command == "changepassword" || command == "changepass" ||
+        command == "forcelogin" || command == "forceregister" || command == "forcereg" ||
+        command == "forcepremium" || command == "premium" || command == "register" ||
+        command == "broadcast" || command == "migrate"
+
+    private fun adminHelp(request: AuthCommandRequest): List<String> = listOf(messages.text("admin.usage"))
 
     private fun adminResult(command: String, result: AuthResult, player: String): String {
         if (result == AuthResult.SUCCESS) {
@@ -300,17 +308,16 @@ class AuthCommandService @JvmOverloads constructor(
     }
 
     companion object {
-        private fun completed(vararg messages: String): CompletionStage<List<String>> {
-            return CompletableFuture.completedFuture(listOf(*messages))
-        }
+        private fun completed(vararg messages: String): CompletionStage<List<String>> = CompletableFuture.completedFuture(listOf(*messages))
 
-        private fun completed(messages: List<String>): CompletionStage<List<String>> {
-            return CompletableFuture.completedFuture(messages)
-        }
+        private fun completed(messages: List<String>): CompletionStage<List<String>> = CompletableFuture.completedFuture(messages)
 
         private fun normalize(value: String?): String {
             val normalized = value?.trim()?.lowercase(Locale.ROOT) ?: ""
             return if (normalized.startsWith("/")) normalized.substring(1) else normalized
         }
+    }
+    override fun close() {
+        platformEvents?.close()
     }
 }

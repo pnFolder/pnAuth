@@ -18,7 +18,7 @@ class JdbcAuthRepositoryTest {
             "steve",
             PasswordHash("salt", "hash", 120_000),
             1000L,
-            null
+            null,
         )
 
         JdbcAuthRepository("jdbc:sqlite:$database", "", "").use { repository ->

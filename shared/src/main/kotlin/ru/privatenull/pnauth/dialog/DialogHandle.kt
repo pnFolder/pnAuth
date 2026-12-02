@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.dialog
 
+import ru.privatenull.pnauth.dialog.model.DialogResponse
 import java.util.UUID
 import java.util.concurrent.CompletionStage
 import java.util.function.Consumer

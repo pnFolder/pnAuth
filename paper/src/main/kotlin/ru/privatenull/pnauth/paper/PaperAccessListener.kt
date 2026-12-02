@@ -14,14 +14,11 @@ import org.bukkit.event.player.PlayerMoveEvent
 import ru.privatenull.pnauth.api.AuthApi
 import ru.privatenull.pnauth.api.AuthStatus
 import ru.privatenull.pnauth.command.CommandRoots
-import ru.privatenull.pnauth.config.PaperSettings
+import ru.privatenull.pnauth.config.settings.PaperSettings
 import java.util.UUID
 
 /** Prevents unauthenticated backend players from interacting with the world. */
-internal class PaperAccessListener(
-    private val auth: AuthApi,
-    private val settings: PaperSettings
-) : Listener {
+internal class PaperAccessListener(private val auth: AuthApi, private val settings: PaperSettings) : Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     fun onMove(event: PlayerMoveEvent) {
@@ -73,13 +70,11 @@ internal class PaperAccessListener(
         if (!allowed) event.isCancelled = true
     }
 
-    private fun authenticated(playerId: UUID): Boolean {
-        return auth.status(playerId) == AuthStatus.AUTHENTICATED
-    }
+    private fun authenticated(playerId: UUID): Boolean = auth.status(playerId) == AuthStatus.AUTHENTICATED
 
     companion object {
         private val ALLOWED_COMMANDS: Set<String> = setOf(
-            "auth", "pnauth", "register", "reg", "login", "l", "totp", "2fa", "status"
+            "auth", "pnauth", "register", "reg", "login", "l", "totp", "2fa", "status",
         )
     }
 }

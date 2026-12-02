@@ -5,13 +5,7 @@ import java.util.Locale
 
 object AnimatedGradient {
     @JvmStatic
-    fun frame(
-        text: String,
-        format: MessageFormat,
-        colors: List<String>,
-        step: Int,
-        width: Int
-    ): String {
+    fun frame(text: String, format: MessageFormat, colors: List<String>, step: Int, width: Int): String {
         if (text.isEmpty() || colors.isEmpty()) return MessageRenderers.forFormat(format).render(text)
         val textLength = text.length
         val numColors = colors.size
@@ -39,13 +33,16 @@ object AnimatedGradient {
                     }
                     builder.append(char)
                 }
+
                 MessageFormat.MINI_MESSAGE -> {
                     builder.append("<").append(hexColor).append(">").append(char).append("</").append(hexColor).append(">")
                 }
+
                 MessageFormat.JSON -> {
                     if (i > 0) builder.append(",")
                     builder.append("{\"text\":\"").append(char).append("\",\"color\":\"").append(hexColor).append("\"}")
                 }
+
                 MessageFormat.PLAIN -> {
                     builder.append(char)
                 }

@@ -4,5 +4,5 @@ enum class CommandEffect {
     NONE,
     AUTHENTICATED,
     LOGGED_OUT,
-    ACCOUNT_DELETED
+    ACCOUNT_DELETED,
 }

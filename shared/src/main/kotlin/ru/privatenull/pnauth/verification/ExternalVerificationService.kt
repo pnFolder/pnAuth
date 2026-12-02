@@ -3,14 +3,15 @@ package ru.privatenull.pnauth.verification
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
-import ru.privatenull.pnauth.config.ExternalVerificationSettings
+import org.pnfolder.pnlibrary.api.logging.PnLogger
+import ru.privatenull.pnauth.config.settings.ExternalVerificationSettings
 import ru.privatenull.pnauth.extension.AuthExtensionRegistration
 import ru.privatenull.pnauth.extension.AuthExtensionRegistry
 import ru.privatenull.pnauth.extension.AuthPolicyDecision
 import ru.privatenull.pnauth.extension.VerificationTicket
-import ru.privatenull.pnauth.platform.adapter.PlatformLoggerAdapter
 import java.net.InetSocketAddress
 import java.net.URI
+import java.net.URLDecoder
 import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -31,11 +32,12 @@ import javax.crypto.spec.SecretKeySpec
 class ExternalVerificationService(
     private val settings: ExternalVerificationSettings,
     private val registry: AuthExtensionRegistry,
-    private val logger: PlatformLoggerAdapter
+    private val logger: PnLogger,
+    providedExecutor: ExecutorService? = null,
 ) : AutoCloseable {
     private val json = ObjectMapper()
-    private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
-    private val executor: ExecutorService = Executors.newCachedThreadPool { task ->
+    private val client by lazy { HttpClient.newBuilder().executor(executor).connectTimeout(Duration.ofSeconds(5)).build() }
+    private val executor: ExecutorService = providedExecutor ?: Executors.newCachedThreadPool { task ->
         Thread(task, "pnauth-verification").apply { isDaemon = true }
     }
     private val secret = ByteArray(32).also { SecureRandom().nextBytes(it) }
@@ -53,9 +55,13 @@ class ExternalVerificationService(
         registrations += registry.register("pnauth:external-verification", 10_000) { context ->
             val decision = if (context.operation in settings.operations) {
                 AuthPolicyDecision.requireVerification(
-                    "external", "Подтвердите действие во внешнем мессенджере", settings.lifetime
+                    "external",
+                    "Подтвердите действие во внешнем мессенджере",
+                    settings.lifetime,
                 )
-            } else AuthPolicyDecision.allow()
+            } else {
+                AuthPolicyDecision.allow()
+            }
             CompletableFuture.completedFuture(decision)
         }
         registrations += registry.onTicket { ticket ->
@@ -76,43 +82,69 @@ class ExternalVerificationService(
             append("Разрешить: ").append(approve).append('\n')
             append("Отклонить: ").append(deny)
         }
-        if (settings.discord.enabled) postJson(
-            "Discord", settings.discord.webhookUrl,
-            mapOf(
-                "content" to text.substringBefore("Разрешить:"),
-                "components" to listOf(
-                    mapOf("type" to 1, "components" to listOf(
-                        mapOf("type" to 2, "style" to 5, "label" to "Разрешить", "url" to approve),
-                        mapOf("type" to 2, "style" to 5, "label" to "Отклонить", "url" to deny)
-                    ))
-                )
+        if (settings.discord.enabled) {
+            postJson(
+                "Discord",
+                settings.discord.webhookUrl,
+                mapOf(
+                    "content" to text.substringBefore("Разрешить:"),
+                    "components" to listOf(
+                        mapOf(
+                            "type" to 1,
+                            "components" to listOf(
+                                mapOf("type" to 2, "style" to 5, "label" to "Разрешить", "url" to approve),
+                                mapOf("type" to 2, "style" to 5, "label" to "Отклонить", "url" to deny),
+                            ),
+                        ),
+                    ),
+                ),
             )
-        )
-        if (settings.telegram.enabled) postForm(
-            "Telegram", "https://api.telegram.org/bot${settings.telegram.botToken}/sendMessage",
-            mapOf(
-                "chat_id" to settings.telegram.chatId,
-                "text" to text.substringBefore("Разрешить:"),
-                "disable_web_page_preview" to "true",
-                "reply_markup" to json.writeValueAsString(mapOf("inline_keyboard" to listOf(listOf(
-                    mapOf("text" to "✅ Разрешить", "url" to approve),
-                    mapOf("text" to "⛔ Отклонить", "url" to deny)
-                ))))
+        }
+        if (settings.telegram.enabled) {
+            postForm(
+                "Telegram",
+                "https://api.telegram.org/bot${settings.telegram.botToken}/sendMessage",
+                mapOf(
+                    "chat_id" to settings.telegram.chatId,
+                    "text" to text.substringBefore("Разрешить:"),
+                    "disable_web_page_preview" to "true",
+                    "reply_markup" to json.writeValueAsString(
+                        mapOf(
+                            "inline_keyboard" to listOf(
+                                listOf(
+                                    mapOf("text" to "✅ Разрешить", "url" to approve),
+                                    mapOf("text" to "⛔ Отклонить", "url" to deny),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
             )
-        )
-        if (settings.vk.enabled) postForm(
-            "VK", "https://api.vk.com/method/messages.send",
-            mapOf(
-                "access_token" to settings.vk.accessToken, "v" to settings.vk.apiVersion,
-                "peer_id" to settings.vk.peerId,
-                "random_id" to SecureRandom().nextInt().toString(),
-                "message" to text.substringBefore("Разрешить:"),
-                "keyboard" to json.writeValueAsString(mapOf("inline" to true, "buttons" to listOf(listOf(
-                    mapOf("action" to mapOf("type" to "open_link", "link" to approve, "label" to "Разрешить"), "color" to "positive"),
-                    mapOf("action" to mapOf("type" to "open_link", "link" to deny, "label" to "Отклонить"), "color" to "negative")
-                ))))
+        }
+        if (settings.vk.enabled) {
+            postForm(
+                "VK",
+                "https://api.vk.com/method/messages.send",
+                mapOf(
+                    "access_token" to settings.vk.accessToken,
+                    "v" to settings.vk.apiVersion,
+                    "peer_id" to settings.vk.peerId,
+                    "random_id" to SecureRandom().nextInt().toString(),
+                    "message" to text.substringBefore("Разрешить:"),
+                    "keyboard" to json.writeValueAsString(
+                        mapOf(
+                            "inline" to true,
+                            "buttons" to listOf(
+                                listOf(
+                                    mapOf("action" to mapOf("type" to "open_link", "link" to approve, "label" to "Разрешить"), "color" to "positive"),
+                                    mapOf("action" to mapOf("type" to "open_link", "link" to deny, "label" to "Отклонить"), "color" to "negative"),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
             )
-        )
+        }
         if (settings.custom.enabled) sendCustom(ticket, approve, deny)
     }
 
@@ -128,8 +160,8 @@ class ExternalVerificationService(
                 "message" to ticket.message,
                 "expiresAt" to ticket.expiresAt.toString(),
                 "approveUrl" to approve,
-                "denyUrl" to deny
-            )
+                "denyUrl" to deny,
+            ),
         )
         val timestamp = Instant.now().epochSecond.toString()
         val nonce = ByteArray(24).also { SecureRandom().nextBytes(it) }
@@ -142,13 +174,16 @@ class ExternalVerificationService(
         }
         val signature = mac.doFinal(canonical.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }
         post(
-            "Custom HTTP", settings.custom.url, "application/json", body,
+            "Custom HTTP",
+            settings.custom.url,
+            "application/json",
+            body,
             mapOf(
                 "X-PnAuth-Schema" to "pnauth.verification.v1",
                 "X-PnAuth-Timestamp" to timestamp,
                 "X-PnAuth-Nonce" to nonce,
-                "X-PnAuth-Signature" to signature
-            )
+                "X-PnAuth-Signature" to signature,
+            ),
         )
     }
 
@@ -161,10 +196,7 @@ class ExternalVerificationService(
         post(provider, url, "application/x-www-form-urlencoded", body)
     }
 
-    private fun post(
-        provider: String, url: String, contentType: String, body: String,
-        headers: Map<String, String> = emptyMap()
-    ) {
+    private fun post(provider: String, url: String, contentType: String, body: String, headers: Map<String, String> = emptyMap()) {
         try {
             val builder = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(10))
@@ -172,13 +204,14 @@ class ExternalVerificationService(
             headers.forEach(builder::header)
             val request = builder.POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build()
             client.sendAsync(request, HttpResponse.BodyHandlers.discarding()).whenComplete { response, error ->
-                if (error != null) logger.warn("Не удалось отправить запрос подтверждения через $provider.", error)
-                else if (response.statusCode() !in 200..299) {
-                    logger.warn("$provider вернул HTTP ${response.statusCode()} при отправке подтверждения.")
+                if (error != null) {
+                    logger.warning("Не удалось отправить запрос подтверждения через $provider.", error)
+                } else if (response.statusCode() !in 200..299) {
+                    logger.warning("$provider вернул HTTP ${response.statusCode()} при отправке подтверждения.")
                 }
             }
         } catch (error: RuntimeException) {
-            logger.warn("Некорректная конфигурация транспорта $provider.", error)
+            logger.warning("Некорректная конфигурация транспорта $provider.", error)
         }
     }
 
@@ -201,11 +234,14 @@ class ExternalVerificationService(
             if (exchange.requestMethod != "POST") return respond(exchange, 405, "Разрешены только GET и POST.")
             val updated = if (decision == "approve") registry.approve(path) else registry.deny(path)
             if (!updated) return respond(exchange, 410, "Запрос уже обработан или срок ссылки истёк.")
-            val result = if (decision == "approve") "Действие подтверждено. Можно закрыть эту страницу." else
+            val result = if (decision == "approve") {
+                "Действие подтверждено. Можно закрыть эту страницу."
+            } else {
                 "Действие отклонено. Можно закрыть эту страницу."
+            }
             respond(exchange, 200, result)
         } catch (error: RuntimeException) {
-            logger.warn("Ошибка обработки внешнего подтверждения.", error)
+            logger.warning("Ошибка обработки внешнего подтверждения.", error)
             respond(exchange, 500, "Внутренняя ошибка pnAuth.")
         } finally {
             exchange.close()
@@ -224,7 +260,7 @@ class ExternalVerificationService(
 
     private fun query(raw: String?): Map<String, String> = raw.orEmpty().split('&')
         .mapNotNull { entry -> entry.split('=', limit = 2).takeIf { it.size == 2 } }
-        .associate { it[0] to java.net.URLDecoder.decode(it[1], StandardCharsets.UTF_8) }
+        .associate { it[0] to URLDecoder.decode(it[1], StandardCharsets.UTF_8) }
 
     private fun respond(exchange: HttpExchange, status: Int, message: String) {
         val bytes = message.toByteArray(StandardCharsets.UTF_8)

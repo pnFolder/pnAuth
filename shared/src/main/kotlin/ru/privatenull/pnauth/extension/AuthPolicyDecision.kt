@@ -3,12 +3,7 @@ package ru.privatenull.pnauth.extension
 import java.time.Duration
 
 @JvmRecord
-data class AuthPolicyDecision(
-    val type: Type,
-    val provider: String,
-    val message: String,
-    val lifetime: Duration
-) {
+data class AuthPolicyDecision(val type: Type, val provider: String, val message: String, val lifetime: Duration) {
     enum class Type { ALLOW, DENY, REQUIRE_VERIFICATION }
 
     companion object {

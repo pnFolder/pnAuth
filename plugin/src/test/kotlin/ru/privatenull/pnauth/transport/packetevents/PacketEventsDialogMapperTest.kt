@@ -11,13 +11,13 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Test
-import ru.privatenull.pnauth.dialog.DialogAction
-import ru.privatenull.pnauth.dialog.DialogBody
-import ru.privatenull.pnauth.dialog.DialogButton
-import ru.privatenull.pnauth.dialog.DialogInput
-import ru.privatenull.pnauth.dialog.DialogLayout
-import ru.privatenull.pnauth.dialog.DialogType
 import ru.privatenull.pnauth.dialog.PlayerDialog
+import ru.privatenull.pnauth.dialog.model.DialogAction
+import ru.privatenull.pnauth.dialog.model.DialogBody
+import ru.privatenull.pnauth.dialog.model.DialogButton
+import ru.privatenull.pnauth.dialog.model.DialogInput
+import ru.privatenull.pnauth.dialog.model.DialogLayout
+import ru.privatenull.pnauth.dialog.model.DialogType
 
 class PacketEventsDialogMapperTest {
     @Test
@@ -30,30 +30,49 @@ class PacketEventsDialogMapperTest {
                 listOf(DialogBody.PlainMessage(Component.text("Body"), 420)),
                 listOf(
                     DialogInput.Text(
-                        "text", Component.text("Text"), false, "initial", 80, 300,
-                        DialogInput.Text.Multiline(5, 120)
+                        "text",
+                        Component.text("Text"),
+                        false,
+                        "initial",
+                        80,
+                        300,
+                        DialogInput.Text.Multiline(5, 120),
                     ),
                     DialogInput.Toggle("enabled", Component.text("Enabled"), true, "yes", "no"),
                     DialogInput.Choice(
-                        "choice", Component.text("Choice"), true, 250,
-                        listOf(DialogInput.Choice.Option("one", Component.text("One"), true))
+                        "choice",
+                        Component.text("Choice"),
+                        true,
+                        250,
+                        listOf(DialogInput.Choice.Option("one", Component.text("One"), true)),
                     ),
                     DialogInput.NumberRange(
-                        "amount", Component.text("Amount"),
-                        "options.generic_value", 300, 0f, 100f, 50f, 5f
-                    )
+                        "amount",
+                        Component.text("Amount"),
+                        "options.generic_value",
+                        300,
+                        0f,
+                        100f,
+                        50f,
+                        5f,
+                    ),
                 ),
-                false, false, DialogLayout.AfterAction.WAIT_FOR_RESPONSE
+                false,
+                false,
+                DialogLayout.AfterAction.WAIT_FOR_RESPONSE,
             ),
             DialogType.MultiAction(
                 listOf(
                     DialogButton(
-                        Component.text("Submit"), Component.text("Tooltip"), 180,
-                        DialogAction.DynamicCustom("test:submit", mapOf("source" to "test"))
-                    )
+                        Component.text("Submit"),
+                        Component.text("Tooltip"),
+                        180,
+                        DialogAction.DynamicCustom("test:submit", mapOf("source" to "test")),
+                    ),
                 ),
-                null, 3
-            )
+                null,
+                3,
+            ),
         )
 
         val mapped = assertInstanceOf(MultiActionDialog::class.java, PacketEventsDialogMapper.map(source))

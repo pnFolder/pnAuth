@@ -9,24 +9,21 @@ data class AuthOperationContext @JvmOverloads constructor(
     val uniqueId: UUID?,
     val username: String?,
     val ip: String?,
-    val attributes: Map<String, String> = emptyMap()
+    val attributes: Map<String, String> = emptyMap(),
 ) {
     constructor(
         operation: AuthOperation,
         uniqueId: UUID?,
         username: String?,
         ip: String?,
-        attributes: Map<String, String>?
+        attributes: Map<String, String>?,
     ) : this(operation, AuthPhase.BEFORE_EXECUTION, uniqueId, username, ip, attributes ?: emptyMap())
 
-    fun at(value: AuthPhase): AuthOperationContext {
-        return AuthOperationContext(operation, value, uniqueId, username, ip, attributes)
-    }
+    fun at(value: AuthPhase): AuthOperationContext = AuthOperationContext(operation, value, uniqueId, username, ip, attributes)
 
     companion object {
         @JvmStatic
-        fun user(operation: AuthOperation, id: UUID?, username: String?, ip: String?): AuthOperationContext {
-            return AuthOperationContext(operation, AuthPhase.BEFORE_EXECUTION, id, username, ip, emptyMap())
-        }
+        fun user(operation: AuthOperation, id: UUID?, username: String?, ip: String?): AuthOperationContext =
+            AuthOperationContext(operation, AuthPhase.BEFORE_EXECUTION, id, username, ip, emptyMap())
     }
 }

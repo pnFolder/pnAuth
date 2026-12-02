@@ -1,11 +1,11 @@
 package ru.privatenull.pnauth.flow
 
+import ru.privatenull.pnauth.access.AuthAccessService
 import ru.privatenull.pnauth.api.AdmissionDecision
 import ru.privatenull.pnauth.api.AuthApi
 import ru.privatenull.pnauth.event.PreAuthOperationEvent
 import ru.privatenull.pnauth.extension.AuthOperation
 import ru.privatenull.pnauth.extension.AuthOperationContext
-import ru.privatenull.pnauth.policy.AuthAccessService
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CompletionStage
@@ -14,23 +14,16 @@ import java.util.concurrent.CompletionStage
  * Platform-neutral application layer. Proxy listeners translate native events into these methods
  * and only apply the returned decision; authentication policy remains in shared.
  */
-class AuthLifecycleCoordinator(
-    private val auth: AuthApi,
-    private val access: AuthAccessService
-) {
-    fun admit(username: String, ip: String, onlineFromIp: Int): CompletionStage<AdmissionDecision> {
-        return auth.checkAdmission(username, ip, onlineFromIp)
-    }
+class AuthLifecycleCoordinator(private val auth: AuthApi, private val access: AuthAccessService) {
+    fun admit(username: String, ip: String, onlineFromIp: Int): CompletionStage<AdmissionDecision> = auth.checkAdmission(username, ip, onlineFromIp)
 
-    fun join(player: PlayerConnection): CompletionStage<JoinDecision> {
-        return auth.onJoin(player.uniqueId, player.username, player.ip)
-            .thenApply { status ->
-                JoinDecision(
-                    status,
-                    if (auth.isAuthenticated(player.uniqueId)) JoinDecision.Route.BACKEND else JoinDecision.Route.AUTH_SERVER
-                )
-            }
-    }
+    fun join(player: PlayerConnection): CompletionStage<JoinDecision> = auth.onJoin(player.uniqueId, player.username, player.ip)
+        .thenApply { status ->
+            JoinDecision(
+                status,
+                if (auth.isAuthenticated(player.uniqueId)) JoinDecision.Route.BACKEND else JoinDecision.Route.AUTH_SERVER,
+            )
+        }
 
     fun quit(uniqueId: UUID) {
         auth.onQuit(uniqueId)
@@ -70,10 +63,10 @@ class AuthLifecycleCoordinator(
                 uniqueId,
                 user?.username ?: "",
                 user?.lastIp,
-                attributes
-            )
+                attributes,
+            ),
         )
-        auth.events().publish(event)
+        auth.events().callEvent(event)
         return event.cancelled()
     }
 

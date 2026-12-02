@@ -1,27 +1,29 @@
 package ru.privatenull.pnauth.velocity
 
-import ru.privatenull.pnauth.log.Log
 import com.github.retrooper.packetevents.PacketEvents
 import com.velocitypowered.api.event.connection.DisconnectEvent
 import com.velocitypowered.api.proxy.ProxyServer
 import net.kyori.adventure.text.Component
-import org.slf4j.Logger
+import org.pnfolder.pnlibrary.api.network.NetworkProxy
+import org.pnfolder.pnlibrary.api.runtime.PnLibraryProvider
 import ru.privatenull.pnauth.api.AuthApi
+import ru.privatenull.pnauth.api.ExtensionKernel
 import ru.privatenull.pnauth.api.PnAuthHandle
+import ru.privatenull.pnauth.command.AuthCommands
 import ru.privatenull.pnauth.config.AuthConfig
+import ru.privatenull.pnauth.config.PnAuthConfiguration
+import ru.privatenull.pnauth.config.settings.ServerTargetType
 import ru.privatenull.pnauth.dependency.PacketEventsBootstrap
-import ru.privatenull.pnauth.kernel.ExtensionKernel
+import ru.privatenull.pnauth.display.AuthDisplay
+import ru.privatenull.pnauth.flow.ProxyAuthActions
+import ru.privatenull.pnauth.limbo.LimboServer
+import ru.privatenull.pnauth.platform.AuthEnvironment
 import ru.privatenull.pnauth.platform.PnAuthBootstrap
-import ru.privatenull.pnauth.platform.Platform
-import ru.privatenull.pnauth.platform.Proxy
 import ru.privatenull.pnauth.platform.adapter.DeferredAuthBridgeAdapter
-import ru.privatenull.pnauth.platform.adapter.PlatformLoggerAdapter
 import ru.privatenull.pnauth.transport.packetevents.PacketEventsPlayerDialogs
 import ru.privatenull.pnauth.velocity.dialog.VelocityDialogCoordinator
-import ru.privatenull.pnauth.velocity.proxy.VelocityProxyAdapter
 import java.io.IOException
 import java.nio.file.Path
-import java.util.UUID
 import java.util.function.Function
 
 /**
@@ -29,62 +31,76 @@ import java.util.function.Function
  *
  * Keeps `PnAuthVelocityPlugin` minimal: the plugin delegates lifecycle and getters to this class.
  */
-class PnAuthVelocityRuntime private constructor(
-    private val owner: Any,
-    private val proxy: ProxyServer,
-    private val logger: Logger,
-    private val dataDirectory: Path
-) : PnAuthHandle {
+class PnAuthVelocityRuntime private constructor(private val owner: Any, private val proxy: ProxyServer, private val dataDirectory: Path) : PnAuthHandle {
+    private lateinit var configuration: PnAuthConfiguration
+    private val log get() = requireNotNull(libraryContext).logger
+    private var libraryContext: org.pnfolder.pnlibrary.api.plugin.ModuleContext? = null
+    fun library(context: org.pnfolder.pnlibrary.api.plugin.ModuleContext): PnAuthVelocityRuntime {
+        check(libraryContext == null) { "pnAuth module is already assigned" }
+        configuration = PnAuthConfiguration(context.configs, dataDirectory.resolve("config.yml"), ::validateServerTargets, context.logger)
+        libraryContext = context
+        return this
+    }
+
+    private var apiObserver: (AuthApi?) -> Unit = {}
+
+    fun observeApi(observer: (AuthApi?) -> Unit) {
+        apiObserver = observer
+        observer(bootstrap?.authService)
+    }
+
     private var bootstrap: PnAuthBootstrap? = null
-    private var commandRegistrar: VelocityCommandRegistrar? = null
-    private var actions: VelocityAuthActions? = null
+    private var commandRegistrar: AuthCommands? = null
+    private var actions: ProxyAuthActions? = null
     private var authTasks: VelocityAuthTasks? = null
     private var authListener: VelocityAuthListener? = null
     private var dialogs: VelocityDialogCoordinator? = null
-    private var playerDisplay: VelocityPlayerDisplay? = null
+    private var playerDisplay: AuthDisplay? = null
     private var playerDialogs: PacketEventsPlayerDialogs? = null
-    private var platform: VelocityPlatform? = null
-    private var proxyAdapter: VelocityProxyAdapter? = null
+    private var platform: AuthEnvironment? = null
+    private var proxyAdapter: NetworkProxy? = null
 
-    fun onProxyInitialization(retainedLimbo: ru.privatenull.pnauth.limbo.LimboServer? = null) {
+    fun onProxyInitialization(retainedLimbo: LimboServer? = null, acceptedConfig: AuthConfig? = null) {
         try {
             val dependency = PacketEventsBootstrap.ensure(
                 PacketEventsBootstrap.Platform.VELOCITY,
                 dataDirectory,
                 dataDirectory.parent,
-                Log::info
+                log::info,
             )
             if (dependency == PacketEventsBootstrap.Result.INSTALLED_RESTART_REQUIRED) {
-                PacketEventsBootstrap.logRestartNotice(PacketEventsBootstrap.Platform.VELOCITY, Log::warning)
+                PacketEventsBootstrap.logRestartNotice(PacketEventsBootstrap.Platform.VELOCITY, log::warning)
                 proxy.shutdown(Component.text("PacketEvents installed by pnAuth; restart the proxy"))
                 return
             }
             if (PacketEvents.getAPI() == null || !PacketEvents.getAPI().isLoaded) {
                 throw IllegalStateException("PacketEvents is not loaded; enable auto-install or install it manually")
             }
-            val defaultUrl = "jdbc:sqlite:" + dataDirectory.resolve("auth.db").toAbsolutePath().normalize()
-            val config = AuthConfig.load(dataDirectory.resolve("config.yml"), defaultUrl)
+
+            val config = acceptedConfig ?: configuration.load()
             validateServerTargets(config)
 
-            val display = VelocityPlayerDisplay(proxy, config.messageFormat)
+            val display = AuthDisplay(PnLibraryProvider.get().audiences, requireNotNull(libraryContext).tasks, false, config.messageFormat)
             playerDisplay = display
 
             val pDialogs = PacketEventsPlayerDialogs(
-                Function { uniqueId -> proxy.getPlayer(uniqueId).orElse(null) }
+                Function { uniqueId -> proxy.getPlayer(uniqueId).orElse(null) },
+                log.with("component", "dialog-transport"),
             )
             playerDialogs = pDialogs
 
-            val vPlatform = VelocityPlatform(owner, proxy, display, config.messageFormat, pDialogs)
+            val vPlatform =
+                AuthEnvironment(PnLibraryProvider.get().audiences, requireNotNull(libraryContext), pDialogs, display, PnLibraryProvider.get().proxy, "")
             platform = vPlatform
 
-            val proxyFacade = VelocityProxyAdapter(owner, proxy, logger, vPlatform)
+            val proxyFacade = requireNotNull(PnLibraryProvider.get().proxy) { "pnLibrary proxy API is unavailable" }
             proxyAdapter = proxyFacade
 
             val bridge = DeferredAuthBridgeAdapter()
 
             val boot = PnAuthBootstrap.builder()
                 .dataFolder(dataDirectory)
-                .logger(Log.adapter)
+                .configuration(config)
                 .platform(vPlatform)
                 .display(display)
                 .dialogs(pDialogs)
@@ -93,47 +109,53 @@ class PnAuthVelocityRuntime private constructor(
                 .retainedLimbo(retainedLimbo)
                 .build()
             bootstrap = boot
+            apiObserver(boot.authService)
 
-            val vActions = VelocityAuthActions(proxy, boot.proxySettings, boot.messages, config.messageFormat, proxyFacade)
+            val vActions =
+                ProxyAuthActions(proxyFacade, boot.proxySettings, boot.messages) {
+                    proxy.getPlayer(it).flatMap { player -> player.virtualHost }.orElse(null)?.hostString
+                }
             actions = vActions
             bridge.bind(vActions)
 
             val vDialogs = VelocityDialogCoordinator(
                 owner, proxy, boot.authService, boot.commandService, boot.messages,
                 config.features, config.processingTitle, config.messageFormat,
-                config.security.maxPasswordLength, boot.proxySettings, vPlatform
+                config.security.maxPasswordLength, boot.proxySettings, vPlatform,
             )
             dialogs = vDialogs
 
-            val vCmdRegistrar = VelocityCommandRegistrar(
-                proxy, boot.commandService, boot.messages, ::reloadConfiguration
-            )
-            commandRegistrar = vCmdRegistrar
-            vCmdRegistrar.register()
+            commandRegistrar = AuthCommands(requireNotNull(libraryContext), boot.commandService, boot.messages, ::reloadConfiguration)
 
             val listener = VelocityAuthListener(
                 proxy, boot.authService, boot.lifecycleCoordinator, config.messageFormat, null,
-                boot.proxySettings, vDialogs, boot.messages, proxyFacade
+                boot.proxySettings, vDialogs, boot.messages, proxyFacade,
             )
             authListener = listener
             proxy.eventManager.register(owner, listener)
 
             val tasks = VelocityAuthTasks(
-                owner, proxy, boot.authService, boot.messages, config.features, boot.proxySettings,
-                config.messageFormat, vDialogs
+                owner,
+                proxy,
+                boot.authService,
+                boot.messages,
+                config.features,
+                boot.proxySettings,
+                config.messageFormat,
+                vDialogs,
             )
             authTasks = tasks
             proxy.eventManager.register(owner, tasks)
         } catch (exception: Exception) {
             if (exception is IOException || exception is ProxyConfigurationException) {
-                Log.error("pnAuth configuration error:\n${exception.message}", exception)
+                log.with("component", "config").critical("pnAuth configuration error: ${exception.message}", exception)
                 return
             }
-            Log.error("pnAuth could not be initialized", exception)
+            log.with("component", "startup").critical("pnAuth could not be initialized", exception)
             throw IllegalStateException("pnAuth could not be initialized", exception)
         }
 
-        Log.info("pnAuth enabled for Velocity via VelocityProxyAdapter architecture.")
+        log.info("pnAuth enabled for Velocity via NetworkProxy architecture.")
     }
 
     fun onDisconnect(event: DisconnectEvent) {
@@ -142,6 +164,7 @@ class PnAuthVelocityRuntime private constructor(
     }
 
     override fun close() {
+        apiObserver(null)
         authListener?.let { proxy.eventManager.unregisterListener(owner, it) }
         authTasks?.let { proxy.eventManager.unregisterListener(owner, it) }
         bootstrap?.close()
@@ -154,29 +177,30 @@ class PnAuthVelocityRuntime private constructor(
 
     @Synchronized
     fun reloadConfiguration(): String {
-        val defaultUrl = "jdbc:sqlite:" + dataDirectory.resolve("auth.db").toAbsolutePath().normalize()
-        try {
-            val candidate = AuthConfig.load(dataDirectory.resolve("config.yml"), defaultUrl)
+        val candidate = try {
+            val candidate = configuration.reload()
             validateServerTargets(candidate)
             val active = bootstrap?.config
             if (active != null && candidate.limbo != active.limbo) {
                 return message("config.reload.restart-required", mapOf("section" to "limbo"))
             }
+            candidate
         } catch (error: Exception) {
             return message("config.reload.invalid", mapOf("error" to (error.message ?: "ошибка проверки")))
         }
         return try {
             val retainedLimbo = bootstrap?.limbo
             closeForReload()
-            onProxyInitialization(retainedLimbo)
+            onProxyInitialization(retainedLimbo, candidate)
             message("config.reload.success")
         } catch (error: Exception) {
-            Log.error("pnAuth reload failed", error)
+            log.with("component", "reload").error("pnAuth reload failed", error)
             message("config.reload.failed", mapOf("error" to (error.message ?: "неизвестная ошибка")))
         }
     }
 
     private fun closeForReload() {
+        apiObserver(null)
         authListener?.let { proxy.eventManager.unregisterListener(owner, it) }
         authTasks?.let { proxy.eventManager.unregisterListener(owner, it) }
         bootstrap?.closeForReload()
@@ -192,21 +216,18 @@ class PnAuthVelocityRuntime private constructor(
 
     override fun kernel(): ExtensionKernel = api()
 
-    override fun platform(): Platform? = platform
+    override fun platform(): AuthEnvironment? = platform
 
-    override fun proxy(): Proxy? = proxyAdapter
+    override fun proxy(): NetworkProxy? = proxyAdapter
 
-    fun proxyAdapter(): VelocityProxyAdapter? = proxyAdapter
-
-    private fun message(key: String, replacements: Map<String, String> = emptyMap()): String =
-        bootstrap?.messages?.text(key, replacements) ?: key
+    private fun message(key: String, replacements: Map<String, String> = emptyMap()): String = bootstrap?.messages?.text(key, replacements) ?: key
 
     private fun validateServerTargets(config: AuthConfig) {
         val errors = ArrayList<String>()
         val settings = config.proxy
 
         for (target in settings.getEffectiveAuthServers()) {
-            val providedByEmbeddedLimbo = settings.serverType(target) == ru.privatenull.pnauth.config.ServerTargetType.LIMBO
+            val providedByEmbeddedLimbo = settings.serverType(target) == ServerTargetType.LIMBO
             if (!providedByEmbeddedLimbo && proxy.getServer(target).isEmpty) {
                 errors += "Auth server '$target' from servers.auth is not registered in velocity.toml. " +
                     "Register it there, remove it from servers.auth, or use the embedded Limbo route '${config.limbo.serverName}'."
@@ -226,7 +247,7 @@ class PnAuthVelocityRuntime private constructor(
 
         if (errors.isNotEmpty()) {
             throw ProxyConfigurationException(
-                "Invalid server routing configuration:\n" + errors.joinToString("\n") { " - $it" }
+                "Invalid server routing configuration:\n" + errors.joinToString("\n") { " - $it" },
             )
         }
     }
@@ -240,7 +261,6 @@ class PnAuthVelocityRuntime private constructor(
     class Builder {
         private var owner: Any? = null
         private var proxy: ProxyServer? = null
-        private var logger: Logger? = null
         private var dataDirectory: Path? = null
 
         fun owner(owner: Any): Builder {
@@ -253,11 +273,6 @@ class PnAuthVelocityRuntime private constructor(
             return this
         }
 
-        fun logger(logger: Logger): Builder {
-            this.logger = logger
-            return this
-        }
-
         fun dataDirectory(path: Path): Builder {
             this.dataDirectory = path
             return this
@@ -266,9 +281,8 @@ class PnAuthVelocityRuntime private constructor(
         fun build(): PnAuthVelocityRuntime {
             val o = owner ?: throw IllegalStateException("owner must be specified")
             val p = proxy ?: throw IllegalStateException("proxy must be specified")
-            val l = logger ?: throw IllegalStateException("logger must be specified")
             val d = dataDirectory ?: throw IllegalStateException("dataDirectory must be specified")
-            return PnAuthVelocityRuntime(o, p, l, d)
+            return PnAuthVelocityRuntime(o, p, d)
         }
     }
 }

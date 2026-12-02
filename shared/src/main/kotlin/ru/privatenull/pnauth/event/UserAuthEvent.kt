@@ -2,7 +2,7 @@ package ru.privatenull.pnauth.event
 
 import java.util.UUID
 
-interface UserAuthEvent : AuthEvent {
-    fun uniqueId(): UUID
-    fun username(): String
+abstract class UserAuthEvent : AuthEvent() {
+    abstract fun uniqueId(): UUID
+    abstract fun username(): String
 }

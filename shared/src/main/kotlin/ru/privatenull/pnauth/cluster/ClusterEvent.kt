@@ -10,7 +10,7 @@ data class ClusterEvent(
     val playerId: UUID?,
     val ticketId: String?,
     val occurredAt: Instant,
-    val attributes: Map<String, String> = emptyMap()
+    val attributes: Map<String, String> = emptyMap(),
 ) {
     enum class Type {
         SESSION_AUTHENTICATED,
@@ -19,6 +19,6 @@ data class ClusterEvent(
         ACCOUNT_DELETED,
         VERIFICATION_REQUESTED,
         VERIFICATION_RESOLVED,
-        NODE_HEARTBEAT
+        NODE_HEARTBEAT,
     }
 }

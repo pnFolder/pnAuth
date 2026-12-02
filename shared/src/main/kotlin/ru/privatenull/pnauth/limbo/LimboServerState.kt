@@ -6,5 +6,5 @@ enum class LimboServerState {
     STARTING,
     RUNNING,
     FAILED,
-    STOPPED
+    STOPPED,
 }

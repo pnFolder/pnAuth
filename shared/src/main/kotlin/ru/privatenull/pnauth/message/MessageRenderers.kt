@@ -36,9 +36,7 @@ object MessageRenderers {
     private class Renderer(private val format: MessageFormat) : MessageRenderer {
         override fun format(): MessageFormat = format
 
-        override fun render(template: String?): String {
-            return render(template, emptyMap())
-        }
+        override fun render(template: String?): String = render(template, emptyMap())
 
         override fun render(template: String?, replacements: Map<String, String>?): String {
             val source = template ?: ""
@@ -106,14 +104,10 @@ object MessageRenderers {
         return if (cursor == 0) template else result.append(template, cursor, template.length).toString()
     }
 
-    private fun sanitizeReplacement(value: String?): String {
-        return stripFormatting(value ?: "")
-    }
+    private fun sanitizeReplacement(value: String?): String = stripFormatting(value ?: "")
 
-    private fun restoreMiniMarkers(value: String): String {
-        return value.replace(MINI_OPEN_MARKER.toString(), "\\<")
-            .replace(MINI_CLOSE_MARKER.toString(), "\\>")
-    }
+    private fun restoreMiniMarkers(value: String): String = value.replace(MINI_OPEN_MARKER.toString(), "\\<")
+        .replace(MINI_CLOSE_MARKER.toString(), "\\>")
 
     private fun toMiniMessage(value: String): String {
         val result = StringBuilder()
@@ -249,7 +243,7 @@ object MessageRenderers {
             if (node.has("italic")) node.get("italic").asBoolean() else inherited.italic,
             if (node.has("underlined")) node.get("underlined").asBoolean() else inherited.underlined,
             if (node.has("strikethrough")) node.get("strikethrough").asBoolean() else inherited.strikethrough,
-            if (node.has("obfuscated")) node.get("obfuscated").asBoolean() else inherited.obfuscated
+            if (node.has("obfuscated")) node.get("obfuscated").asBoolean() else inherited.obfuscated,
         )
     }
 
@@ -288,9 +282,7 @@ object MessageRenderers {
         return result.append(escapeMiniLiteral(value.substring(start))).toString()
     }
 
-    private fun escapeMiniLiteral(value: String): String {
-        return value.replace("\\", "\\\\").replace("<", "\\<").replace(">", "\\>")
-    }
+    private fun escapeMiniLiteral(value: String): String = value.replace("\\", "\\\\").replace("<", "\\<").replace(">", "\\>")
 
     private fun isMiniTag(tag: String): Boolean {
         val name = if (tag.startsWith("/")) tag.substring(1) else tag
@@ -338,7 +330,7 @@ object MessageRenderers {
         if (code == '#' && index + 7 < value.length && isHex(value, index + 2, 6)) {
             return LegacyCode(
                 index + 7,
-                Style("#" + value.substring(index + 2, index + 8).lowercase(Locale.ROOT), false, false, false, false, false)
+                Style("#" + value.substring(index + 2, index + 8).lowercase(Locale.ROOT), false, false, false, false, false),
             )
         }
         if (code == 'x') {
@@ -354,7 +346,7 @@ object MessageRenderers {
             if (hex.length == 6) {
                 return LegacyCode(
                     cursor - 1,
-                    Style("#" + hex.toString().lowercase(Locale.ROOT), false, false, false, false, false)
+                    Style("#" + hex.toString().lowercase(Locale.ROOT), false, false, false, false, false),
                 )
             }
         }
@@ -376,16 +368,14 @@ object MessageRenderers {
         val italic: Boolean,
         val underlined: Boolean,
         val strikethrough: Boolean,
-        val obfuscated: Boolean
+        val obfuscated: Boolean,
     ) {
-        fun with(decoration: Decoration): Style {
-            return when (decoration) {
-                Decoration.BOLD -> Style(color, true, italic, underlined, strikethrough, obfuscated)
-                Decoration.ITALIC -> Style(color, bold, true, underlined, strikethrough, obfuscated)
-                Decoration.UNDERLINED -> Style(color, bold, italic, true, strikethrough, obfuscated)
-                Decoration.STRIKETHROUGH -> Style(color, bold, italic, underlined, true, obfuscated)
-                Decoration.OBFUSCATED -> Style(color, bold, italic, underlined, strikethrough, true)
-            }
+        fun with(decoration: Decoration): Style = when (decoration) {
+            Decoration.BOLD -> Style(color, true, italic, underlined, strikethrough, obfuscated)
+            Decoration.ITALIC -> Style(color, bold, true, underlined, strikethrough, obfuscated)
+            Decoration.UNDERLINED -> Style(color, bold, italic, true, strikethrough, obfuscated)
+            Decoration.STRIKETHROUGH -> Style(color, bold, italic, underlined, true, obfuscated)
+            Decoration.OBFUSCATED -> Style(color, bold, italic, underlined, strikethrough, true)
         }
 
         companion object {
@@ -393,18 +383,16 @@ object MessageRenderers {
         }
     }
 
-    private data class LegacyCode(
-        val lastIndex: Int,
-        val replacement: Style?,
-        val decoration: Decoration? = null
-    ) {
-        fun apply(previous: Style): Style {
-            return replacement ?: (decoration?.let { previous.with(it) } ?: previous)
-        }
+    private data class LegacyCode(val lastIndex: Int, val replacement: Style?, val decoration: Decoration? = null) {
+        fun apply(previous: Style): Style = replacement ?: (decoration?.let { previous.with(it) } ?: previous)
     }
 
     private enum class Decoration {
-        BOLD, ITALIC, UNDERLINED, STRIKETHROUGH, OBFUSCATED
+        BOLD,
+        ITALIC,
+        UNDERLINED,
+        STRIKETHROUGH,
+        OBFUSCATED,
     }
 
     private val MINI_TAG = Pattern.compile("<(/?[a-z][a-z0-9_-]*(?::[^<>]*)?|/?#[0-9a-f]{6})>", Pattern.CASE_INSENSITIVE)
@@ -412,7 +400,7 @@ object MessageRenderers {
         "reset", "bold", "b", "italic", "i", "underlined", "u", "strikethrough", "st",
         "obfuscated", "obf", "click", "hover", "insertion", "font", "gradient", "rainbow",
         "transition", "newline", "br", "keybind", "selector", "score", "nbt", "translatable",
-        "lang", "fallback", "auth"
+        "lang", "fallback", "auth",
     )
 
     private val COLORS = mapOf(
@@ -421,7 +409,7 @@ object MessageRenderers {
         "6" to "gold", "7" to "gray", "8" to "dark_gray",
         "9" to "blue", "a" to "green", "b" to "aqua",
         "c" to "red", "d" to "light_purple", "e" to "yellow",
-        "f" to "white"
+        "f" to "white",
     )
 
     private val COLOR_CODES = mapOf(
@@ -430,6 +418,6 @@ object MessageRenderers {
         "gold" to "&6", "gray" to "&7", "dark_gray" to "&8",
         "blue" to "&9", "green" to "&a", "aqua" to "&b",
         "red" to "&c", "light_purple" to "&d", "yellow" to "&e",
-        "white" to "&f"
+        "white" to "&f",
     )
 }

@@ -12,7 +12,7 @@ class BungeeMessagesTest {
             """
             {"text":"Open","clickEvent":{"action":"run_command","value":"/login password"},"hoverEvent":{"action":"show_text","contents":{"text":"Authenticate"}}}
             """.trimIndent(),
-            MessageFormat.JSON
+            MessageFormat.JSON,
         )
 
         assertEquals(1, components.size)
@@ -24,7 +24,7 @@ class BungeeMessagesTest {
     fun preservesMiniMessageHexClickAndHoverEvents() {
         val components = BungeeMessages.components(
             "<#12abef><hover:show_text:'Подсказка'><click:run_command:'/status'>Открыть</click></hover>",
-            MessageFormat.MINI_MESSAGE
+            MessageFormat.MINI_MESSAGE,
         )
 
         assertEquals("/status", components[0].clickEvent.value)

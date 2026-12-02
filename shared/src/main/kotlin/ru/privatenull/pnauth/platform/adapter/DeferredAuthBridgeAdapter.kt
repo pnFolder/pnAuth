@@ -12,9 +12,7 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * This adapter removes repetitive "var actions + forwarding object" boilerplate in each runtime.
  */
-class DeferredAuthBridgeAdapter(
-    initial: AuthPlatformBridge = AuthPlatformBridge.NONE
-) : PlatformAuthBridgeAdapter {
+class DeferredAuthBridgeAdapter(initial: AuthPlatformBridge = AuthPlatformBridge.NONE) : AuthPlatformBridge {
     private val delegateRef = AtomicReference<AuthPlatformBridge>(initial)
 
     fun bind(delegate: AuthPlatformBridge) {
@@ -31,4 +29,3 @@ class DeferredAuthBridgeAdapter(
     override fun accountDeleted(username: String) = delegate().accountDeleted(username)
     override fun broadcast(message: String) = delegate().broadcast(message)
 }
-

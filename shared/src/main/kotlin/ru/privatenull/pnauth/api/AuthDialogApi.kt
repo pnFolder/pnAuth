@@ -9,7 +9,6 @@ interface AuthDialogApi {
     fun setDialogPreference(uniqueId: UUID, preference: DialogPreference): CompletableFuture<AuthResult>
     fun shouldUseDialog(uniqueId: UUID, clientProtocol: Int, platformSupportsDialogs: Boolean): Boolean
 
-    fun shouldUseCommandFallback(uniqueId: UUID, clientProtocol: Int, platformSupportsDialogs: Boolean): Boolean {
-        return !shouldUseDialog(uniqueId, clientProtocol, platformSupportsDialogs)
-    }
+    fun shouldUseCommandFallback(uniqueId: UUID, clientProtocol: Int, platformSupportsDialogs: Boolean): Boolean =
+        !shouldUseDialog(uniqueId, clientProtocol, platformSupportsDialogs)
 }

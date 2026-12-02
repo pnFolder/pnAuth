@@ -7,9 +7,7 @@ import java.util.Locale
 object MessageCatalog {
 
     @JvmStatic
-    fun defaults(locale: String?): Map<String, Any> {
-        return if (normalize(locale) == "ru") russian() else english()
-    }
+    fun defaults(locale: String?): Map<String, Any> = if (normalize(locale) == "ru") russian() else english()
 
     private fun english(): Map<String, Any> {
         val values = LinkedHashMap<String, Any>()
@@ -20,9 +18,14 @@ object MessageCatalog {
             "Usage: /totp enable <password> | verify <code> | disable <password> <code>",
             "Usage: /unregister <password>", "Usage: /premium", "Usage: /auth ui <auto|on|off>",
             listOf(
-                "&eAuthentication commands:", "&f/register <password> <confirmation>", "&f/login <password>",
-                "&f/logout", "&f/changepassword <old> <new>", "&f/totp enable <password> | verify <code> | disable <password> <code>", "&f/status"
-            )
+                "&eAuthentication commands:",
+                "&f/register <password> <confirmation>",
+                "&f/login <password>",
+                "&f/logout",
+                "&f/changepassword <old> <new>",
+                "&f/totp enable <password> | verify <code> | disable <password> <code>",
+                "&f/status",
+            ),
         )
         putCommon(
             values,
@@ -41,7 +44,7 @@ object MessageCatalog {
             "Status: registration required.", "Status: profile is loading.", "Authenticate first.",
             "&cAuthentication server was not found: {server}", "&cThe database could not verify this connection.",
             "Too many accounts are already connected from this IP.", "Too many accounts are registered from this IP.",
-            "The backend server is unavailable.", "This connection is temporarily blocked.", "You do not have permission.", "Player not found."
+            "The backend server is unavailable.", "This connection is temporarily blocked.", "You do not have permission.", "Player not found.",
         )
         putAdmin(
             values,
@@ -53,7 +56,7 @@ object MessageCatalog {
             "Usage: /auth broadcast <message>", "Account {player} was deleted.", "Password for {player} was changed.",
             "Player {player} was force-authenticated.", "Account for {player} was registered.",
             "Premium mode for {player} was changed.", "Imported accounts: {count}.", "Database migration failed.",
-            "Announcement sent to all players."
+            "Announcement sent to all players.",
         )
         values["result.operation_denied"] = "This operation was denied by a security policy."
         values["result.additional_verification_required"] = "Additional verification is required. Check the linked service."
@@ -64,7 +67,7 @@ object MessageCatalog {
             "Create a password for this account.", "Password", "Repeat password", "Register", "Login",
             "Enter your password to continue.", "Password", "Log in", "Log in with /login <password>.",
             "Register with /register <password> <confirmation>.", "You did not authenticate in time.", "Authentication",
-            "Enter your login command", "Authenticate to continue", "Waiting for authentication"
+            "Enter your login command", "Authenticate to continue", "Waiting for authentication",
         )
         putInteractive(
             values,
@@ -72,7 +75,7 @@ object MessageCatalog {
             "&7Click to confirm", "&aSecurity check passed.", "&cWrong option. Try again.",
             "&cThe challenge expired. Request a new one.", "&cToo many incorrect attempts.", "&d[New challenge]",
             "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <red>{error}</red> <gray>The dialog was closed.</gray> <auth:open_dialog><hover:show_text:'<gray>Click to reopen the dialog</gray>'><gradient:#a855f7:#38bdf8><bold>[Try again]</bold></gradient></hover></auth>",
-            "&8[&d&lpnAuth&8] &aYou have successfully logged in. Welcome!"
+            "&8[&d&lpnAuth&8] &aYou have successfully logged in. Welcome!",
         )
         values["broadcast.message"] = "&8[&d&lAnnouncement&8] &f{message}"
         values["title.login.success"] = "<gradient:#55FF55:#00AA00><bold>WELCOME BACK</bold></gradient>"
@@ -83,10 +86,14 @@ object MessageCatalog {
         values["subtitle.error"] = "<gradient:#FFAAAA:#FFFFFF>{error}</gradient>"
         values["title.processing"] = "VERIFYING PASSWORD..."
         values["subtitle.processing"] = "<gradient:#8b5cf6:#38bdf8>Please wait a moment...</gradient>"
-        values["config.reload.success"] = "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <green>Configuration reloaded successfully.</green>"
-        values["config.reload.invalid"] = "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <red>Configuration was not reloaded:</red> <gray>{error}</gray>"
-        values["config.reload.failed"] = "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <red>Could not apply configuration:</red> <gray>{error}</gray>"
-        values["config.reload.restart-required"] = "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <yellow>Changes in {section} require a proxy restart.</yellow>"
+        values["config.reload.success"] =
+            "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <green>Configuration reloaded successfully.</green>"
+        values["config.reload.invalid"] =
+            "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <red>Configuration was not reloaded:</red> <gray>{error}</gray>"
+        values["config.reload.failed"] =
+            "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <red>Could not apply configuration:</red> <gray>{error}</gray>"
+        values["config.reload.restart-required"] =
+            "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <yellow>Changes in {section} require a proxy restart.</yellow>"
         decorateChat(values)
         return values
     }
@@ -101,9 +108,14 @@ object MessageCatalog {
             "Использование: /unregister <пароль>",
             "Использование: /premium", "Использование: /auth ui <auto|on|off>",
             listOf(
-                "&eКоманды авторизации:", "&f/register <пароль> <повтор>", "&f/login <пароль>",
-                "&f/logout", "&f/changepassword <старый> <новый>", "&f/totp enable <пароль> | verify <код> | disable <пароль> <код>", "&f/status"
-            )
+                "&eКоманды авторизации:",
+                "&f/register <пароль> <повтор>",
+                "&f/login <пароль>",
+                "&f/logout",
+                "&f/changepassword <старый> <новый>",
+                "&f/totp enable <пароль> | verify <код> | disable <пароль> <код>",
+                "&f/status",
+            ),
         )
         putCommon(
             values,
@@ -123,7 +135,7 @@ object MessageCatalog {
             "Статус: профиль загружается.", "Сначала авторизуйтесь.",
             "&cСервер авторизации не найден: {server}", "&cНе удалось проверить подключение к базе данных.",
             "С этого IP уже подключено слишком много аккаунтов.", "С этого IP уже зарегистрировано слишком много аккаунтов.",
-            "Игровой сервер недоступен.", "Это подключение временно заблокировано.", "Недостаточно прав.", "Игрок не найден."
+            "Игровой сервер недоступен.", "Это подключение временно заблокировано.", "Недостаточно прав.", "Игрок не найден.",
         )
         putAdmin(
             values,
@@ -136,7 +148,7 @@ object MessageCatalog {
             "Пароль игрока {player} изменён.", "Игрок {player} принудительно авторизован.",
             "Аккаунт игрока {player} зарегистрирован.", "Premium-режим игрока {player} изменён.",
             "Импортировано аккаунтов: {count}.", "Не удалось выполнить миграцию базы данных.",
-            "Сообщение отправлено всем игрокам."
+            "Сообщение отправлено всем игрокам.",
         )
         values["result.operation_denied"] = "Операция запрещена дополнительной политикой безопасности."
         values["result.additional_verification_required"] = "Требуется дополнительное подтверждение. Проверьте привязанный сервис."
@@ -147,7 +159,7 @@ object MessageCatalog {
             "Создайте пароль для этого аккаунта.", "Пароль", "Повторите пароль", "Зарегистрироваться", "Авторизация",
             "Введите пароль, чтобы продолжить.", "Пароль", "Войти", "Войдите: /login <пароль>.",
             "Зарегистрируйтесь: /register <пароль> <повтор>.", "Время на авторизацию истекло.", "Авторизация",
-            "Введите команду входа", "Авторизуйтесь, чтобы продолжить", "Ожидание авторизации"
+            "Введите команду входа", "Авторизуйтесь, чтобы продолжить", "Ожидание авторизации",
         )
         putInteractive(
             values,
@@ -155,7 +167,7 @@ object MessageCatalog {
             "&7Нажмите, чтобы подтвердить", "&aПроверка пройдена.", "&cНеверный вариант. Попробуйте ещё раз.",
             "&cПроверка устарела. Получите новую.", "&cСлишком много неверных попыток.", "&d[Пройти проверку]",
             "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <red>{error}</red> <gray>Окно закрыто.</gray> <auth:open_dialog><hover:show_text:'<gray>Нажмите, чтобы снова открыть окно</gray>'><gradient:#a855f7:#38bdf8><bold>[Повторить вход]</bold></gradient></hover></auth>",
-            "&8[&d&lpnAuth&8] &aВы успешно авторизовались. Добро пожаловать!"
+            "&8[&d&lpnAuth&8] &aВы успешно авторизовались. Добро пожаловать!",
         )
         values["broadcast.message"] = "&8[&d&lОбъявление&8] &f{message}"
         values["title.login.success"] = "<gradient:#55FF55:#00AA00><bold>УСПЕШНЫЙ ВХОД</bold></gradient>"
@@ -166,25 +178,40 @@ object MessageCatalog {
         values["subtitle.error"] = "<gradient:#FFAAAA:#FFFFFF>{error}</gradient>"
         values["title.processing"] = "ПРОВЕРКА ПАРОЛЯ..."
         values["subtitle.processing"] = "<gradient:#8b5cf6:#38bdf8>Пожалуйста, подождите...</gradient>"
-        values["config.reload.success"] = "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <green>Конфигурация успешно перезагружена.</green>"
-        values["config.reload.invalid"] = "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <red>Конфигурация не перезагружена:</red> <gray>{error}</gray>"
-        values["config.reload.failed"] = "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <red>Не удалось применить конфигурацию:</red> <gray>{error}</gray>"
-        values["config.reload.restart-required"] = "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <yellow>Изменения раздела {section} требуют перезапуска прокси.</yellow>"
+        values["config.reload.success"] =
+            "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <green>Конфигурация успешно перезагружена.</green>"
+        values["config.reload.invalid"] =
+            "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <red>Конфигурация не перезагружена:</red> <gray>{error}</gray>"
+        values["config.reload.failed"] =
+            "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <red>Не удалось применить конфигурацию:</red> <gray>{error}</gray>"
+        values["config.reload.restart-required"] =
+            "<dark_gray>[<light_purple><bold>pnAuth</bold></light_purple>]</dark_gray> <yellow>Изменения раздела {section} требуют перезапуска прокси.</yellow>"
         decorateChat(values)
         return values
     }
 
     private fun putBase(
-        values: MutableMap<String, Any>, onlyPlayer: String, operationError: String,
-        register: String, registerSingle: String, login: String, logout: String, changePassword: String, status: String,
-        totp: String, unregister: String, premium: String, ui: String, help: List<String>
+        values: MutableMap<String, Any>,
+        onlyPlayer: String,
+        operationError: String,
+        register: String,
+        registerSingle: String,
+        login: String,
+        logout: String,
+        changePassword: String,
+        status: String,
+        totp: String,
+        unregister: String,
+        premium: String,
+        ui: String,
+        help: List<String>,
     ) {
         put(
             values, "only-player", onlyPlayer, "operation-error", operationError, "usage.register", register,
             "usage.register-single", registerSingle,
             "usage.login", login, "usage.logout", logout, "usage.changepassword", changePassword,
             "usage.status", status, "usage.totp", totp, "usage.unregister", unregister,
-            "usage.premium", premium, "usage.ui", ui
+            "usage.premium", premium, "usage.ui", ui,
         )
         values["help"] = help
     }
@@ -196,9 +223,10 @@ object MessageCatalog {
             "result.already_authenticated", "result.not_authenticated", "result.not_joined", "result.invalid_password", "result.passwords_do_not_match",
             "result.invalid_password_format", "result.too_many_attempts", "result.locked_out", "result.totp_required", "result.totp_invalid",
             "result.totp_already_enabled", "result.totp_not_enabled", "result.totp_enabled", "result.totp_disabled", "result.totp_setup_required",
-            "result.recovery_code_invalid", "result.dialog_preference_updated", "result.dialog_preference_disabled", "status.authenticated", "status.unauthenticated",
+            "result.recovery_code_invalid", "result.dialog_preference_updated", "result.dialog_preference_disabled",
+            "status.authenticated", "status.unauthenticated",
             "status.unregistered", "status.not_loaded", "access.blocked", "access.auth_server_missing", "access.database", "access.ip_online_limit",
-            "access.ip_registered_limit", "access.backend_missing", "access.banned", "no-permission", "player-not-found"
+            "access.ip_registered_limit", "access.backend_missing", "access.banned", "no-permission", "player-not-found",
         )
         put(values, keys, entries)
     }
@@ -208,7 +236,7 @@ object MessageCatalog {
             "admin.usage", "admin.commands.unregister", "admin.commands.changepassword", "admin.commands.forcelogin",
             "admin.commands.forceregister", "admin.commands.forcepremium", "admin.commands.migrate", "admin.commands.broadcast",
             "admin.unregister.success", "admin.changepassword.success", "admin.forcelogin.success", "admin.forceregister.success",
-            "admin.forcepremium.success", "admin.migrate.success", "admin.migrate.error", "admin.broadcast.success"
+            "admin.forcepremium.success", "admin.migrate.success", "admin.migrate.error", "admin.broadcast.success",
         )
         put(values, keys, entries)
     }
@@ -218,7 +246,7 @@ object MessageCatalog {
             "logout.disconnect", "unregister.disconnect", "totp.secret", "totp.uri", "totp.recovery", "totp.confirm",
             "dialog.register.title", "dialog.register.description", "dialog.register.password", "dialog.register.repeat", "dialog.register.button",
             "dialog.login.title", "dialog.login.description", "dialog.login.password", "dialog.login.button", "reminder.login",
-            "reminder.register", "kick.timeout", "display.title", "display.subtitle", "display.actionbar", "display.bossbar"
+            "reminder.register", "kick.timeout", "display.title", "display.subtitle", "display.actionbar", "display.bossbar",
         )
         put(values, keys, entries)
     }
@@ -226,7 +254,7 @@ object MessageCatalog {
     private fun putInteractive(values: MutableMap<String, Any>, vararg entries: String) {
         val keys = arrayOf(
             "captcha.prompt", "captcha.option", "captcha.hover", "captcha.success", "captcha.invalid", "captcha.expired",
-            "captcha.locked", "captcha.retry", "dialog.error", "auth.success"
+            "captcha.locked", "captcha.retry", "dialog.error", "auth.success",
         )
         put(values, keys, entries)
     }
@@ -285,6 +313,10 @@ object MessageCatalog {
         "<dark_gray>[<gradient:#a855f7:#38bdf8><bold>pnAuth</bold></gradient>]</dark_gray>"
 
     private val CAPTCHA_MESSAGES = setOf(
-        "captcha.prompt", "captcha.success", "captcha.invalid", "captcha.expired", "captcha.locked"
+        "captcha.prompt",
+        "captcha.success",
+        "captcha.invalid",
+        "captcha.expired",
+        "captcha.locked",
     )
 }

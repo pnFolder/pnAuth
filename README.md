@@ -4,6 +4,61 @@ pnAuth — плагин авторизации для прокси BungeeCord и
 
 Для сетей дополнительно собирается `pnAuth-hub-<version>.jar`: центральный auth-сервис, который хранит аккаунты в своей SQL-базе, проверяет пароли/TOTP и синхронизирует узлы. Redis никогда не используется для паролей, password hash, TOTP-секретов или recovery-кодов.
 
+## pnLibrary и устройство плагина
+
+Для этой локальной сборки требуется pnLibrary `0.1.0-dev.11`: дополнена передача title,
+bossbar и очистки UI через библиотечные аудитории на Bukkit, BungeeCord и Velocity.
+Версия подготовлена локально; релиз на GitHub и каталог автообновлений не публиковались.
+Устанавливайте pnAuth вместе с соответствующей pnLibrary из этой сборки.
+
+pnAuth регистрирует плагин и модуль один раз. Полученный `ModuleContext` владеет
+командами, задачами, событиями и сервисом `AuthApi`. Отдельные ID плагина и event scope
+не создаются. При `/pnauth reload` снимаются обработчики команд, подписки и задачи
+старого ядра, затем в тот же модуль подключается новое ядро.
+
+- Прокси и серверы: непосредственно `NetworkProxy`/`NetworkServer` pnLibrary.
+- Игроки и показ UI: `OnlinePlayer`, `Audiences`, Adventure; одна реализация анимаций
+  `AuthDisplay` вместо отдельных Bungee/Velocity/Paper дисплеев.
+- Команды: `ModuleContext.registerCommand`, библиотечные DSL, aliases, права и подсказки;
+  в pnAuth остались обработчики операций авторизации.
+- Задачи: `TaskScope`/`TaskSpec`, включая напоминания, таймауты, UI и фоновые операции.
+  HTTP/JDBC получают Java executor contract `ModuleExecutor`, который не создаёт потоков,
+  а направляет работу в task scope модуля. Обычные executors остаются только для запуска
+  автономных компонентов Hub и изолированных тестов без платформенного рантайма.
+- События: классы событий наследуют `Event`/`ResultedEvent` библиотеки и вызываются
+  непосредственно в `module.events`; собственной шины и пересылающей обёртки нет.
+
+Сценарии ядра расположены по смыслу: `service/session`, `account`, `secondfactor`,
+`admission`, `presentation`, `execution`, `policy`. Небольшие уведомления сгруппированы
+в файлы событий сессий, аккаунтов, безопасности и операций.
+
+Сохранены форматы SQL-базы, `totp.key`, конфигурации и команды игроков.
+Расширения, использовавшие прежние `Player`/`Platform`/`Proxy`, шину событий или реестр
+команд pnAuth, нужно перевести на API pnLibrary и пересобрать. Уже полученный `AuthApi`
+после перезагрузки ядра следует запросить заново.
+
+Очередь хеширования и SQL ограничена; запоздалый результат не переносится на новое
+подключение и не восстанавливает отозванную сессию. При остановке репозиторий закрывается
+после выполняющихся операций. Исправлена проверка импортированных
+[AuthMe SHA256-хешей](https://github.com/AuthMe/AuthMeReloaded/blob/master/samples/website_integration/Sha256.php).
+
+## Логирование и диагностика
+
+Рабочие сервисы получают `PnLogger` из существующего `ModuleContext` pnAuth.
+Собственные `Log.Sink`, `PlatformLoggerAdapter` и SLF4J-адаптер удалены. Нативный
+логгер используется при подготовке зависимостей до регистрации модуля.
+
+`info`, `warning`, `error` и `critical` поступают в консоль и чёрный ящик pnLibrary;
+`debug` сохраняет подробности auth UI и транспорта dialogs без вывода в консоль.
+Исключения передаются со стеком, дополнительный контекст содержит имя компонента
+и операции. Аргументы команд, пароли и коды форм не записываются.
+
+Диагностический контейнер принадлежит тому же модулю. Он отдаёт платформу,
+версию, доступность API и счётчики сессий, загрузок и ожидающих подтверждений;
+запросов в SQL, файловых операций и данных аккаунтов в этом снимке нет.
+Логи, наблюдения, ошибки и конфигурация с `ConfigSecret` попадают в штатный отчёт
+`/pn debug --local`. Отдельного буфера или архива диагностики pnAuth не создаёт.
+
 ## Возможности
 
 - Русский и английский интерфейс: `locale: ru` или `locale: en`.
@@ -17,8 +72,8 @@ pnAuth — плагин авторизации для прокси BungeeCord и
 
 ## Установка
 
-1. Соберите или скачайте `pnAuth-<version>.jar`.
-2. Поместите JAR в каталог `plugins` BungeeCord или Velocity.
+1. Соберите pnAuth и соответствующую pnLibrary (для этой сборки — `0.1.0-dev.11`).
+2. Поместите оба JAR в каталог `plugins` BungeeCord, Velocity или Paper/Folia.
 3. Запустите прокси один раз. Будет создан `plugins/pnAuth/config.yml` и каталог `messages`.
 4. Настройте `config.yml`, затем перезапустите прокси.
 
@@ -63,9 +118,24 @@ Premium-режим меняет режим аутентификации прок
 
 ## Конфигурация
 
-Конфигурация описана в `PnAuthYamlConfig` и генерируется Elytrium Serializer. На первом запуске появляется полный `config.yml` с комментариями. После создания файл принадлежит администратору: pnAuth не перезаписывает и не форматирует его ни при запуске, ни при `/auth reload`. Совместимость со старыми схемами применяется только в памяти.
+Конфигурация описана в `PnAuthYamlConfig` аннотациями pnLibrary (`ConfigComment`, `ConfigSecret`);
+сериализатор формата сообщений подключён через `ConfigScope.serializer`. Один `ManagedConfig` регистрируется через
+`ModuleContext.configs` существующего модуля pnAuth. Библиотека создаёт YAML с
+комментариями, читает его, проверяет и освобождает вместе с модулем. Файлового
+загрузчика и Elytrium Serializer в основном плагине больше нет.
 
-Загрузка разделена на независимые этапы: стабильный снимок файла, миграция снимка, десериализация временной копии и построение проверенной runtime-конфигурации. Новый файл создаётся через временный документ и атомарную установку; при ошибке исходный `config.yml` и уже работающая конфигурация не изменяются.
+Существующий YAML с актуальными маршрутами сохраняет значения, неизвестные ключи,
+порядок и комментарии. Отсутствующие параметры берутся из кода в памяти. Старые
+`auth-server`/`auth-servers` и `backend-server`/`backend-servers` переводятся в группы
+`auth` и `backend` через `ConfigSteps` pnLibrary; перед изменением библиотека создаёт
+`config.yml.before-sync-*.bak`. Служебный `_config-version` принадлежит pnLibrary,
+`config-version` обозначает прежнюю схему pnAuth.
+
+При `/pnauth reload` сначала проверяется новый снимок, включая доступность маршрутов
+на прокси. Ошибка YAML или проверки оставляет последнее корректное значение
+`ManagedConfig` и работающие сервисы. Платформа и ядро получают один проверенный
+снимок; повторного чтения файла после остановки старого ядра нет. Пароли, токены,
+Redis URI и webhook отмечены `ConfigSecret` и скрываются библиотечной диагностикой.
 
 ```yaml
 config-version: 14
@@ -331,7 +401,7 @@ paper:
 - `CUSTOM` использует заданные координаты.
 - `NONE` не выполняет телепортацию после авторизации.
 
-Планировщики телепортации совместимы с региональной моделью Folia. Для автономного Paper не нужен proxy-сервер; используется тот же `pnAuth-1.1.0.jar`.
+Планировщики телепортации совместимы с региональной моделью Folia. Для автономного Paper не нужен proxy-сервер; используется тот же универсальный JAR pnAuth.
 
 ## Limbo
 
@@ -339,256 +409,138 @@ paper:
 
 ## API
 
-### High-level dialogs
+Расширение получает собственный `ModuleContext` при регистрации в pnLibrary.
+Используйте его задачи, команды, события и сервисы; создавать `PluginId` или новый
+scope вручную не требуется. После запуска pnAuth сервис доступен как
+`module.services.require(AuthApi::class.java)`. После `/pnauth reload` получите его заново.
 
-Extensions normally do not need to create Minecraft resource identifiers or inspect button action
-strings. `DialogForm` generates a fresh transport identifier for every display and routes each
-button directly to its callback:
+### События
 
-```java
-PnPlayer player = api.platform().player(playerId).orElseThrow();
+Подписки принадлежат модулю расширения и снимаются при его закрытии. Отдельную
+подписку можно закрыть раньше через `EventSubscription.close()`.
 
-DialogForm form = DialogForm.builder(Component.text("Discord verification"))
-        .body(Component.text("Enter the code sent by the Discord bot."), 400)
-        .text("code", Component.text("Verification code"), 32, 200)
-        .button(Component.text("Confirm"), response -> {
-            String code = response.string("code").orElseThrow();
-            discordVerification.verify(player.uniqueId(), code);
-        })
-        .button(Component.text("Cancel"), response ->
-                player.sendMessage(Component.text("Verification cancelled.")))
-        .onClose(response -> cleanupPendingVerification(player.uniqueId()))
-        .build();
+```kotlin
+import org.pnfolder.pnlibrary.api.events.listener.EventSubscription
+import org.pnfolder.pnlibrary.api.plugin.ModuleContext
+import ru.privatenull.pnauth.event.PreAuthOperationEvent
+import ru.privatenull.pnauth.event.UserAuthenticatedEvent
+import ru.privatenull.pnauth.extension.AuthOperation
 
-DialogHandle handle = player.dialogs().show(player, form);
-```
-
-Only field names such as `code` are public application data. Dialog IDs, button action IDs,
-connection ownership checks and PacketEvents NBT routing remain internal to pnAuth. Use the
-lower-level `PlayerDialog` API only when an extension needs an exact vanilla dialog structure.
-
-
-Платформонезависимый API и вся прикладная логика находятся в модуле `shared`. BungeeCord и Velocity являются тонкими адаптерами: они преобразуют события прокси во входные модели ядра и применяют готовые решения маршрутизации/доступа.
-
-```java
-AuthApi api = plugin.getApi();
-api.isAuthenticated(playerUuid);
-api.login(playerUuid, password).thenAccept(result -> { });
-```
-
-### Единая система событий
-
-Стороннему плагину не нужно писать отдельные listener-ы pnAuth для BungeeCord и Velocity. Получите `AuthApi` у платформенного плагина и зарегистрируйте один и тот же обработчик:
-
-```java
-AuthSubscription subscription = api.events().subscribe(
-    UserAuthenticatedEvent.class,
-    event -> logger.info(event.username() + " authenticated via " + event.cause())
-);
-
-// При отключении вашего плагина:
-subscription.close();
-```
-
-Доступны события подключения и выхода, регистрации и удаления, успешной авторизации и каждой попытки входа, смены пароля, premium-режима, TOTP, dialog preference, admission policy и внешней верификации. Подписка на `UserAuthEvent` получает все пользовательские auth-события, а подписка на `AuthEvent` — вообще все события pnAuth.
-
-До защищённой операции публикуется отменяемый `PreAuthOperationEvent`:
-
-```java
-api.events().subscribe(PreAuthOperationEvent.class, event -> {
-    if (event.context().operation() == AuthOperation.SERVER_ACCESS
-            && maintenanceMode()) {
-        event.cancel("maintenance");
+fun watchLogins(module: ModuleContext, log: (String) -> Unit): EventSubscription =
+    module.events.subscribe(UserAuthenticatedEvent::class.java) { event ->
+        log("${event.username()} authenticated via ${event.cause}")
     }
-});
+
+fun guardMaintenance(module: ModuleContext, maintenance: () -> Boolean): EventSubscription =
+    module.events.subscribe(PreAuthOperationEvent::class.java) { event ->
+        if (event.context.operation == AuthOperation.SERVER_ACCESS && maintenance()) {
+            event.cancel("maintenance")
+        }
+    }
 ```
 
-Отменяемые операции включают регистрацию, вход, выход, смену пароля, удаление аккаунта, TOTP, premium, admission, команды, чат и переходы между серверами. В атрибуты command-event попадает только имя команды — пароль и остальные аргументы никогда не публикуются.
+События сессий, аккаунтов и безопасности наследуют `AuthEvent`; пользовательские
+уведомления также наследуют `UserAuthEvent`. Отменяемый `PreAuthOperationEvent`
+наследует `ResultedEvent<ComponentResult>` pnLibrary и регистрируется отдельно.
+Приоритеты и параметры подписки задаются библиотечными `EventScope.on(...)` или
+перегрузками `subscribe(...)`. Собственных `ListenerOptions`, decision history
+и шины pnAuth больше нет.
 
-### Extension Kernel
+Обработчик работает в потоке, завершившем операцию. Для UI, телепортации и другого
+платформенного кода выберите соответствующий `TaskExecution` через задачи модуля.
 
-Дополнительный плагин может зависеть только от `ExtensionKernel`, не используя auth-сервисы:
+### Игроки, задачи и dialogs
 
-```java
-ExtensionKernel kernel = pnAuthPlugin.getKernel();
+`AuthEnvironment` предоставляет `Audiences`, `NetworkProxy`, dialogs и display.
+Игроки — библиотечные `OnlinePlayer`; прокси-операции используют `NetworkPlayer`.
+На Paper/Folia для `TaskExecution.entity(...)` нужен нативный игрок из
+`environment.taskTarget(id)`, поскольку сам `OnlinePlayer` не является нативной entity.
+
+```kotlin
+import net.kyori.adventure.text.Component
+import org.pnfolder.pnlibrary.api.plugin.ModuleContext
+import org.pnfolder.pnlibrary.api.tasks.TaskHandle
+import org.pnfolder.pnlibrary.api.tasks.spec.TaskExecution
+import org.pnfolder.pnlibrary.api.tasks.spec.TaskSpec
+import ru.privatenull.pnauth.api.AuthApi
+import ru.privatenull.pnauth.dialog.model.DialogForm
+import java.util.UUID
+
+fun showVerificationForm(
+    module: ModuleContext,
+    api: AuthApi,
+    playerId: UUID,
+    verify: (String) -> Unit
+): TaskHandle? {
+    val environment = api.platform() ?: return null
+    val target = environment.taskTarget(playerId)
+    // На Paper игрок уже мог отключиться до получения нативной entity.
+    if (environment.proxy == null && target == null) return null
+    val execution = if (target == null) TaskExecution.global() else TaskExecution.entity(target)
+    return module.tasks.schedule(TaskSpec.builder().execution(execution).action {
+        val player = environment.audiences.player(playerId) ?: return@action
+        if (!environment.dialogs.supported(player)) return@action
+        val form = DialogForm.builder(Component.text("Проверка входа"))
+            .text("code", Component.text("Код подтверждения"), 32, 200)
+            .button(Component.text("Подтвердить")) { response ->
+                response.string("code").ifPresent { verify(it) }
+            }
+            .build()
+        environment.dialogs.show(player, form)
+    }.build())
+}
 ```
 
-Kernel состоит из четырёх независимых частей:
+Transport ID формы генерируется для каждого показа; это идентификатор ответа
+клиента, а не ID плагина или модуля. `PlayerDialogs` выполняет маршрутизацию ответов
+и проверку принадлежности подключению. Для точной vanilla-схемы доступен `PlayerDialog`.
+PacketEvents передаёт одинаковую структуру dialogs на всех поддерживаемых платформах.
 
-- `events()` — общая шина событий любых плагинов. Собственное событие реализует `ExtensionEvent` и не обязано относиться к авторизации.
-- `services()` — типобезопасный registry произвольных контрактов между плагинами.
-- `display()` — прямой интерфейс управления actionbar, title и bossbar с реализацией текущей платформы.
-- `extensions()` — policy hooks и внешние verification tickets, непосредственно используемые pnAuth.
+Повторяющиеся задачи задаются через `TaskSpec.delay(...).interval(...)`; отмена —
+через возвращённый `TaskHandle.cancel()`. Для связи с игроком и отмены при его выходе
+расширение хранит handle и закрывает его в своём обработчике выхода. Системы
+`platform.tasks().repeating/find/cancelAll` в pnAuth больше нет.
 
-Например, отдельный social-плагин может опубликовать собственный API:
+### Внешнее подтверждение и display
 
-```java
-ServiceKey<DiscordLinkService> key = ServiceKey.of(
-    "social", "discord-links", DiscordLinkService.class
-);
+`api.extensions().register(id, priority, hook)` регистрирует policy hook. Он возвращает
+`CompletionStage<AuthPolicyDecision>` с разрешением, отказом или
+`requireVerification(provider, message, lifetime)`. Регистрацию следует закрыть
+при отключении расширения. `VerificationRequiredEvent` сообщает о новом ticket;
+`approve(ticketId)` и `deny(ticketId)` завершают проверку.
 
-ServiceRegistration registration = kernel.services().register(
-    key, "my-discord-plugin", 100, discordLinkService
-);
+Для login/TOTP внешняя проверка начинается в фазе `CREDENTIAL_VERIFIED`, после
+проверки пароля или кода. Ticket связан с поколением сессии и имеет TTL; старое
+подтверждение после переподключения не авторизует новую сессию. Пароли, коды TOTP
+и recovery-коды не передаются в события или tickets.
 
-DiscordLinkService links = kernel.services().find(key).orElseThrow();
-```
+`api.display()` управляет actionbar, title и bossbar. Идентификатор display
+локален для игрока; `find...`, изменение handle и `close/remove...` позволяют
+продолжать или завершать показ. `Duration.ZERO` означает показ до явного удаления.
+Все платформы отправляют UI через аудитории pnLibrary и Adventure.
 
-Service registry поддерживает несколько реализаций, приоритет `-5000..5000` и автоматический fallback после закрытия регистрации. Kernel не знает назначение сервиса: это может быть Discord, экономика, профиль, наказания или ещё не придуманная система.
-
-### Приоритеты и решения
-
-```java
-kernel.events().subscribe(
-    PreAuthOperationEvent.class,
-    new ListenerOptions(
-        "maintenance-plugin",
-        EventPriority.HIGH,
-        true,
-        ListenerMode.MUTATING
-    ),
-    event -> event.setDecision(true, "maintenance")
-);
-```
-
-Стандартные уровни: `LOWEST`, `LOW`, `NORMAL`, `HIGH`, `HIGHEST`, зарезервированный `SYSTEM` и read-only `MONITOR`. Пользовательское число ограничено диапазоном `-5000..5000`. Более высокий listener может вызвать `allow()` и заменить низкую отмену, если зарегистрирован с `receiveCancelled=true`. `MONITOR` получает окончательный результат, но менять его не может.
-
-`effectiveDecision()` показывает итог, а `decisionHistory()` содержит полный журнал: `ownerId`, приоритет, решение, причину и время. Поэтому всегда известно, какой плагин запретил или повторно разрешил действие.
-
-### Внешнее подтверждение: Discord, Telegram или собственный сервис
-
-Для асинхронной проверки используйте policy hook. Он может разрешить операцию, запретить её или потребовать внешнее подтверждение:
-
-```java
-AuthExtensionRegistration discordPolicy = api.extensions().register(
-    "discord",
-    100, // чем больше число, тем раньше выполняется policy
-    context -> CompletableFuture.completedFuture(
-        context.operation() == AuthOperation.LOGIN
-            ? AuthPolicyDecision.requireVerification(
-                "discord", "Confirm login in Discord", Duration.ofMinutes(5))
-            : AuthPolicyDecision.allow()
-    )
-);
-
-AuthSubscription tickets = api.events().subscribe(
-    VerificationRequiredEvent.class,
-    event -> discordBot.sendConfirmation(
-        event.ticket().username(),
-        event.ticket().id()
-    )
-);
-
-// Callback Discord-бота после подтверждения пользователем:
-api.extensions().approve(ticketId);
-```
-
-Для login/TOTP policy вызывается в фазе `CREDENTIAL_VERIFIED`: неправильный пароль или код не создаёт запрос в Discord. Пока ticket ожидает решения, игрок остаётся на auth-сервере и видит chat/actionbar/bossbar. После `approve(ticketId)` безопасное продолжение автоматически завершает уже проверенную попытку и переводит игрока на backend. Повторно вводить пароль не нужно.
-
-Ticket имеет TTL и привязан к игроку, имени, операции, фазе и generation сессии. Пароль, TOTP-код и recovery-коды не сохраняются. Старый ticket после переподключения не завершит новую сессию. Для отказа используется `deny(ticketId)`, а `VerificationResolvedEvent` сообщает результат.
-
-Каждый display имеет строковый ID. Повторный вызов с тем же UUID и ID продолжает управлять существующим объектом, а не создаёт новый:
-
-```java
-BossBarHandle bar = kernel.display().bossBar(
-    playerUuid,
-    "social:verification",
-    new BossBarOptions(
-        "Ожидание Discord",
-        1.0f,
-        BossBarColor.PURPLE,
-        BossBarOverlay.NOTCHED_10,
-        false, false, false,
-        Duration.ZERO // работает до явного удаления
-    )
-);
-
-bar.progress(0.75f);
-bar.text("Подтвердите вход");
-bar.color(BossBarColor.YELLOW);
-bar.animateProgress(0.0f, Duration.ofMinutes(5), Easing.LINEAR);
-
-// Получить и продолжить управление из другого места:
-kernel.display().findBossBar(playerUuid, "social:verification")
-    .ifPresent(existing -> existing.color(BossBarColor.GREEN));
-
-// Оба варианта отправляют реальное удаление клиенту:
-bar.close();
-kernel.display().removeBossBar(playerUuid, "social:verification");
-```
-
-`ActionBarHandle` позволяет менять текст, частоту повторной отправки и lifetime. `TitleHandle` управляет title/subtitle, fade-in, stay, fade-out и интервалом повтора. `BossBarHandle` управляет названием, progress, цветом, overlay, флагами, анимацией увеличения/уменьшения, паузой и lifetime. `Duration.ZERO` означает работу до явного `close/remove`.
-
-Velocity использует Adventure API. BungeeCord отправляет обычный proxy `BossBar` packet напрямую через соединение игрока. Display API никак не связан с PicoLimbo; Limbo остаётся только отдельным сервером-маршрутом.
-
-Обработчики событий вызываются в потоке, завершившем операцию pnAuth; для обращения к API конкретной платформы переключитесь на её scheduler.
-
-Архитектурный поток выглядит так: нативное событие прокси → `AuthLifecycleCoordinator` → `AuthService`/политики → типизированное решение и domain event → тонкий адаптер BungeeCord или Velocity. Новые правила добавляются в `shared`, поэтому платформы не должны реализовывать их повторно.
-
-Не передавайте наружу хеши паролей, TOTP-секреты или recovery-коды. Публичный `AuthUser` содержит только безопасные сведения об аккаунте.
-
-### Platform and player API
-
-Расширения получают игроков только через pnAuth и не зависят от классов Bungee, Velocity или Bukkit:
-
-```java
-PnPlatform platform = kernel.platform();
-
-platform.player(playerId).ifPresent(player -> {
-    player.sendMessage("Обычный текст");
-    player.sendMessage(Component.text("Adventure component", NamedTextColor.GREEN));
-    player.sendMessages(List.of(
-        Component.text("Первая строка"),
-        Component.text("Вторая строка")
-    ));
-
-    String ip = player.ipAddress();
-    Optional<String> server = player.currentServer();
-});
-```
-
-`PnPlayer` также предоставляет permissions, disconnect, display, dialogs и player-bound scheduler. На Folia player-bound задачи используют entity scheduler, а общие задачи — global region scheduler.
-
-Именованные задачи хранятся в общем реестре. Повторная регистрация того же `owner + taskId + playerId` отменяет старую задачу:
-
-```java
-TaskHandle reminder = platform.tasks().repeating(
-    "discord-extension",
-    "verification-reminder",
-    player,
-    Duration.ZERO,
-    Duration.ofSeconds(2),
-    () -> player.sendMessage(Component.text("Подтвердите вход в Discord"))
-);
-
-platform.tasks().find("discord-extension", "verification-reminder", player.uniqueId());
-platform.tasks().cancel("discord-extension", "verification-reminder", player.uniqueId());
-platform.tasks().cancelAll("discord-extension");
-```
-
-При выходе игрока pnAuth автоматически закрывает его dialogs/display и отменяет все player-scoped tasks.
-
-`PlayerDialog` повторяет нативную schema Minecraft: общий `DialogLayout`, типы `notice`, `confirmation`, `multi_action`, `server_links`, `dialog_list`; body `plain_message`/`item`; inputs `text`, `boolean`, `single_option`, `number_range`; static и dynamic actions, `exit_action`, columns/button width и все три `after_action`. `response()` ожидает первый ответ, а `onResponse(...)` принимает весь поток submit-событий для `after_action=none`.
-
-На Paper/Folia pnAuth строит тот же inline registry dialog и отправляет `WrapperPlayServerShowDialog` через PacketEvents, принимает `WrapperPlayClientCustomClickAction`, декодирует значения и безопасно очищает окно пакетом `WrapperPlayServerClearDialog`. Это тот же transport layer, который используется на обеих прокси-платформах; элементы формы никогда не отбрасываются молча.
-
-Для standalone Paper/Folia раздел `paper` в `config.yml` задаёт auth-точку телепортации (`world`, `x/y/z`, `yaw/pitch`) и независимые ограничения `movement`, `chat`, `commands`, `interaction`, `breaking`, `placing`, `inventory`.
-
-Один универсальный JAR содержит адаптеры BungeeCord, Velocity, Paper и Folia. Paper/Folia регистрируют тот же набор команд и aliases, что proxy-версии; мир, chat, inventory и посторонние команды блокируются до успешной авторизации. Базовая совместимость — Java 17 и Paper/Folia 1.20.4+, а нативные возможности более новых клиентов включаются через capability adapters.
+`ExtensionKernel` объединяет доступ к событиям, библиотечному `ServiceManager`,
+display, окружению и auth policy hooks. Для собственного сервиса используйте
+`module.services.register(MyService::class.java, implementation, priority)`;
+для получения — `module.services.require(MyService::class.java)`. Регистрации
+принадлежат модулю расширения и удаляются при его закрытии.
 
 ## Сборка и проверка
 
+Для локальной dev.11 сначала выполните `gradlew.bat publishToMavenLocal` в pnLibrary,
+затем в pnAuth:
+
 ```powershell
-./gradlew.bat test
-./gradlew.bat clean dist
+./gradlew.bat clean test dist
 ```
 
 Итоговый универсальный JAR появится в `build/dist/`.
 
 ### Тюнинг производительности
 
-По умолчанию `AuthService` выполняет операции авторизации в пуле воркеров (минимум 2 потока, обычно = числу CPU).
-Для больших сетей вы можете переопределить размер пула через системное свойство JVM:
+В плагине операции выполняются задачами pnLibrary; pnAuth ограничивает число ожидающих
+операций. Свойство ниже задаёт бюджет активных работников в этом лимите, а при
+автономном использовании `AuthService` — размер его собственного пула (1–64):
 
 ```text
 -Dpnauth.workerThreads=8
