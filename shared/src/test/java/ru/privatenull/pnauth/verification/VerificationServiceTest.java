@@ -57,9 +57,12 @@ class VerificationServiceTest {
             AtomicBoolean blockSwitchToVk = new AtomicBoolean(false);
             List<String> boundProviders = new ArrayList<>();
             List<VerificationEndReason> completedReasons = new ArrayList<>();
+            List<String> startedProviders = new ArrayList<>();
             CountDownLatch completedLatch = new CountDownLatch(1);
             CountDownLatch authenticatedLatch = new CountDownLatch(1);
 
+            service.events().subscribe(ru.privatenull.pnauth.event.VerificationStartedEvent.class, event ->
+                    startedProviders.add(event.binding().providerId()));
             service.events().subscribe(ru.privatenull.pnauth.event.UserAuthenticatedEvent.class, event -> {
                 if (event.cause() == ru.privatenull.pnauth.event.UserAuthenticatedEvent.Cause.PASSWORD) {
                     authenticatedLatch.countDown();
@@ -117,7 +120,7 @@ class VerificationServiceTest {
                 }
 
                 @Override
-                public void start(VerificationRequest request) {
+                public void verify(VerificationRequest request) {
                     request.set("tg_message_id", "msg-777");
                 }
 
@@ -131,7 +134,7 @@ class VerificationServiceTest {
                 }
 
                 @Override
-                public void onFinished(VerificationRequest request, VerificationEndReason reason) {
+                public void onClose(VerificationRequest request, VerificationEndReason reason) {
                     msgIdOnFinish.set(request.get("tg_message_id").orElse(null));
                     providerEndReason.set(reason);
                 }
@@ -153,6 +156,7 @@ class VerificationServiceTest {
             assertEquals("msg-777", msgIdOnFinish.get());
             assertEquals(VerificationEndReason.APPROVED, providerEndReason.get());
             assertEquals(List.of(VerificationEndReason.APPROVED), completedReasons);
+            assertEquals(List.of("telegram"), startedProviders);
             assertFalse(verification.findRequest(activeReq.requestId()).isPresent());
 
             // Unbind cleans up

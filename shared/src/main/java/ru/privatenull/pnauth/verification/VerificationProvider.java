@@ -9,20 +9,20 @@ public interface VerificationProvider {
     /** Unique lowercase-friendly identifier of this verification method (for example {@code "telegram"}). */
     String id();
 
-    /** Human-readable display name shown in prompts and UIs. */
+    /** Human-readable display name shown in UIs or commands. */
     default String displayName() {
         return id();
     }
 
-    /** Starts verification for the supplied active request (for example sending a bot button or code). */
-    void start(VerificationRequest request);
+    /** Sends a verification challenge to the user for the supplied active request. */
+    void verify(VerificationRequest request);
 
     /** Handles a one-time code entered by the player via {@link VerificationService#submitCode}. */
     default void onCodeInput(VerificationRequest request, String code) {
     }
 
-    /** Called once the verification request finishes (approved, denied, timed out, quit, or cancelled). */
-    default void onFinished(VerificationRequest request, VerificationEndReason reason) {
+    /** Called when the verification request ends (approved, denied, timed out, quit, or cancelled). */
+    default void onClose(VerificationRequest request, VerificationEndReason reason) {
     }
 
     /** Maximum wait duration before an unconfirmed request expires automatically. */
@@ -30,8 +30,13 @@ public interface VerificationProvider {
         return Duration.ofMinutes(2);
     }
 
-    /** Prompt displayed to the player while waiting for verification. */
-    default String prompt(VerificationBinding binding) {
-        return "Verification required: " + displayName();
+    /**
+     * Optional built-in ActionBar/BossBar text shown while waiting.
+     *
+     * <p>Defaults to empty string so addons have full control over chat messages, titles, or custom BossBars
+     * via {@link ru.privatenull.pnauth.event.VerificationStartedEvent}.
+     */
+    default String waitingMessage(VerificationBinding binding) {
+        return "";
     }
 }

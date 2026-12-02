@@ -9,6 +9,7 @@ import ru.privatenull.pnauth.cluster.ClusterEvent;
 import ru.privatenull.pnauth.event.PreVerificationBindEvent;
 import ru.privatenull.pnauth.event.VerificationBoundEvent;
 import ru.privatenull.pnauth.event.VerificationCompletedEvent;
+import ru.privatenull.pnauth.event.VerificationStartedEvent;
 import ru.privatenull.pnauth.event.VerificationUnboundEvent;
 import ru.privatenull.pnauth.extension.AuthChallenge;
 import ru.privatenull.pnauth.extension.AuthOperation;
@@ -305,12 +306,10 @@ public final class DefaultVerificationService implements VerificationService, Au
 
             UUID requestId = UUID.randomUUID();
             Duration timeout = localProvider != null ? localProvider.defaultTimeout() : Duration.ofMinutes(2);
-            String prompt = localProvider != null
-                    ? localProvider.prompt(binding)
-                    : "Verification required (" + binding.providerId() + ")";
+            String prompt = localProvider != null ? localProvider.waitingMessage(binding) : "";
             boolean remoteOnHub = (localProvider == null);
 
-            return AuthPolicyDecision.challenge(prompt, timeout, authChallenge ->
+            return AuthPolicyDecision.challenge(prompt != null ? prompt : "", timeout, authChallenge ->
                     startProxyRequest(requestId, context, binding, localProvider, remoteOnHub, authChallenge)
             );
         });
@@ -378,6 +377,16 @@ public final class DefaultVerificationService implements VerificationService, Au
                 null
         );
         registerActiveRequest(request);
+        if (events != null) {
+            events.callEvent(new VerificationStartedEvent(
+                    requestId,
+                    request.uniqueId(),
+                    request.username(),
+                    binding,
+                    request.operation(),
+                    request.expiresAt()
+            ));
+        }
 
         if (remoteOnHub) {
             Map<String, String> payload = new LinkedHashMap<>();
@@ -394,7 +403,7 @@ public final class DefaultVerificationService implements VerificationService, Au
             scheduleHubStateFallbackPoll(request);
         } else {
             try {
-                localProvider.start(request);
+                localProvider.verify(request);
             } catch (Throwable failure) {
                 request.deny("Verification provider failed: " + failure.getMessage());
             }
@@ -444,7 +453,7 @@ public final class DefaultVerificationService implements VerificationService, Au
         scheduleHubTimeout(hubRequest);
 
         try {
-            provider.start(hubRequest);
+            provider.verify(hubRequest);
         } catch (Throwable failure) {
             hubRequest.deny("Verification provider failed: " + failure.getMessage());
         }
@@ -856,7 +865,7 @@ public final class DefaultVerificationService implements VerificationService, Au
 
             if (provider != null) {
                 try {
-                    provider.onFinished(this, reason);
+                    provider.onClose(this, reason);
                 } catch (Throwable ignored) {
                 }
             }

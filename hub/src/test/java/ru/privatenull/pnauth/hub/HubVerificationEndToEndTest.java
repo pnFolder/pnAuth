@@ -99,13 +99,13 @@ class HubVerificationEndToEndTest {
                         }
 
                         @Override
-                        public void start(VerificationRequest request) {
+                        public void verify(VerificationRequest request) {
                             hubReqRef.set(request);
                             hubPromptLatch.countDown();
                         }
 
                         @Override
-                        public void onFinished(VerificationRequest request, VerificationEndReason reason) {
+                        public void onClose(VerificationRequest request, VerificationEndReason reason) {
                             hubEndReason.set(reason);
                             hubFinishedLatch.countDown();
                         }
