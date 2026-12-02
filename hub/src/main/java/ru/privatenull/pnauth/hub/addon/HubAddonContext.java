@@ -1,10 +1,13 @@
 package ru.privatenull.pnauth.hub.addon;
 
 import com.sun.net.httpserver.HttpHandler;
+import org.pnfolder.pnlibrary.api.config.ConfigScope;
+import org.pnfolder.pnlibrary.api.config.ManagedConfig;
 import ru.privatenull.pnauth.api.AddonStorage;
 import ru.privatenull.pnauth.api.AuthClusterApi;
 import ru.privatenull.pnauth.api.ClusterMessenger;
 import ru.privatenull.pnauth.cluster.ClusterEvent;
+import ru.privatenull.pnauth.config.AddonConfigs;
 import ru.privatenull.pnauth.verification.VerificationService;
 
 import java.nio.file.Path;
@@ -13,6 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Runtime context provided to each {@link HubAddon} enabled inside {@code pnAuth Hub}.
@@ -25,6 +29,14 @@ public interface HubAddonContext {
 
     /** Returns this addon's dedicated configuration and data directory under {@code addons/<id>/}. */
     Path dataFolder();
+
+    /** Returns the pnLibrary {@link ConfigScope} bound to {@link #dataFolder()}. */
+    ConfigScope configs();
+
+    /** Registers a reloadable YAML configuration file inside {@link #dataFolder()} using pnAuth conventions. */
+    default <T> ManagedConfig<T> config(String fileName, Class<T> type, Supplier<T> defaults) {
+        return AddonConfigs.registerYaml(configs(), fileName, type, defaults);
+    }
 
     /** Returns an asynchronous {@link AddonStorage} view backed directly by Hub's SQL repository. */
     AddonStorage addonStorage(String namespace);

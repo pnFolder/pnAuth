@@ -2,6 +2,8 @@ package ru.privatenull.pnauth.hub;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.pnfolder.pnlibrary.api.config.ConfigComment;
+import org.pnfolder.pnlibrary.api.config.ManagedConfig;
 import ru.privatenull.pnauth.api.AddonStorage;
 import ru.privatenull.pnauth.api.AuthClusterApi;
 import ru.privatenull.pnauth.cluster.ClusterEvent;
@@ -84,8 +86,11 @@ class HubAddonIntegrationTest {
                 }
 
                 @Override
-                public void onEnable(HubAddonContext context) {
+                public void onEnable(HubAddonContext context) throws Exception {
                     addonDirRef.set(context.dataFolder());
+                    ManagedConfig<TestBotConfig> cfg = context.config("config.yml", TestBotConfig.class, TestBotConfig::new);
+                    TestBotConfig loaded = cfg.loadValue();
+                    assertEquals("default-bot", loaded.botUsername);
                     AddonStorage storage = context.addonStorage("twofa");
                     context.subscribe("2fa:request", event -> {
                         Optional<HubAccountInfo> account = context.findAccount(event.playerId());
@@ -165,6 +170,13 @@ class HubAddonIntegrationTest {
             }
             assertTrue(disabled.get());
             assertTrue(addonDirRef.get().endsWith(Path.of("addons", "twofa")));
+            assertTrue(java.nio.file.Files.exists(addonDirRef.get().resolve("config.yml")));
+            assertTrue(java.nio.file.Files.readString(addonDirRef.get().resolve("config.yml")).contains("bot-username"));
         }
+    }
+
+    public static class TestBotConfig {
+        @ConfigComment("Имя Telegram-бота для 2FA.")
+        public String botUsername = "default-bot";
     }
 }

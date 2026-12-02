@@ -6,6 +6,7 @@ plugins {
 dependencies {
     implementation "io.github.pnfolder:pnlibrary-common:${rootProject.ext.pnLibraryVersion}"
     implementation "io.github.pnfolder:pnlibrary-api:${rootProject.ext.pnLibraryVersion}"
+    implementation "io.github.pnfolder:pnlibrary-config:${rootProject.ext.pnLibraryVersion}"
 
     implementation project(':shared')
     implementation 'net.elytrium:serializer:1.1.1'

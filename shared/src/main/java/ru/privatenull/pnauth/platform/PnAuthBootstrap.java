@@ -376,13 +376,13 @@ public class PnAuthBootstrap implements AutoCloseable {
                 AuthMessages messages;
                 ConfigScope configScope = environment.module().getConfigs();
                 if (configScope != null) {
-                    messages = new AuthMessagesConfiguration(
+                    messages = AuthMessagesConfiguration.loadOrReload(
                         configScope,
                         dataFolder,
                         config.locale(),
                         config.messageFormat(),
                         logger.with("component", "messages-config")
-                    ).load();
+                    );
                 } else {
                     messages = AuthMessages.load(
                         dataFolder.resolve("messages"),

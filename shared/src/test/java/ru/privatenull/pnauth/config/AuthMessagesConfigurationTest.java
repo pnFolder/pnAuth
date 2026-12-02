@@ -51,6 +51,18 @@ class AuthMessagesConfigurationTest {
             AuthMessages reloaded = cfg.reload(MessageFormat.MINI_MESSAGE);
             assertTrue(reloaded.text("verification.waiting-title").contains("Проверьте бота"));
             assertEquals("pnauth-test", cfg.document().getId().getPlugin().getValue());
+
+            // Simulates /auth reload invoking loadOrReload on the same ConfigScope without duplicate registration
+            AuthMessages viaBootstrapFirst = AuthMessagesConfiguration.loadOrReload(
+                    service.scope(this), dir, "en", MessageFormat.MINI_MESSAGE, null
+            );
+            assertTrue(viaBootstrapFirst.text("verification.waiting-title").contains("Confirm your login"));
+            Path enFile = dir.resolve("messages/messages_en.yml");
+            Files.writeString(enFile, Files.readString(enFile).replace("Confirm your login", "Approve in Telegram"));
+            AuthMessages viaBootstrapReload = AuthMessagesConfiguration.loadOrReload(
+                    service.scope(this), dir, "en", MessageFormat.MINI_MESSAGE, null
+            );
+            assertTrue(viaBootstrapReload.text("verification.waiting-title").contains("Approve in Telegram"));
         } finally {
             service.close();
         }

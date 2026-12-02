@@ -32,25 +32,64 @@ public class AuthMessagesYamlConfig {
     @ConfigComment("Строки справки по командам авторизации.")
     public List<String> help = List.of();
 
+    @ConfigComment("Шаблоны использования команд для игроков.")
     public Usage usage = new Usage();
+
+    @ConfigComment("Подсказки статуса в ActionBar/BossBar и при входе.")
     public Prompt prompt = new Prompt();
+
+    @ConfigComment("Ответы на команды регистрации, входа, смены пароля и 2FA.")
     public Result result = new Result();
+
+    @ConfigComment("Сообщения внешней 2FA-верификации (Telegram, Discord, VK).")
     public Verification verification = new Verification();
+
+    @ConfigComment("Тексты статуса для команды /status.")
     public Status status = new Status();
+
+    @ConfigComment("Сообщения отказов доступа и сетевых ограничений на прокси.")
     public Access access = new Access();
+
+    @ConfigComment("Административные команды (/auth ...).")
     public Admin admin = new Admin();
+
+    @ConfigComment("Сообщение кика после команды /logout.")
     public Disconnect logout = new Disconnect();
+
+    @ConfigComment("Сообщение кика после удаления аккаунта (/unregister).")
     public Disconnect unregister = new Disconnect();
+
+    @ConfigComment("Сообщения настройки и подсказок встроенного TOTP.")
     public Totp totp = new Totp();
+
+    @ConfigComment("Тексты диалоговых окон (PacketEvents dialogs).")
     public Dialog dialog = new Dialog();
+
+    @ConfigComment("Напоминания о входе или регистрации.")
     public Reminder reminder = new Reminder();
+
+    @ConfigComment("Сообщение кика при истечении времени авторизации.")
     public Kick kick = new Kick();
+
+    @ConfigComment("Тексты заголовков и индикаторов ожидания.")
     public Display display = new Display();
+
+    @ConfigComment("Сообщения интерактивной капчи.")
     public Captcha captcha = new Captcha();
+
+    @ConfigComment("Сообщение об успешной авторизации.")
     public Auth auth = new Auth();
+
+    @ConfigComment("Формат объявления для /auth broadcast.")
     public Broadcast broadcast = new Broadcast();
+
+    @ConfigComment("Основные заголовки Title при входе, регистрации и ошибках.")
     public Screen title = new Screen();
+
+    @ConfigComment("Подзаголовки Title при входе, регистрации и ошибках.")
     public Screen subtitle = new Screen();
+
+    @ConfigComment("Служебные сообщения перезагрузки конфигурации.")
     public ConfigSection config = new ConfigSection();
 
     public static AuthMessagesYamlConfig forLocale(String locale) {

@@ -1,6 +1,9 @@
 package ru.privatenull.pnauth.hub.addon;
 
 import com.sun.net.httpserver.HttpHandler;
+import org.pnfolder.pnlibrary.api.config.ConfigScope;
+import org.pnfolder.pnlibrary.config.YamlConfigurations;
+import org.pnfolder.pnlibrary.spi.platform.plugin.PlatformOwnership;
 import ru.privatenull.pnauth.api.AddonStorage;
 import ru.privatenull.pnauth.api.AuthClusterApi;
 import ru.privatenull.pnauth.api.ClusterMessenger;
@@ -53,6 +56,7 @@ public final class HubAddonManager implements AutoCloseable {
     private final List<HubAddon> addons = new ArrayList<>();
     private final List<AutoCloseable> subscriptions = new ArrayList<>();
     private final List<URLClassLoader> loaders = new ArrayList<>();
+    private final List<YamlConfigurations> configServices = new ArrayList<>();
     private boolean started;
 
     public HubAddonManager(Path addonsDirectory, AuthRepository repository, HubHttpServer server) {
@@ -147,7 +151,19 @@ public final class HubAddonManager implements AutoCloseable {
             String id = validateId(addon.id());
             Path folder = addonsDirectory.resolve(id);
             Files.createDirectories(folder);
-            addon.onEnable(new ContextImpl(id, folder));
+            YamlConfigurations yamlService = new YamlConfigurations(new PlatformOwnership() {
+                @Override
+                public Path ownerDataFolder(Object owner) {
+                    return folder;
+                }
+
+                @Override
+                public Map<String, String> ownerDetails(Object owner) {
+                    return Map.of("id", id);
+                }
+            });
+            configServices.add(yamlService);
+            addon.onEnable(new ContextImpl(id, folder, yamlService.scope(addon)));
         }
     }
 
@@ -188,6 +204,13 @@ public final class HubAddonManager implements AutoCloseable {
             }
         }
         loaders.clear();
+        for (YamlConfigurations yamlService : configServices) {
+            try {
+                yamlService.close();
+            } catch (Throwable ignored) {
+            }
+        }
+        configServices.clear();
     }
 
     private static String validateId(String id) {
@@ -210,15 +233,22 @@ public final class HubAddonManager implements AutoCloseable {
     private final class ContextImpl implements HubAddonContext {
         private final String addonId;
         private final Path folder;
+        private final ConfigScope configScope;
 
-        private ContextImpl(String addonId, Path folder) {
+        private ContextImpl(String addonId, Path folder, ConfigScope configScope) {
             this.addonId = addonId;
             this.folder = folder;
+            this.configScope = configScope;
         }
 
         @Override
         public Path dataFolder() {
             return folder;
+        }
+
+        @Override
+        public ConfigScope configs() {
+            return configScope;
         }
 
         @Override
