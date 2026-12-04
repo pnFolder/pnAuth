@@ -3,7 +3,7 @@ package ru.privatenull.pnauth.ui;
 import net.kyori.adventure.identity.Identity;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.pnfolder.pnlibrary.api.audience.AudienceExtensions;
 import org.pnfolder.pnlibrary.api.audience.OnlinePlayer;
 import org.pnfolder.pnlibrary.api.commands.CommandRegistration;
@@ -17,16 +17,18 @@ import ru.privatenull.pnauth.api.AuthStatus;
 import ru.privatenull.pnauth.command.AuthCommandRequest;
 import ru.privatenull.pnauth.command.AuthCommandService;
 import ru.privatenull.pnauth.config.settings.FeatureSettings;
-import ru.privatenull.pnauth.config.settings.ProcessingTitleSettings;
 import ru.privatenull.pnauth.dialog.AuthDialogFormFactory;
 import ru.privatenull.pnauth.dialog.CustomActionTransport;
 import ru.privatenull.pnauth.dialog.DialogHandle;
-import ru.privatenull.pnauth.display.ProcessingTitleAnimation;
+import ru.privatenull.pnauth.display.Screen;
+import ru.privatenull.pnauth.display.ScreenAnimation;
 import ru.privatenull.pnauth.display.handle.TitleHandle;
 import ru.privatenull.pnauth.display.model.TitleOptions;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
+import ru.privatenull.pnauth.platform.CaptchaMapView;
+import ru.privatenull.pnauth.security.CaptchaGuard;
 import ru.privatenull.pnauth.security.ClickCaptchaService;
 
 import java.time.Duration;
@@ -34,7 +36,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 
 /**
@@ -42,15 +43,17 @@ import java.util.function.Predicate;
  * AuthEnvironment modules only forward native player events and the internal command.
  */
 public class AuthUiCoordinator implements AutoCloseable {
-    private static final String UI_COMMAND = "/pnauthui";
+    private static final String UI_COMMAND = "/" + ru.privatenull.pnauth.command.UiCommand.NAME;
+    private static final String ANSWER_COMMAND = ru.privatenull.pnauth.command.CommandRoots.CAPTCHA;
+    private static final String CAPTCHA_TITLE_ID = "pnauth:captcha";
     private static final String OPEN_DIALOG_ACTION = "pnauth:open_dialog";
     private static final String PROCESSING_TITLE_ID = "pnauth:password-result";
+    /** Меньше этого title проверки не показывается, даже если пароль проверился сразу. */
 
     private final AuthApi auth;
     private final AuthCommandService commands;
     private final AuthMessages messages;
     private final FeatureSettings features;
-    private final ProcessingTitleSettings processingTitle;
     private final int maxPasswordLength;
     private final Predicate<String> authServer;
     private final AuthEnvironment platform;
@@ -62,6 +65,14 @@ public class AuthUiCoordinator implements AutoCloseable {
     private final ConcurrentHashMap<UUID, DialogHandle> dialogs = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Integer> protocols = new ConcurrentHashMap<>();
     private final CommandRegistration commandRegistration;
+    private final CommandRegistration answerRegistration;
+    private final java.util.Set<UUID> holdingMap = ConcurrentHashMap.newKeySet();
+    private volatile CaptchaMapView mapView;
+    private volatile AutoCloseable chatCapture;
+    private final CaptchaGuard guard;
+    private final Map<UUID, String[]> captchaVisitors = new ConcurrentHashMap<>();
+    private volatile java.util.function.Function<UUID, String> addresses = id -> null;
+    private volatile java.util.function.BiConsumer<UUID, Component> disconnect;
     private final AutoCloseable actionRegistration;
 
     public AuthUiCoordinator(
@@ -69,7 +80,6 @@ public class AuthUiCoordinator implements AutoCloseable {
         AuthCommandService commands,
         AuthMessages messages,
         FeatureSettings features,
-        ProcessingTitleSettings processingTitle,
         int maxPasswordLength,
         Predicate<String> authServer,
         AuthEnvironment platform,
@@ -79,21 +89,202 @@ public class AuthUiCoordinator implements AutoCloseable {
         this.commands = commands;
         this.messages = messages;
         this.features = features;
-        this.processingTitle = processingTitle;
         this.maxPasswordLength = maxPasswordLength;
         this.authServer = authServer;
         this.platform = platform;
         this.renderer = renderer;
         this.logger = platform.getModule().getLogger().with("component", "auth-ui");
         this.captcha = new ClickCaptchaService(features.captcha());
-        this.commandRegistration = platform.getModule().registerCommand("pnauthui", command ->
+        this.guard = new CaptchaGuard(features.captcha().protection(), java.time.Clock.systemUTC());
+        if (auth instanceof ru.privatenull.pnauth.service.AuthService service) {
+            guard.share(service.limits());
+        }
+        commands.captchaGuard(guard);
+        commands.passwordGate(playerId -> {
+            if (allowAuthenticationCommand(playerId)) {
+                return true;
+            }
+            requestCaptcha(playerId);
+            return false;
+        });
+        commands.progress(this::checking);
+        this.commandRegistration = platform.getModule().registerCommand(ru.privatenull.pnauth.command.UiCommand.NAME, command ->
             command.playerOnly().acceptsExtraArguments().executes(context ->
                 context.getSender().get(Identity.UUID).ifPresent(id -> handleCommand(id, context.getArguments()))
+            )
+        );
+        this.answerRegistration = platform.getModule().registerCommand(ANSWER_COMMAND, command ->
+            command.playerOnly().acceptsExtraArguments().executes(context ->
+                context.getSender().get(Identity.UUID).ifPresent(id -> handleAnswer(id, context.getArguments()))
             )
         );
         this.actionRegistration = (platform.getDialogs() instanceof CustomActionTransport transport)
             ? transport.onAction(OPEN_DIALOG_ACTION, (playerId, payload) -> dispatchOpenAction(playerId))
             : null;
+    }
+
+    /** Пароль из чата или команды: «Проверяем пароль», потом подтверждение. Окно входа рисует это само. */
+    private java.util.function.Consumer<Boolean> checking(UUID playerId) {
+        OnlinePlayer player = player(playerId);
+        if (player == null || submissions.containsKey(playerId)) {
+            return success -> { };
+        }
+        try {
+            // Крупная надпись этапа обновляется каждую секунду и перекрыла бы проверку.
+            messages.steps().pause(playerId, true);
+            // Код 2FA проверяется со своей надписью.
+            ProcessingFeedback feedback = startProcessing(player,
+                auth.status(playerId) == AuthStatus.TOTP_PENDING ? "processing-code" : "processing");
+            return success -> {
+                messages.steps().pause(playerId, false);
+                if (!success) {
+                    ru.privatenull.pnauth.flow.ScreenPacing.forget(playerId);
+                }
+                if (feedback == null) {
+                    return;
+                }
+                // На прокси приветствие покажет переход на сервер, когда «Проверяем» отстоит своё.
+                if (success && platform.getProxy() != null) {
+                    java.time.Duration left = ru.privatenull.pnauth.flow.ScreenPacing.checkingLeft(playerId);
+                    java.util.concurrent.CompletableFuture.delayedExecutor(left.toMillis(),
+                        java.util.concurrent.TimeUnit.MILLISECONDS).execute(feedback::release);
+                    return;
+                }
+                feedback.release();
+                if (success && player(playerId) != null) {
+                    showResult(playerId, messages.screen("login-success", Map.of()), true);
+                }
+            };
+        } catch (RuntimeException failure) {
+            messages.steps().pause(playerId, false);
+            logger.debug("Could not show the password check screen", failure);
+            return success -> { };
+        }
+    }
+
+    /** Без этого капча картинкой заменяется капчей в чате. */
+    public void mapView(CaptchaMapView view) {
+        this.mapView = view;
+    }
+
+    /** Откуда брать IP игрока и как его отключать: нужно для блокировки за подбор капчи. */
+    public void connection(java.util.function.Function<UUID, String> addresses,
+                           java.util.function.BiConsumer<UUID, Component> disconnect) {
+        this.addresses = addresses;
+        this.disconnect = disconnect;
+    }
+
+    /** Перехватчик чата, который нужно снять вместе с координатором. */
+    public void chatCapture(AutoCloseable capture) {
+        this.chatCapture = capture;
+    }
+
+    /**
+     * Сообщение игрока в чат. Пока он проходит капчу, это ответ на неё: возвращает true,
+     * и сообщение никуда дальше идти не должно.
+     */
+    public boolean answerFromChat(UUID playerId, String message) {
+        if (message.startsWith("/")) {
+            return false;
+        }
+        if (!requiresCaptcha(playerId)) {
+            return passwordFromChat(playerId, message);
+        }
+        OnlinePlayer player = player(playerId);
+        // Чат приходит из сетевого потока, а дальше могут открываться окна.
+        schedule(player, Duration.ZERO, null, () -> handleAnswer(playerId, List.of(message.replace(" ", ""))));
+        return true;
+    }
+
+    /** Первый ввод пароля при регистрации из чата, пока ждём повтор. */
+    private final java.util.Map<UUID, String> chatPasswords = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Пока первый пароль проверяется (в том числе по базам утечек), следующие сообщения не принимаются. */
+    private final java.util.Set<UUID> checkingPasswords = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * Пароль или код 2FA, написанные прямо в чат. Возвращает true, если сообщение забрано:
+     * тогда оно не уходит ни на сервер, ни другим игрокам.
+     */
+    private boolean passwordFromChat(UUID playerId, String message) {
+        if (commands.commandSettings() == null || !commands.commandSettings().passwordInChat()
+            || auth.isAuthenticated(playerId)) {
+            return false;
+        }
+        AuthStatus status = auth.status(playerId);
+        if (status != AuthStatus.UNREGISTERED && status != AuthStatus.UNAUTHENTICATED && status != AuthStatus.TOTP_PENDING) {
+            return false;
+        }
+        OnlinePlayer player = player(playerId);
+        if (player == null || !onAuthServer(player)) {
+            return false;
+        }
+        List<String> words = List.of(message.trim().split("\\s+"));
+        schedule(player, Duration.ZERO, null, () -> submitFromChat(player, status, words));
+        return true;
+    }
+
+    private void submitFromChat(OnlinePlayer player, AuthStatus status, List<String> words) {
+        UUID playerId = player.getUniqueId();
+        String command;
+        List<String> arguments;
+        if (status == AuthStatus.TOTP_PENDING) {
+            command = "totp";
+            arguments = List.of("verify", String.join("", words));
+        } else if (status == AuthStatus.UNAUTHENTICATED) {
+            command = "login";
+            arguments = List.of(String.join(" ", words));
+        } else if (!features.repeatPasswordWhenRegister()) {
+            command = "register";
+            arguments = List.of(String.join(" ", words));
+        } else {
+            command = "register";
+            if (checkingPasswords.contains(playerId)) {
+                return;
+            }
+            String first = chatPasswords.remove(playerId);
+            if (words.size() == 2) {
+                arguments = words;
+            } else if (first == null) {
+                askRepeat(player, status, String.join(" ", words));
+                return;
+            } else {
+                arguments = List.of(first, String.join(" ", words));
+            }
+            messages.steps().repeating(playerId, false);
+        }
+        commands.executeFromChat(new ru.privatenull.pnauth.command.AuthCommandRequest(playerId, AudienceExtensions.name(player),
+                command, arguments, permission -> AudienceExtensions.hasPermission(player, permission)))
+            .thenAccept(output -> output.forEach(line -> player.sendMessage(renderer.renderText(line))))
+            .exceptionally(error -> {
+                logger.with("player", playerId).error("Password from chat failed", error);
+                return null;
+            });
+    }
+
+    /** Первый пароль: сначала проверяем, и только годный просим повторить. */
+    private void askRepeat(OnlinePlayer player, AuthStatus status, String password) {
+        UUID playerId = player.getUniqueId();
+        String name = AudienceExtensions.name(player);
+        checkingPasswords.add(playerId);
+        commands.checkNewPassword(playerId, name, password).whenComplete((refusal, error) -> {
+            checkingPasswords.remove(playerId);
+            if (error != null) {
+                logger.with("player", playerId).error("Password check failed", error);
+            }
+            if (refusal != null) {
+                player.sendMessage(renderer.renderText(refusal));
+                return;
+            }
+            // Пока шла проверка, игрок мог выйти: пароль за ним не оставляем.
+            if (player(playerId) == null) {
+                return;
+            }
+            chatPasswords.put(playerId, password);
+            messages.steps().repeating(playerId, true);
+            String column = messages.steps().chat(status, name, playerId);
+            player.sendMessage(renderer.renderText(column != null ? column : messages.text("prompt.repeat_password")));
+        });
     }
 
     /** Returns false when the adapter should display the command fallback. */
@@ -130,12 +321,19 @@ public class AuthUiCoordinator implements AutoCloseable {
         boolean isSupported = platform.getDialogs().supported(player);
         boolean useDialog = auth.shouldUseDialog(playerId, protocol, isSupported);
         logger.debug("AuthUiCoordinator.show: supported=" + isSupported + ", shouldUseDialog=" + useDialog + ", protocol=" + protocol);
+        // Капча идёт первой и для командного входа: иначе она перехватывает уже набранную команду.
+        if (!captcha.verified(playerId)) {
+            captchaVisitors.put(playerId, new String[] {addresses.apply(playerId), AudienceExtensions.name(player)});
+            if (kickIfBlocked(playerId)) {
+                return true;
+            }
+            if (!captcha.pending(playerId)) {
+                sendCaptcha(player);
+            }
+            return true;
+        }
         if (!useDialog) {
             return false;
-        }
-        if (!captcha.verified(playerId)) {
-            sendCaptcha(player);
-            return true;
         }
         logger.debug("AuthUiCoordinator.show: calling open() for " + AudienceExtensions.name(player));
         open(player, status, null, session);
@@ -148,13 +346,22 @@ public class AuthUiCoordinator implements AutoCloseable {
 
     public void requestCaptcha(UUID playerId) {
         OnlinePlayer player = player(playerId);
-        if (player != null && requiresCaptcha(playerId)) {
-            sendCaptcha(player);
+        if (player != null && requiresCaptcha(playerId) && !kickIfBlocked(playerId)) {
+            // Действующее задание не меняется: иначе его можно было бы перебирать без счёта.
+            if (captcha.pending(playerId)) {
+                sendTypeHint(player);
+            } else {
+                sendCaptcha(player);
+            }
         }
     }
 
     private void handleCommand(UUID playerId, List<String> args) {
         OnlinePlayer player = player(playerId);
+        if (player != null && args.size() == 1 && "view".equalsIgnoreCase(args.get(0))) {
+            switchView(player, playerId);
+            return;
+        }
         if (player == null || !onAuthServer(player) || auth.isAuthenticated(playerId)) {
             return;
         }
@@ -162,28 +369,105 @@ public class AuthUiCoordinator implements AutoCloseable {
             show(playerId, auth.status(playerId), protocols.getOrDefault(playerId, Integer.MAX_VALUE));
             return;
         }
-        if (args.size() != 2 || !"captcha".equalsIgnoreCase(args.get(0))) {
+    }
+
+    /** {@code /captcha ОТВЕТ}; без ответа — другое задание. */
+    private void handleAnswer(UUID playerId, List<String> args) {
+        OnlinePlayer player = player(playerId);
+        if (player == null || !requiresCaptcha(playerId)) {
             return;
         }
-        ClickCaptchaService.Result result = captcha.verify(playerId, args.get(1));
+        if (kickIfBlocked(playerId)) {
+            return;
+        }
+        if (args.isEmpty() || !captcha.pending(playerId)) {
+            String[] visitor = visitor(playerId);
+            if (captcha.pending(playerId) && guard.reroll(visitor[0], visitor[1])) {
+                kickIfBlocked(playerId);
+                return;
+            }
+            sendCaptcha(player);
+            return;
+        }
+        finishCaptcha(player, playerId, captcha.answer(playerId, String.join("", args)));
+    }
+
+    private void finishCaptcha(OnlinePlayer player, UUID playerId, ClickCaptchaService.Result result) {
         if (result == ClickCaptchaService.Result.SUCCESS) {
+            hideMap(playerId);
+            messages.steps().pause(playerId, false);
+            guard.success(visitor(playerId)[0]);
+            captchaVisitors.remove(playerId);
             player.sendMessage(renderer.render("captcha.success"));
-            show(playerId, auth.status(playerId), protocols.getOrDefault(playerId, Integer.MAX_VALUE));
+            messages.play(playerId, "captcha.success", Map.of());
+            AuthStatus next = auth.status(playerId);
+            if (!show(playerId, next, protocols.getOrDefault(playerId, Integer.MAX_VALUE))) {
+                // Диалога не будет: говорим, какую команду вводить дальше.
+                player.sendMessage(renderer.renderText(messages.steps().enabled()
+                    ? messages.welcome(next, AudienceExtensions.name(player), playerId)
+                    : messages.prompt(next)));
+            }
             return;
         }
         String key = switch (result) {
             case INVALID -> "captcha.invalid";
             case EXPIRED -> "captcha.expired";
-            case LOCKED -> "captcha.locked";
             default -> "captcha.invalid";
         };
+        String[] visitor = visitor(playerId);
+        if (result != ClickCaptchaService.Result.EXPIRED && guard.failure(visitor[0], visitor[1])) {
+            kickIfBlocked(playerId);
+            return;
+        }
         player.sendMessage(renderer.render(key));
-        if (result != ClickCaptchaService.Result.INVALID) {
+        messages.play(playerId, key, Map.of());
+        int left = guard.left(visitor[0]);
+        if (left <= 2) {
+            player.sendMessage(renderer.render("captcha.attempts_left", Map.of("count", Integer.toString(left))));
+        }
+        if (result == ClickCaptchaService.Result.INVALID) {
+            // После ошибки задание всегда новое: перебрать ответы к одной картинке нельзя.
+            sendCaptcha(player);
+        } else {
             player.sendMessage(
                 renderer.render("captcha.retry")
                     .clickEvent(ClickEvent.runCommand(UI_COMMAND + " open"))
             );
         }
+    }
+
+    private String[] visitor(UUID playerId) {
+        return captchaVisitors.getOrDefault(playerId, new String[] {addresses.apply(playerId), null});
+    }
+
+    private boolean kickIfBlocked(UUID playerId) {
+        long seconds = guard.blockedSeconds(visitor(playerId)[0]);
+        java.util.function.BiConsumer<UUID, Component> kick = disconnect;
+        NetworkPlayer remote = platform.getProxy() != null ? platform.getProxy().player(playerId) : null;
+        if (seconds <= 0 || remote == null && kick == null) {
+            return false;
+        }
+        captcha.clear(playerId);
+        Component reason = renderer.render("captcha.blocked",
+            Map.of("time", String.format("%d:%02d", seconds / 60, seconds % 60)));
+        if (remote != null) {
+            remote.disconnect(reason);
+        } else {
+            kick.accept(playerId, reason);
+        }
+        return true;
+    }
+
+    /** Выталкивает старую карточку из окна чата и рисует её в другом виде. */
+    private void switchView(OnlinePlayer player, UUID playerId) {
+        messages.views().toggle(playerId);
+        String card = auth.isAuthenticated(playerId) ? null : messages.views().redraw(playerId);
+        if (card == null) {
+            player.sendMessage(renderer.render("view.saved"));
+            return;
+        }
+        player.sendMessage(Component.text("\n".repeat(12)));
+        player.sendMessage(renderer.renderText(card));
     }
 
     public void clear(UUID playerId) {
@@ -194,6 +478,9 @@ public class AuthUiCoordinator implements AutoCloseable {
     }
 
     public void clearSession(UUID playerId) {
+        chatPasswords.remove(playerId);
+        messages.steps().forget(playerId);
+        messages.views().forget(playerId);
         Session removed = sessions.remove(playerId);
         Submission submission = submissions.get(playerId);
         if (submission != null && submission.session == removed && submissions.remove(playerId, submission)) {
@@ -201,7 +488,13 @@ public class AuthUiCoordinator implements AutoCloseable {
                 submission.feedback.close();
             }
         }
+        // Ушёл, не ответив: так нельзя бесконечно выпрашивать задание полегче.
+        String[] visitor = captchaVisitors.remove(playerId);
+        if (visitor != null && captcha.pending(playerId)) {
+            guard.reroll(visitor[0], visitor[1]);
+        }
         captcha.clear(playerId);
+        holdingMap.remove(playerId);
         protocols.remove(playerId);
         clear(playerId);
     }
@@ -221,6 +514,10 @@ public class AuthUiCoordinator implements AutoCloseable {
         protocols.clear();
         try {
             commandRegistration.close();
+            answerRegistration.close();
+            if (chatCapture != null) {
+                chatCapture.close();
+            }
             if (actionRegistration != null) {
                 actionRegistration.close();
             }
@@ -277,7 +574,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             sendCaptcha(player);
             return;
         }
-        Submission submission = new Submission(session, command, startProcessing(player));
+        Submission submission = new Submission(session, command, startProcessing(player, "processing"));
         if (submissions.putIfAbsent(playerId, submission) != null) {
             return;
         }
@@ -333,7 +630,7 @@ public class AuthUiCoordinator implements AutoCloseable {
         }
         try {
             Duration remaining = submission.feedback != null
-                ? submission.feedback.remaining(processingTitle.timings().minimumDisplay())
+                ? ru.privatenull.pnauth.flow.ScreenPacing.checkingLeft(playerId)
                 : Duration.ZERO;
             if (remaining.isZero() || remaining.isNegative()) {
                 schedule(current, Duration.ZERO, null, completion);
@@ -411,17 +708,121 @@ public class AuthUiCoordinator implements AutoCloseable {
     }
 
     private void sendCaptcha(OnlinePlayer player) {
-        ClickCaptchaService.Challenge challenge = captcha.issue(player.getUniqueId());
-        player.sendMessage(renderer.render("captcha.prompt", Map.of("answer", challenge.answer())));
-        Component options = Component.empty();
-        for (ClickCaptchaService.Option option : challenge.options()) {
-            options = options.append(
-                renderer.render("captcha.option", Map.of("value", option.label()))
-                    .clickEvent(ClickEvent.runCommand(UI_COMMAND + " captcha " + option.token()))
-                    .hoverEvent(HoverEvent.showText(renderer.render("captcha.hover")))
-            ).append(Component.space());
+        messages.steps().pause(player.getUniqueId(), true);
+        List<String> modes = features.captcha().modes();
+        String mode = modes.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(modes.size()));
+        if ("map".equals(mode) && sendMapCaptcha(player)) {
+            return;
         }
-        player.sendMessage(options);
+        hideMap(player.getUniqueId());
+        ClickCaptchaService.Challenge challenge = captcha.issue(player.getUniqueId());
+        player.sendMessage(renderer.render(switch (challenge.type()) {
+            case "code" -> "captcha.question_code";
+            case "sequence" -> "captcha.question_sequence";
+            default -> "captcha.question";
+        }));
+        drawCaptcha(player, challenge);
+        sendTypeHint(player);
+    }
+
+    private boolean sendMapCaptcha(OnlinePlayer player) {
+        CaptchaMapView view = mapView;
+        if (view == null) {
+            return false;
+        }
+        UUID playerId = player.getUniqueId();
+        ClickCaptchaService.Challenge challenge = captcha.issueImage(playerId);
+        if (!view.show(playerId, challenge.image())) {
+            return false;
+        }
+        holdingMap.add(playerId);
+        player.sendMessage(renderer.render("captcha." + challenge.type()));
+        sendTypeHint(player);
+        // Лимбо может прислать свой инвентарь уже после нас, поэтому показываем ещё раз.
+        schedule(player, Duration.ofSeconds(1), null, () -> {
+            if (holdingMap.contains(playerId) && captcha.pending(playerId)) {
+                view.show(playerId, challenge.image());
+            }
+        });
+        return true;
+    }
+
+    /** Подсказка, как отвечать, кнопка другого задания и крупная надпись на экране. */
+    private void sendTypeHint(OnlinePlayer player) {
+        player.sendMessage(renderer.render("captcha.hint_type"));
+        player.sendMessage(renderer.render("captcha.hint_other")
+            .clickEvent(ClickEvent.runCommand("/" + ANSWER_COMMAND)));
+        showScreen(player.getUniqueId(), CAPTCHA_TITLE_ID, messages.screen("captcha", Map.of()),
+            Duration.ofMillis(200), Duration.ofSeconds(3), Duration.ofMillis(400));
+    }
+
+    /** Показывает экран на заданное время и крутит его кадры. */
+    private void showScreen(UUID playerId, String id, Screen screen, Duration fadeIn, Duration stay, Duration fadeOut) {
+        ScreenAnimation.stop(playerId);
+        if (screen.empty()) {
+            return;
+        }
+        Duration length = fadeIn.plus(stay).plus(fadeOut);
+        TitleHandle title = platform.getDisplay().title(playerId, id, new TitleOptions(
+            screen.titleAt(Duration.ZERO), screen.subtitleAt(Duration.ZERO),
+            fadeIn, stay, fadeOut, Duration.ZERO, length));
+        ScreenAnimation.play(playerId, screen, length, (top, bottom, left) -> {
+            Duration rest = left.minus(fadeOut);
+            title.timings(Duration.ZERO, rest.isNegative() ? Duration.ZERO : rest, fadeOut);
+            title.title(top);
+            title.subtitle(bottom);
+        });
+    }
+
+    private void hideMap(UUID playerId) {
+        CaptchaMapView view = mapView;
+        if (holdingMap.remove(playerId) && view != null) {
+            view.hide(playerId);
+        }
+    }
+
+    /**
+     * Рисует капчу строками чата. Шрифт Minecraft не моноширинный, поэтому каждый знак
+     * дополняется пробелами (4 пикселя, жирный — 5) до клетки в 10 пикселей, иначе рисунок разъезжается.
+     */
+    private void drawCaptcha(OnlinePlayer player, ClickCaptchaService.Challenge challenge) {
+        java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
+        NamedTextColor[] colors = {NamedTextColor.RED, NamedTextColor.GOLD, NamedTextColor.YELLOW,
+            NamedTextColor.GREEN, NamedTextColor.AQUA, NamedTextColor.LIGHT_PURPLE, NamedTextColor.WHITE};
+        NamedTextColor color = colors[random.nextInt(colors.length)];
+        boolean blocks = "blocks".equals(challenge.style());
+        String indent = " ".repeat(1 + random.nextInt(4));
+        for (String row : challenge.art()) {
+            Component line = Component.text(indent);
+            for (char symbol : row.toCharArray()) {
+                if (blocks) {
+                    line = line.append(Component.text("█", symbol == ' ' ? NamedTextColor.BLACK : color));
+                    continue;
+                }
+                if (symbol == ' ') {
+                    line = line.append(gap(10));
+                    continue;
+                }
+                int width = switch (symbol) {
+                    case '|', '.', ',' -> 2;
+                    case '(', ')' -> 5;
+                    default -> 6;
+                };
+                boolean noise = symbol == '.' || symbol == ',';
+                line = line.append(Component.text(String.valueOf(symbol), noise ? NamedTextColor.DARK_GRAY : color))
+                    .append(gap(10 - width));
+            }
+            player.sendMessage(line);
+        }
+    }
+
+    private static Component gap(int pixels) {
+        return switch (pixels) {
+            case 4 -> Component.text(" ");
+            case 5 -> Component.text(" ").decorate(net.kyori.adventure.text.format.TextDecoration.BOLD);
+            case 8 -> Component.text("  ");
+            default -> Component.text("  ").decorate(net.kyori.adventure.text.format.TextDecoration.BOLD);
+        };
     }
 
     private void dispatchOpenAction(UUID playerId) {
@@ -441,45 +842,31 @@ public class AuthUiCoordinator implements AutoCloseable {
         );
     }
 
-    private ProcessingFeedback startProcessing(OnlinePlayer player) {
-        if (!processingTitle.enabled()) {
+    private ProcessingFeedback startProcessing(OnlinePlayer player, String name) {
+        ru.privatenull.pnauth.flow.ScreenPacing.checkingStarted(player.getUniqueId());
+        // Кадры и скорость пишутся прямо в текстах: screen.processing.
+        Screen screen = messages.screen(name, Map.of());
+        if (screen.empty()) {
             return null;
         }
-        List<String> frames = ProcessingTitleAnimation.generateFrames(
-            messages.text("title.processing"),
-            processingTitle.animation()
-        );
-        if (frames.isEmpty()) {
-            return null;
-        }
-        ProcessingTitleSettings.Timings timings = processingTitle.timings();
+        Duration stay = screen.speed().plus(screen.subtitleSpeed()).plusSeconds(5);
         TitleHandle title = platform.getDisplay().title(
             player.getUniqueId(),
             PROCESSING_TITLE_ID,
             new TitleOptions(
-                frames.get(0),
-                messages.text("subtitle.processing"),
-                timings.fadeIn(),
-                timings.stay(),
-                timings.fadeOut(),
+                screen.titleAt(Duration.ZERO),
+                screen.subtitleAt(Duration.ZERO),
+                Duration.ZERO,
+                stay,
+                Duration.ZERO,
                 Duration.ZERO,
                 Duration.ZERO
             )
         );
-        if (frames.size() == 1) {
-            return new ProcessingFeedback(title, null);
-        }
-        AtomicInteger frame = new AtomicInteger(0);
-        TaskHandle animation = schedule(
-            player,
-            timings.frameInterval(),
-            timings.frameInterval(),
-            () -> {
-                int next = frame.updateAndGet(current -> (current + 1) % frames.size());
-                title.title(frames.get(next));
-            }
-        );
-        return new ProcessingFeedback(title, animation);
+        return new ProcessingFeedback(title, ScreenAnimation.play(player.getUniqueId(), screen, null, (top, bottom, left) -> {
+            title.title(top);
+            title.subtitle(bottom);
+        }));
     }
 
     private void completeProcessing(OnlinePlayer player, Submission submission, boolean success, String detail) {
@@ -488,29 +875,21 @@ public class AuthUiCoordinator implements AutoCloseable {
             return;
         }
         feedback.release();
-        ProcessingTitleSettings.Timings timings = processingTitle.timings();
-        String titleKey = success
-            ? ("register".equals(submission.command) ? "title.register.success" : "title.login.success")
-            : "title.error";
-        String subtitleKey = success
-            ? ("register".equals(submission.command) ? "subtitle.register.success" : "subtitle.login.success")
-            : "subtitle.error";
-        String subtitle = success
-            ? messages.text(subtitleKey)
-            : messages.text(subtitleKey, Map.of("error", visibleText(detail)));
-        platform.getDisplay().title(
-            player.getUniqueId(),
-            PROCESSING_TITLE_ID,
-            new TitleOptions(
-                messages.text(titleKey),
-                subtitle,
-                timings.resultFadeIn(),
-                timings.resultDisplay(),
-                timings.resultFadeOut(),
-                Duration.ZERO,
-                timings.resultFadeIn().plus(timings.resultDisplay()).plus(timings.resultFadeOut())
-            )
-        );
+        String name = !success ? "error" : "register".equals(submission.command) ? "register-success" : "login-success";
+        Map<String, String> values = success ? Map.of() : Map.of("error", visibleText(detail));
+        if (!success) {
+            ru.privatenull.pnauth.flow.ScreenPacing.forget(player.getUniqueId());
+        }
+        showResult(player.getUniqueId(), messages.screen(name, values), success);
+    }
+
+    /** Итог проверки крупно: сколько держать — {@code config.yml → interface.welcome-time / error-time}. */
+    private void showResult(UUID playerId, Screen screen, boolean success) {
+        Duration stay = success ? ru.privatenull.pnauth.flow.ScreenPacing.welcome()
+            : ru.privatenull.pnauth.flow.ScreenPacing.error();
+        if (!stay.isZero()) {
+            showScreen(playerId, PROCESSING_TITLE_ID, screen, Duration.ZERO, stay, ru.privatenull.pnauth.flow.ScreenPacing.fade());
+        }
     }
 
     private boolean requiresCaptcha(UUID playerId) {
@@ -581,33 +960,20 @@ public class AuthUiCoordinator implements AutoCloseable {
 
     private static final class ProcessingFeedback {
         private final TitleHandle title;
-        private final TaskHandle animation;
-        private final long startedAtNanos;
+        private final Runnable stop;
 
-        private ProcessingFeedback(TitleHandle title, TaskHandle animation) {
+        private ProcessingFeedback(TitleHandle title, Runnable stop) {
             this.title = title;
-            this.animation = animation;
-            this.startedAtNanos = System.nanoTime();
-        }
-
-        private Duration remaining(Duration minimum) {
-            long elapsedNanos = Math.max(0L, System.nanoTime() - startedAtNanos);
-            Duration elapsed = Duration.ofNanos(elapsedNanos);
-            Duration left = minimum.minus(elapsed);
-            return left.isNegative() ? Duration.ZERO : left;
+            this.stop = stop;
         }
 
         private void release() {
-            if (animation != null) {
-                animation.cancel();
-            }
+            stop.run();
             title.release();
         }
 
         private void close() {
-            if (animation != null) {
-                animation.cancel();
-            }
+            stop.run();
             title.close();
         }
     }

@@ -114,8 +114,12 @@ final class PersistentClusterOutbox implements AutoCloseable {
             transport.publish(event);
             Files.deleteIfExists(file);
         } catch (Throwable failure) {
+            if (String.valueOf(failure.getMessage()).contains("HTTP 413")) {
+                // Меньше оно не станет: повторять бессмысленно.
+                file.toFile().delete();
+            }
             if (logger != null) {
-                logger.warning("Cluster event remains queued for retry", failure);
+                logger.warning("Cluster event was not delivered", failure);
             }
         }
     }

@@ -13,13 +13,17 @@ import org.pnfolder.pnlibrary.api.tasks.TaskHandle;
 import org.pnfolder.pnlibrary.api.tasks.spec.TaskExecution;
 import org.pnfolder.pnlibrary.api.tasks.spec.TaskSpec;
 import ru.privatenull.pnauth.api.AuthApi;
+import ru.privatenull.pnauth.config.ConfigLayout;
+import ru.privatenull.pnauth.config.MessageLayout;
 import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.service.AuthService;
 import ru.privatenull.pnauth.velocity.PnAuthBuild;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -42,7 +46,7 @@ public class PnLibraryRuntime implements AutoCloseable {
         "https://raw.githubusercontent.com/pnFolder/pnlibrary-policy/main/.pnlibrary/policies/PnAuthPolicy.java";
     private static final String ARTIFACT_PATTERN = "(?i)^pnAuth-[0-9].*[.]jar$";
     private static final String SECRET_KEYS =
-        "(?i).*(password|passwd|secret|token|key|salt|uri|url|user(name)?|webhook|api)$";
+        "(?i).*(password|passwd|secret|token|key|salt|uri|url|user(name)?|webhook|api|address|proxy)$";
 
     private final Object owner;
     private final PnLibrary runtime;
@@ -66,6 +70,27 @@ public class PnLibraryRuntime implements AutoCloseable {
         return new PnLibraryRuntime(owner, runtime);
     }
 
+    /**
+     * Файлы для отчёта диагностики: все настройки из {@link ConfigLayout#FILES} ({@code paper.yml} только на Paper)
+     * и тексты из {@link MessageLayout#FILES} и {@link MessageLayout#BOT_FILES}. Секреты и адреса скрываются по {@link #SECRET_KEYS}.
+     */
+    static List<String> diagnosticFiles(String platform) {
+        boolean paper = "Paper".equalsIgnoreCase(platform);
+        List<String> files = new ArrayList<>();
+        for (ConfigLayout.File file : ConfigLayout.FILES) {
+            if (!file.paperOnly() || paper) {
+                files.add(file.path());
+            }
+        }
+        for (MessageLayout.TextFile text : MessageLayout.FILES) {
+            files.add(text.path());
+        }
+        for (MessageLayout.TextFile text : MessageLayout.BOT_FILES) {
+            files.add(text.path());
+        }
+        return List.copyOf(files);
+    }
+
     /** Registers pnAuth with the policy, diagnostics and update services. */
     public void register(Path dataFolder, String platform, Supplier<Map<String, Object>> snapshot) {
         if (registration != null) {
@@ -87,10 +112,14 @@ public class PnLibraryRuntime implements AutoCloseable {
         });
         this.registration = created;
         try {
+            DiagnosticContainer.Builder container = DiagnosticContainer.builder(MODULE_ID);
+            for (String file : diagnosticFiles(platform)) {
+                container.configuration(DiagnosticConfiguration.builder(file).secretKeyRegex(SECRET_KEYS).build());
+            }
             this.module = created.registerModule(MODULE_ID, setup ->
                 setup.diagnostics(
                     dataFolder,
-                    DiagnosticContainer.builder(MODULE_ID)
+                    container
                         .snapshot(() -> {
                             Map<String, Object> result = new LinkedHashMap<>();
                             result.put("platform", platform);
@@ -104,7 +133,6 @@ public class PnLibraryRuntime implements AutoCloseable {
                             }
                             return result;
                         })
-                        .configuration(DiagnosticConfiguration.builder("config.yml").secretKeyRegex(SECRET_KEYS).build())
                         .build()
                 )
             );

@@ -8,14 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CommandRootsTest {
     @Test
     void recognizesOnlyTheExactInternalCommandRoot() {
-        assertTrue(CommandRoots.isExactRoot("/pnauthui captcha token", "pnauthui"));
-        assertTrue(CommandRoots.isExactRoot("PnAuThUi open", "pnauthui"));
-        assertTrue(CommandRoots.isExactRoot("  /pnauthui\topen", "pnauthui"));
+        assertTrue(CommandRoots.isExactRoot("/pnauthmenu captcha token", "pnauthmenu"));
+        assertTrue(CommandRoots.isExactRoot("PnAuThMeNu open", "pnauthmenu"));
+        assertTrue(CommandRoots.isExactRoot("  /pnauthmenu\topen", "pnauthmenu"));
 
-        assertFalse(CommandRoots.isExactRoot("/pnauthuiadmin", "pnauthui"));
-        assertFalse(CommandRoots.isExactRoot("pnauthui-admin", "pnauthui"));
-        assertFalse(CommandRoots.isExactRoot("//pnauthui", "pnauthui"));
-        assertFalse(CommandRoots.isExactRoot("auth pnauthui", "pnauthui"));
+        assertFalse(CommandRoots.isExactRoot("/pnauthmenuadmin", "pnauthmenu"));
+        assertFalse(CommandRoots.isExactRoot("pnauthmenu-admin", "pnauthmenu"));
+        assertFalse(CommandRoots.isExactRoot("//pnauthmenu", "pnauthmenu"));
+        assertFalse(CommandRoots.isExactRoot("auth pnauthmenu", "pnauthmenu"));
     }
 
     @Test

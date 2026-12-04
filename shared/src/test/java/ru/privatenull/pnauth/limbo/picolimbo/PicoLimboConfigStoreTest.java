@@ -81,4 +81,50 @@ class PicoLimboConfigStoreTest {
         assertEquals(25578, updated.endpoint().port());
         assertTrue(Files.readString(config).contains("[world]"));
     }
+
+    @Test
+    void disablesPicoLimboDefaultOverlaysWhenNotCustomized(@TempDir Path directory) throws Exception {
+        Path config = directory.resolve("pico_limbo.toml");
+        PicoLimboConfigStore store = new PicoLimboConfigStore();
+
+        store.prepareEmbedded(config, "127.0.0.1", 25566);
+        PicoLimboConfig loaded = store.load(config);
+        String text = Files.readString(config);
+
+        assertEquals("", loaded.welcomeMessage);
+        assertEquals("", loaded.actionBar);
+        assertEquals(false, loaded.bossBar.enabled);
+        assertEquals(false, loaded.title.enabled);
+        assertTrue(text.contains("boss_bar.enabled = false"));
+        assertTrue(text.contains("title.enabled = false"));
+        assertTrue(text.contains("welcome_message = ''"));
+        assertTrue(text.contains("action_bar = ''"));
+
+        store.prepareEmbedded(config, "127.0.0.1", 25566);
+        assertEquals(text, Files.readString(config));
+    }
+
+    @Test
+    void preservesExplicitCustomBossBarInPicoLimboConfig(@TempDir Path directory) throws Exception {
+        Path config = directory.resolve("pico_limbo.toml");
+        Files.writeString(
+            config,
+            """
+            bind = "127.0.0.1:25566"
+
+            [boss_bar]
+            enabled = true
+            title = "Custom"
+            """.stripTrailing()
+        );
+
+        PicoLimboConfigStore store = new PicoLimboConfigStore();
+        store.prepareEmbedded(config, "127.0.0.1", 25566);
+        PicoLimboConfig loaded = store.load(config);
+        String text = Files.readString(config);
+
+        assertTrue(loaded.bossBar.enabled);
+        assertEquals("Custom", loaded.bossBar.title);
+        assertTrue(text.indexOf("forwarding.method = 'NONE'") < text.indexOf("[boss_bar]"));
+    }
 }

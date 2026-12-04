@@ -24,7 +24,7 @@ public final class MessageRenderers {
 
     private static final Pattern MINI_GRADIENT_OPEN = Pattern.compile("(?i)<gradient:[^>]+>");
     private static final Pattern MINI_GRADIENT_CLOSE = Pattern.compile("(?i)</gradient>");
-    private static final Pattern MINI_HEX_CLOSE = Pattern.compile("(?i)</#[0-9a-f]{6}>");
+    private static final Pattern MINI_HEX_CLOSE = Pattern.compile("(?i)</(?:#[0-9a-f]{6}|color|colour|c)>");
     private static final Pattern MINI_BOLD_OPEN = Pattern.compile("(?i)<(?:bold|b)>");
     private static final Pattern MINI_ITALIC_OPEN = Pattern.compile("(?i)<(?:italic|i)>");
     private static final Pattern MINI_UNDERLINED_OPEN = Pattern.compile("(?i)<(?:underlined|u)>");
@@ -32,15 +32,18 @@ public final class MessageRenderers {
     private static final Pattern MINI_OBFUSCATED_OPEN = Pattern.compile("(?i)<(?:obfuscated|obf)>");
     private static final Pattern MINI_DECORATION_CLOSE = Pattern.compile("(?i)</(?:bold|b|italic|i|underlined|u|strikethrough|st|obfuscated|obf)>");
     private static final Pattern MINI_RESET = Pattern.compile("(?i)<reset>");
-    private static final Pattern MINI_HEX_OPEN = Pattern.compile("(?i)<#([0-9a-f]{6})>");
+    private static final Pattern MINI_HEX_OPEN = Pattern.compile("(?i)<(?:(?:color|colour|c):)?#([0-9a-f]{6})>");
     private static final Pattern HEX_TAG_NAME = Pattern.compile("#[0-9a-f]{6}");
 
-    private static final Pattern MINI_TAG = Pattern.compile("<(/?[a-z][a-z0-9_-]*(?::[^<>]*)?|/?#[0-9a-f]{6})>", Pattern.CASE_INSENSITIVE);
+    /** A MiniMessage tag; quoted arguments may hold nested tags, as hover cards do. */
+    private static final Pattern MINI_TAG = Pattern.compile(
+        "<(/?[a-z][a-z0-9_-]*(?::(?:'[^']*'|\"[^\"]*\"|[^<>'\"])*)?|/?#[0-9a-f]{6})>",
+        Pattern.CASE_INSENSITIVE);
     private static final Set<String> MINI_TAGS = Set.of(
         "reset", "bold", "b", "italic", "i", "underlined", "u", "strikethrough", "st",
-        "obfuscated", "obf", "click", "hover", "insertion", "font", "gradient", "rainbow",
-        "transition", "newline", "br", "keybind", "selector", "score", "nbt", "translatable",
-        "lang", "fallback", "auth"
+        "obfuscated", "obf", "color", "colour", "c", "click", "hover", "insertion", "font",
+        "gradient", "rainbow", "transition", "newline", "br", "keybind", "selector", "score",
+        "nbt", "translatable", "lang", "fallback", "auth"
     );
 
     private static final Map<String, String> COLORS = Map.ofEntries(
@@ -293,8 +296,13 @@ public final class MessageRenderers {
     private static String miniToLegacy(String value) {
         String result = value;
         for (Map.Entry<String, String> entry : COLOR_CODES.entrySet()) {
-            result = result.replace("<" + entry.getKey() + ">", entry.getValue())
-                .replace("</" + entry.getKey() + ">", "&r");
+            String name = entry.getKey();
+            String code = entry.getValue();
+            result = result.replace("<" + name + ">", code)
+                .replace("<color:" + name + ">", code)
+                .replace("<colour:" + name + ">", code)
+                .replace("<c:" + name + ">", code)
+                .replace("</" + name + ">", "&r");
         }
         result = replaceMiniHexColors(result);
         result = MINI_GRADIENT_OPEN.matcher(result).replaceAll("&a&l");
@@ -427,7 +435,7 @@ public final class MessageRenderers {
     }
 
     private static String escapeMiniLiteral(String value) {
-        return value.replace("\\", "\\\\").replace("<", "\\<").replace(">", "\\>");
+        return value.replace("\\", "\\\\").replace("<", "\\<");
     }
 
     private static boolean isMiniTag(String tag) {

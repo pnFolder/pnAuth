@@ -24,7 +24,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -54,6 +56,9 @@ public final class DefaultVerificationService implements VerificationService, Au
     private static final String CHANNEL_END = "pnauth:v:end";
     private static final String CHANNEL_CODE = "pnauth:v:code";
 
+    private static final String LEGACY_KEY = "active";
+    /** В метаданных привязки: «false» — вход через этот способ не подтверждается. */
+    public static final String CONFIRM_LOGIN = "confirm-login";
     private static final String LINK_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
     private static final int LINK_CODE_LENGTH = 6;
     private static final Duration DECISION_RETENTION = Duration.ofMinutes(3);
@@ -144,8 +149,28 @@ public final class DefaultVerificationService implements VerificationService, Au
 
     @Override
     public CompletableFuture<Optional<VerificationBinding>> binding(UUID uniqueId) {
+        return bindings(uniqueId).thenApply(list -> list.stream().findFirst());
+    }
+
+    @Override
+    public CompletableFuture<List<VerificationBinding>> bindings(UUID uniqueId) {
         Objects.requireNonNull(uniqueId, "uniqueId");
-        return bindingsStorage.get(uniqueId, "active").thenApply(opt -> opt.map(raw -> readBinding(uniqueId, raw)));
+        return bindingsStorage.entries(uniqueId).thenApply(entries -> {
+            // Ключ — способ подтверждения; «active» остался от сборок, где привязка была одна.
+            Map<String, VerificationBinding> byProvider = new LinkedHashMap<>();
+            entries.forEach((key, raw) -> {
+                if (!LEGACY_KEY.equals(key)) {
+                    VerificationBinding binding = readBinding(uniqueId, raw);
+                    byProvider.put(binding.providerId(), binding);
+                }
+            });
+            String legacy = entries.get(LEGACY_KEY);
+            if (legacy != null) {
+                VerificationBinding binding = readBinding(uniqueId, legacy);
+                byProvider.putIfAbsent(binding.providerId(), binding);
+            }
+            return List.copyOf(byProvider.values());
+        });
     }
 
     @Override
@@ -164,8 +189,10 @@ public final class DefaultVerificationService implements VerificationService, Au
                 ? Collections.unmodifiableMap(new LinkedHashMap<>(metadata))
                 : Map.of();
 
-        return binding(uniqueId).thenCompose(previousOpt -> {
-            VerificationBinding previous = previousOpt.orElse(null);
+        return bindings(uniqueId).thenCompose(all -> {
+            VerificationBinding previous = all.stream()
+                    .filter(binding -> binding.providerId().equals(normalizedProvider))
+                    .findFirst().orElse(null);
             if (events != null) {
                 PreVerificationBindEvent pre = new PreVerificationBindEvent(
                         uniqueId, normalizedProvider, target, cleanMeta, previous
@@ -181,7 +208,8 @@ public final class DefaultVerificationService implements VerificationService, Au
             VerificationBinding created = new VerificationBinding(
                     uniqueId, normalizedProvider, target, cleanMeta, Instant.ofEpochMilli(clock.millis())
             );
-            return bindingsStorage.put(uniqueId, "active", writeBinding(created))
+            return dropLegacy(uniqueId, normalizedProvider)
+                    .thenCompose(ignored -> bindingsStorage.put(uniqueId, normalizedProvider, writeBinding(created)))
                     .thenApply(ignored -> {
                         if (events != null) {
                             events.callEvent(new VerificationBoundEvent(created, previous));
@@ -194,16 +222,44 @@ public final class DefaultVerificationService implements VerificationService, Au
     @Override
     public CompletableFuture<Boolean> unbind(UUID uniqueId) {
         Objects.requireNonNull(uniqueId, "uniqueId");
-        return binding(uniqueId).thenCompose(previousOpt -> {
-            if (previousOpt.isEmpty()) {
+        return bindings(uniqueId).thenCompose(all -> {
+            CompletableFuture<Boolean> result = CompletableFuture.completedFuture(false);
+            for (VerificationBinding binding : all) {
+                result = result.thenCombine(unbind(uniqueId, binding.providerId()), Boolean::logicalOr);
+            }
+            return result;
+        });
+    }
+
+    @Override
+    public CompletableFuture<Boolean> unbind(UUID uniqueId, String providerId) {
+        Objects.requireNonNull(uniqueId, "uniqueId");
+        String normalizedProvider = normalizeId(providerId);
+        return bindings(uniqueId).thenCompose(all -> {
+            Optional<VerificationBinding> previous = all.stream()
+                    .filter(binding -> binding.providerId().equals(normalizedProvider))
+                    .findFirst();
+            if (previous.isEmpty()) {
                 return CompletableFuture.completedFuture(false);
             }
-            return bindingsStorage.delete(uniqueId, "active").thenApply(deleted -> {
-                if (deleted && events != null) {
-                    events.callEvent(new VerificationUnboundEvent(previousOpt.get()));
-                }
-                return deleted;
-            });
+            return dropLegacy(uniqueId, normalizedProvider)
+                    .thenCompose(ignored -> bindingsStorage.delete(uniqueId, normalizedProvider))
+                    .thenApply(ignored -> {
+                        if (events != null) {
+                            events.callEvent(new VerificationUnboundEvent(previous.get()));
+                        }
+                        return true;
+                    });
+        });
+    }
+
+    /** Удаляет привязку старого формата, если она относится к этому способу. */
+    private CompletableFuture<Void> dropLegacy(UUID uniqueId, String providerId) {
+        return bindingsStorage.get(uniqueId, LEGACY_KEY).thenCompose(raw -> {
+            if (raw.isPresent() && readBinding(uniqueId, raw.get()).providerId().equals(providerId)) {
+                return bindingsStorage.delete(uniqueId, LEGACY_KEY).thenApply(ignored -> null);
+            }
+            return CompletableFuture.completedFuture(null);
         });
     }
 
@@ -274,11 +330,24 @@ public final class DefaultVerificationService implements VerificationService, Au
             ));
             return true;
         }
+        if (!request.views.isEmpty()) {
+            for (View view : request.views) {
+                view.target.provider().onCodeInput(view, code);
+            }
+            return true;
+        }
         if (request.provider == null) {
             return false;
         }
         request.provider.onCodeInput(request, code);
         return true;
+    }
+
+    private volatile java.util.function.BiPredicate<UUID, String> trustedPlaces = (player, ip) -> false;
+
+    /** Откуда вход не нужно подтверждать. */
+    public void trustedPlaces(java.util.function.BiPredicate<UUID, String> value) {
+        this.trustedPlaces = value;
     }
 
     /** Policy hook entry point registered on proxy {@code AuthExtensionRegistry}. */
@@ -294,26 +363,55 @@ public final class DefaultVerificationService implements VerificationService, Au
             return CompletableFuture.completedFuture(AuthPolicyDecision.allow());
         }
 
-        return binding(uniqueId).thenApply(bindingOpt -> {
-            if (bindingOpt.isEmpty()) {
+        return bindings(uniqueId).thenApply(all -> {
+            // Место, которое игрок сам запомнил в боте: подтверждать нечего.
+            if ((context.operation() == AuthOperation.LOGIN || context.operation() == AuthOperation.TOTP_VERIFY)
+                    && trustedPlaces.test(uniqueId, context.ip())) {
                 return AuthPolicyDecision.allow();
             }
-            VerificationBinding binding = bindingOpt.get();
-            VerificationProvider localProvider = providers.get(binding.providerId());
-            if (localProvider == null && !delegateToHub) {
+            // Подтвердить можно любым привязанным способом, у которого подтверждение входа не выключено.
+            List<VerificationBinding> active = all.stream()
+                    .filter(binding -> !"false".equals(binding.metadata().get(CONFIRM_LOGIN)))
+                    .toList();
+            if (active.isEmpty()) {
+                return AuthPolicyDecision.allow();
+            }
+            List<Target> local = new ArrayList<>();
+            for (VerificationBinding binding : active) {
+                VerificationProvider provider = providers.get(binding.providerId());
+                if (provider != null) {
+                    local.add(new Target(provider, binding));
+                }
+            }
+            VerificationBinding binding = local.isEmpty() ? active.get(0) : local.get(0).binding();
+            if (local.isEmpty() && !delegateToHub) {
                 return AuthPolicyDecision.deny("Verification provider unavailable: " + binding.providerId());
             }
 
             UUID requestId = UUID.randomUUID();
-            Duration timeout = localProvider != null ? localProvider.defaultTimeout() : Duration.ofMinutes(2);
-            String prompt = localProvider != null ? localProvider.waitingMessage(binding) : "";
-            boolean remoteOnHub = (localProvider == null);
+            VerificationProvider first = local.isEmpty() ? null : local.get(0).provider();
+            Duration timeout = first != null ? first.defaultTimeout() : remoteTimeout.apply(binding.providerId());
+            String prompt = first != null ? first.waitingMessage(binding) : "";
+            boolean remoteOnHub = local.isEmpty();
+            if (remoteOnHub && active.size() > 1) {
+                otherBindings.put(requestId, active.subList(1, active.size()));
+            }
 
             return AuthPolicyDecision.challenge(prompt != null ? prompt : "", timeout, authChallenge ->
-                    startProxyRequest(requestId, context, binding, localProvider, remoteOnHub, authChallenge)
+                    startProxyRequest(requestId, context, binding, local, remoteOnHub, authChallenge)
             );
         });
     }
+
+    private volatile java.util.function.Function<String, Duration> remoteTimeout = id -> Duration.ofMinutes(2);
+
+    /** Сколько ждать подтверждения от способа, который работает в Hub. */
+    public void remoteTimeout(java.util.function.Function<String, Duration> value) {
+        this.remoteTimeout = value;
+    }
+
+    /** Остальные привязки запроса, который уходит в Hub. */
+    private final Map<UUID, List<VerificationBinding>> otherBindings = new ConcurrentHashMap<>();
 
     /** Notification from {@code OperationGuard} / proxy event bus when an {@code AuthChallenge} resolves or cancels. */
     public void onChallengeResolved(AuthOperationContext context, boolean approved, String reason) {
@@ -359,10 +457,11 @@ public final class DefaultVerificationService implements VerificationService, Au
             UUID requestId,
             AuthOperationContext context,
             VerificationBinding binding,
-            VerificationProvider localProvider,
+            List<Target> local,
             boolean remoteOnHub,
             AuthChallenge authChallenge
     ) {
+        VerificationProvider localProvider = local.isEmpty() ? null : local.get(0).provider();
         ManagedRequest request = new ManagedRequest(
                 requestId,
                 context.uniqueId(),
@@ -376,6 +475,9 @@ public final class DefaultVerificationService implements VerificationService, Au
                 remoteOnHub,
                 null
         );
+        for (Target target : local) {
+            request.views.add(request.viewFor(target));
+        }
         registerActiveRequest(request);
         if (events != null) {
             events.callEvent(new VerificationStartedEvent(
@@ -388,6 +490,8 @@ public final class DefaultVerificationService implements VerificationService, Au
             ));
         }
 
+        List<VerificationBinding> others = remoteOnHub ? otherBindings.getOrDefault(requestId, List.of()) : List.of();
+        otherBindings.remove(requestId);
         if (remoteOnHub) {
             Map<String, String> payload = new LinkedHashMap<>();
             payload.put("requestId", requestId.toString());
@@ -399,15 +503,32 @@ public final class DefaultVerificationService implements VerificationService, Au
             payload.put("expiresAt", Long.toString(request.expiresAt().toEpochMilli()));
             payload.put("boundAt", Long.toString(binding.boundAt().toEpochMilli()));
             payload.put("metaJson", writeStringMap(binding.metadata()));
+            int index = 1;
+            for (VerificationBinding other : others) {
+                payload.put("providerId" + index, other.providerId());
+                payload.put("target" + index, other.target());
+                payload.put("metaJson" + index, writeStringMap(other.metadata()));
+                index++;
+            }
             bridge.sendToHub(CHANNEL_START, request.uniqueId(), payload);
             scheduleHubStateFallbackPoll(request);
         } else {
-            try {
-                localProvider.verify(request);
-            } catch (Throwable failure) {
-                request.deny("Verification provider failed: " + failure.getMessage());
+            int failed = 0;
+            for (View view : request.views) {
+                try {
+                    view.target.provider().verify(view);
+                } catch (Throwable failure) {
+                    failed++;
+                    if (failed == request.views.size()) {
+                        request.deny("Verification provider failed: " + failure.getMessage());
+                    }
+                }
             }
         }
+    }
+
+    /** Способ подтверждения вместе с привязкой игрока к нему. */
+    private record Target(VerificationProvider provider, VerificationBinding binding) {
     }
 
     private void handleHubStartRequest(String sourceProxyNode, UUID playerId, Map<String, String> payload) {
@@ -418,8 +539,20 @@ public final class DefaultVerificationService implements VerificationService, Au
             return;
         }
         UUID requestId = UUID.fromString(rawRequestId);
-        VerificationProvider provider = providers.get(normalizeId(providerId));
-        if (provider == null) {
+        Instant boundAt = Instant.ofEpochMilli(Long.parseLong(payload.getOrDefault("boundAt", Long.toString(clock.millis()))));
+        Instant expiresAt = Instant.ofEpochMilli(Long.parseLong(payload.getOrDefault("expiresAt", Long.toString(clock.millis() + 120_000L))));
+        AuthOperation operation = AuthOperation.valueOf(payload.getOrDefault("operation", AuthOperation.LOGIN.name()));
+        List<Target> targets = new ArrayList<>();
+        for (int index = 0; payload.containsKey("providerId" + (index == 0 ? "" : index)); index++) {
+            String suffix = index == 0 ? "" : Integer.toString(index);
+            VerificationProvider found = providers.get(normalizeId(payload.get("providerId" + suffix)));
+            if (found != null && payload.get("target" + suffix) != null) {
+                targets.add(new Target(found, new VerificationBinding(playerId,
+                    normalizeId(payload.get("providerId" + suffix)), payload.get("target" + suffix),
+                    readStringMap(payload.get("metaJson" + suffix)), boundAt)));
+            }
+        }
+        if (targets.isEmpty()) {
             String message = "Verification provider is not registered on Hub: " + providerId;
             recordHubDecision(requestId, false, message);
             bridge.sendToNode(sourceProxyNode, CHANNEL_FINISH, playerId, Map.of(
@@ -430,32 +563,34 @@ public final class DefaultVerificationService implements VerificationService, Au
             return;
         }
 
-        Instant boundAt = Instant.ofEpochMilli(Long.parseLong(payload.getOrDefault("boundAt", Long.toString(clock.millis()))));
-        Instant expiresAt = Instant.ofEpochMilli(Long.parseLong(payload.getOrDefault("expiresAt", Long.toString(clock.millis() + 120_000L))));
-        Map<String, String> meta = readStringMap(payload.get("metaJson"));
-        AuthOperation operation = AuthOperation.valueOf(payload.getOrDefault("operation", AuthOperation.LOGIN.name()));
-        VerificationBinding binding = new VerificationBinding(playerId, normalizeId(providerId), target, meta, boundAt);
-
         ManagedRequest hubRequest = new ManagedRequest(
                 requestId,
                 playerId,
                 payload.getOrDefault("username", ""),
                 payload.getOrDefault("ip", ""),
                 operation,
-                binding,
+                targets.get(0).binding(),
                 expiresAt,
-                provider,
+                targets.get(0).provider(),
                 null,
                 false,
                 sourceProxyNode
         );
+        for (Target one : targets) {
+            hubRequest.views.add(hubRequest.viewFor(one));
+        }
         registerActiveRequest(hubRequest);
         scheduleHubTimeout(hubRequest);
 
-        try {
-            provider.verify(hubRequest);
-        } catch (Throwable failure) {
-            hubRequest.deny("Verification provider failed: " + failure.getMessage());
+        int failed = 0;
+        for (View view : hubRequest.views) {
+            try {
+                view.target.provider().verify(view);
+            } catch (Throwable failure) {
+                if (++failed == hubRequest.views.size()) {
+                    hubRequest.deny("Verification provider failed: " + failure.getMessage());
+                }
+            }
         }
     }
 
@@ -724,6 +859,8 @@ public final class DefaultVerificationService implements VerificationService, Au
         private final String replyNode;
         private final ConcurrentHashMap<String, String> attributes = new ConcurrentHashMap<>();
         private final AtomicBoolean done = new AtomicBoolean();
+        /** Запрос глазами каждого привязанного способа: у каждого своя привязка. */
+        private final List<View> views = new java.util.concurrent.CopyOnWriteArrayList<>();
         private volatile ScheduledFuture<?> auxTask;
 
         private ManagedRequest(
@@ -824,6 +961,10 @@ public final class DefaultVerificationService implements VerificationService, Au
             return finish(VerificationEndReason.DENIED, true, reason);
         }
 
+        private View viewFor(Target target) {
+            return new View(this, target);
+        }
+
         private void cancelAuxTask() {
             ScheduledFuture<?> task = auxTask;
             if (task != null) {
@@ -863,7 +1004,14 @@ public final class DefaultVerificationService implements VerificationService, Au
                 ));
             }
 
-            if (provider != null) {
+            if (!views.isEmpty()) {
+                for (View view : views) {
+                    try {
+                        view.target.provider().onClose(view, reason);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            } else if (provider != null) {
                 try {
                     provider.onClose(this, reason);
                 } catch (Throwable ignored) {
@@ -876,6 +1024,31 @@ public final class DefaultVerificationService implements VerificationService, Au
             }
             return true;
         }
+    }
+
+    /** Тот же запрос, но с привязкой конкретного способа подтверждения. */
+    private static final class View implements VerificationRequest {
+        private final ManagedRequest request;
+        private final Target target;
+
+        private View(ManagedRequest request, Target target) {
+            this.request = request;
+            this.target = target;
+        }
+
+        @Override public UUID requestId() { return request.requestId(); }
+        @Override public UUID uniqueId() { return request.uniqueId(); }
+        @Override public String username() { return request.username(); }
+        @Override public String ip() { return request.ip(); }
+        @Override public AuthOperation operation() { return request.operation(); }
+        @Override public VerificationBinding binding() { return target.binding(); }
+        @Override public Instant expiresAt() { return request.expiresAt(); }
+        @Override public boolean isPending() { return request.isPending(); }
+        @Override public void set(String key, String value) { request.set(key, value); }
+        @Override public Optional<String> get(String key) { return request.get(key); }
+        @Override public Map<String, String> attributes() { return request.attributes(); }
+        @Override public boolean approve() { return request.approve(); }
+        @Override public boolean deny(String reason) { return request.deny(reason); }
     }
 
     private static final class StoredBinding {

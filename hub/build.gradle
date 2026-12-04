@@ -6,9 +6,11 @@ plugins {
 dependencies {
     implementation "io.github.pnfolder:pnlibrary-common:${rootProject.ext.pnLibraryVersion}"
     implementation "io.github.pnfolder:pnlibrary-api:${rootProject.ext.pnLibraryVersion}"
+    implementation("io.github.pnfolder:pnlibrary-core:${rootProject.ext.pnLibraryVersion}") { transitive = false }
     implementation "io.github.pnfolder:pnlibrary-config:${rootProject.ext.pnLibraryVersion}"
 
     implementation project(':shared')
+    implementation 'org.yaml:snakeyaml:2.2'
     implementation 'net.elytrium:serializer:1.1.1'
     implementation 'com.fasterxml.jackson.core:jackson-databind:2.17.2'
 }

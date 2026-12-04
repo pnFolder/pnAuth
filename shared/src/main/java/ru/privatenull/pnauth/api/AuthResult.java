@@ -26,6 +26,18 @@ public enum AuthResult {
     PASSWORDS_DO_NOT_MATCH,
     /** Password violates length or format rules. */
     INVALID_PASSWORD_FORMAT,
+    /** Password contains the player's username. */
+    PASSWORD_CONTAINS_USERNAME,
+    /** Password is too common, too simple, or contains a forbidden word. */
+    PASSWORD_TOO_COMMON,
+    /** Password was found in public data breaches (Have I Been Pwned). */
+    PASSWORD_LEAKED,
+    /** Password consists of digits only. */
+    PASSWORD_ONLY_DIGITS,
+    /** Password has fewer digits than required. */
+    PASSWORD_NEEDS_DIGITS,
+    /** Password has fewer letters than required. */
+    PASSWORD_NEEDS_LETTERS,
     /** Attempt limit exceeded; session was disconnected or throttled. */
     TOO_MANY_ATTEMPTS,
     /** Account or IP is temporarily locked out due to failed attempts. */

@@ -121,6 +121,7 @@ public class AuthService implements AuthApi {
                 clock,
                 background instanceof ScheduledExecutorService scheduled ? scheduled : null
         );
+        this.verification.trustedPlaces(state.protection::trusted);
         this.verificationHook = extensions.register("pnauth:verification", -100, verification::evaluateOperation);
         this.verificationResolvedSub = events.subscribe(VerificationResolvedEvent.class, event ->
                 verification.onChallengeResolved(event.context(), event.approved(), event.reason())
@@ -240,6 +241,11 @@ public class AuthService implements AuthApi {
         sessions.onQuit(uniqueId);
     }
 
+    /** Заморозка и запомненные места аккаунтов. */
+    public ru.privatenull.pnauth.security.AccountProtection protection() {
+        return state.protection;
+    }
+
     @Override
     public CompletableFuture<AuthResult> login(UUID uniqueId, String password) {
         return sessions.login(uniqueId, password);
@@ -317,6 +323,16 @@ public class AuthService implements AuthApi {
     @Override
     public CompletableFuture<AuthResult> togglePremium(String username) {
         return accounts.togglePremium(username);
+    }
+
+    @Override
+    public CompletableFuture<ru.privatenull.pnauth.api.AccessBlocks> blocks(String nameOrIp) {
+        return admission.blocks(nameOrIp, false);
+    }
+
+    @Override
+    public CompletableFuture<ru.privatenull.pnauth.api.AccessBlocks> unlock(String nameOrIp) {
+        return admission.blocks(nameOrIp, true);
     }
 
     // TOTP
@@ -401,13 +417,24 @@ public class AuthService implements AuthApi {
     }
 
     /** Ставит окружение активного адаптера сервера. */
+    /** Подключает источник признаков клиента для проверки при входе без пароля. */
+    public void installClientInfo(java.util.function.Function<UUID, java.util.Map<String, String>> source) {
+        state.clientInfo = source;
+    }
+
     public void installPlatform(AuthEnvironment platform) {
         state.platform = platform;
+    }
+
+    /** {@code false}: лицензию никто не проверяет, поэтому лицензионный аккаунт тоже входит по паролю. */
+    public void premiumVerifiable(boolean value) {
+        state.premiumVerifiable = value;
     }
 
     /** Пароли проверяет внешний источник (Hub), а не своя база. */
     public void installCredentialAuthority(CredentialAuthority authority) {
         state.credentialAuthority = authority;
+        state.protection.onFreeze(authority::forgetSession);
     }
 
     /** TOTP проверяет внешний источник. */
@@ -423,6 +450,89 @@ public class AuthService implements AuthApi {
     /** Хранилищем данных аддонов управляет внешний источник (Hub). */
     public void installAddonDataAuthority(AddonDataAuthority authority) {
         state.addonDataAuthority = authority;
+        state.limits.use(authority);
+        state.sharedStore = sharedData();
+        state.protection.use(authority);
+    }
+
+    /** Аккаунты всей сети: для команд администратора и уведомлений. */
+    public ru.privatenull.pnauth.storage.AccountDirectory directory() {
+        var central = state.centralAccountAuthority;
+        if (central == null) {
+            return state.repository;
+        }
+        var shared = sharedData();
+        return new ru.privatenull.pnauth.storage.AccountDirectory() {
+            private java.util.List<ru.privatenull.pnauth.storage.AuthRecord> ask(String by, String value) {
+                return central.accounts(by, value).toCompletableFuture()
+                    .orTimeout(5, java.util.concurrent.TimeUnit.SECONDS).join();
+            }
+
+            @Override
+            public Optional<ru.privatenull.pnauth.storage.AuthRecord> findByUniqueId(UUID uniqueId) {
+                return ask("uuid", uniqueId.toString()).stream().findFirst();
+            }
+
+            @Override
+            public Optional<ru.privatenull.pnauth.storage.AuthRecord> findByUsername(String username) {
+                return ask("name", username).stream().findFirst();
+            }
+
+            @Override
+            public java.util.List<ru.privatenull.pnauth.storage.AuthRecord> findByIp(String ip) {
+                return ask("ip", ip);
+            }
+
+            @Override
+            public Optional<String> findAddonData(String namespace, String owner, String key, long now) {
+                return shared.findAddonData(namespace, owner, key, now);
+            }
+
+            @Override
+            public void putAddonData(String namespace, String owner, String key, String value, Long expiresAt,
+                                     long now) {
+                shared.putAddonData(namespace, owner, key, value, expiresAt, now);
+            }
+
+            @Override
+            public boolean deleteAddonData(String namespace, String owner, String key) {
+                return shared.deleteAddonData(namespace, owner, key);
+            }
+        };
+    }
+
+    /** Записи, которые должны видеть все прокси и боты. В режиме HUB вызовы ждут ответа: не из игрового потока. */
+    public ru.privatenull.pnauth.storage.AddonStore sharedData() {
+        var hub = state.addonDataAuthority;
+        if (hub == null) {
+            return state.repository;
+        }
+        return new ru.privatenull.pnauth.storage.AddonStore() {
+            @Override
+            public Optional<String> findAddonData(String namespace, String owner, String key, long now) {
+                return hub.get(namespace, owner, key).toCompletableFuture()
+                    .orTimeout(3, java.util.concurrent.TimeUnit.SECONDS).join();
+            }
+
+            @Override
+            public void putAddonData(String namespace, String owner, String key, String value, Long expiresAt,
+                                     long now) {
+                hub.put(namespace, owner, key, value,
+                        expiresAt == null ? null : java.time.Duration.ofMillis(Math.max(1, expiresAt - now)))
+                    .toCompletableFuture().orTimeout(3, java.util.concurrent.TimeUnit.SECONDS).join();
+            }
+
+            @Override
+            public boolean deleteAddonData(String namespace, String owner, String key) {
+                return hub.delete(namespace, owner, key).toCompletableFuture()
+                    .orTimeout(3, java.util.concurrent.TimeUnit.SECONDS).join();
+            }
+        };
+    }
+
+    /** Блокировки, общие для всех прокси. */
+    public ru.privatenull.pnauth.security.SharedLimits limits() {
+        return state.limits;
     }
 
     /** Подключает публикацию пользовательских событий между узлами кластера. */

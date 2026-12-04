@@ -33,7 +33,13 @@ public interface VerificationService {
     /** Returns the currently configured operations requiring verification. */
     Set<AuthOperation> verifiedOperations();
 
-    /** Reads the single active verification binding for the given player, if any. */
+    /** Все привязки игрока, по одной на способ подтверждения (Telegram, VK, Discord...). */
+    CompletableFuture<java.util.List<VerificationBinding>> bindings(UUID uniqueId);
+
+    /** Снимает привязку игрока к одному способу; {@code true}, если она была. */
+    CompletableFuture<Boolean> unbind(UUID uniqueId, String providerId);
+
+    /** Reads the first verification binding for the given player, if any. */
     CompletableFuture<Optional<VerificationBinding>> binding(UUID uniqueId);
 
     /** Binds (or replaces) the player's exclusive active verification provider and metadata. */

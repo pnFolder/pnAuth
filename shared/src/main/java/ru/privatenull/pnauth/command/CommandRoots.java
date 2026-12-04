@@ -15,6 +15,9 @@ public final class CommandRoots {
         return root != null && expectedRoot != null && !expectedRoot.isBlank() && root.equalsIgnoreCase(expectedRoot);
     }
 
+    /** Команда ответа на капчу; до входа разрешена всегда. */
+    public static final String CAPTCHA = "captcha";
+
     /** True for the player password commands that must be captcha-gated before authentication. */
     public static boolean isPasswordAuthenticationCommand(String rawCommand) {
         String command = normalizedCommand(rawCommand);

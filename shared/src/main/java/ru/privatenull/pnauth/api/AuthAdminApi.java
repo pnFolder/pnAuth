@@ -13,4 +13,10 @@ public interface AuthAdminApi {
     CompletableFuture<AuthResult> forceLogin(String username);
 
     CompletableFuture<AuthResult> togglePremium(String username);
+
+    /** Temporary blocks of a nickname or IP: rejoin delay, login lockout, IP ban. */
+    CompletableFuture<AccessBlocks> blocks(String nameOrIp);
+
+    /** Lifts all temporary blocks of a nickname or IP; returns what was lifted. */
+    CompletableFuture<AccessBlocks> unlock(String nameOrIp);
 }

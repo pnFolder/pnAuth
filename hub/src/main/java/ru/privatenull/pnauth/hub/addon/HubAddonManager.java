@@ -58,9 +58,16 @@ public final class HubAddonManager implements AutoCloseable {
     private final List<URLClassLoader> loaders = new ArrayList<>();
     private final List<YamlConfigurations> configServices = new ArrayList<>();
     private boolean started;
+    private final boolean ownVerification;
 
     public HubAddonManager(Path addonsDirectory, AuthRepository repository, HubHttpServer server) {
         this(addonsDirectory, repository, server, Clock.systemUTC());
+    }
+
+    /** {@code shared} — проверка подтверждений встроенных ботов; она сама получает события прокси. */
+    public HubAddonManager(Path addonsDirectory, AuthRepository repository, HubHttpServer server,
+                           DefaultVerificationService shared) {
+        this(addonsDirectory, repository, server, Clock.systemUTC(), shared);
     }
 
     public HubAddonManager(
@@ -69,6 +76,11 @@ public final class HubAddonManager implements AutoCloseable {
             HubHttpServer server,
             Clock clock
     ) {
+        this(addonsDirectory, repository, server, clock, null);
+    }
+
+    private HubAddonManager(Path addonsDirectory, AuthRepository repository, HubHttpServer server, Clock clock,
+                            DefaultVerificationService shared) {
         this.addonsDirectory = Objects.requireNonNull(addonsDirectory, "addonsDirectory");
         this.repository = Objects.requireNonNull(repository, "repository");
         this.server = Objects.requireNonNull(server, "server");
@@ -81,7 +93,8 @@ public final class HubAddonManager implements AutoCloseable {
         this.messenger = new DefaultClusterMessenger((channel, targetNode, attributes) ->
                 publishHubCustomEvent(channel, targetNode, null, attributes)
         );
-        this.verification = new DefaultVerificationService(
+        this.ownVerification = shared == null;
+        this.verification = shared != null ? shared : new DefaultVerificationService(
                 directStorage(DefaultVerificationService.BINDINGS_NAMESPACE),
                 directStorage(DefaultVerificationService.LINK_CODES_NAMESPACE),
                 directStorage(DefaultVerificationService.REQUEST_STATE_NAMESPACE),
@@ -102,7 +115,7 @@ public final class HubAddonManager implements AutoCloseable {
         );
         this.subscriptions.add(server.events().subscribe(event -> {
             if (event.type() == ClusterEvent.Type.CUSTOM && !AuthClusterApi.HUB_TARGET.equals(event.sourceNode())) {
-                if (!messenger.dispatch(event)) {
+                if (!messenger.dispatch(event) && ownVerification) {
                     verification.handleClusterEvent(event.sourceNode(), event.ticketId(), event.playerId(), event.attributes());
                 }
             }
@@ -187,7 +200,9 @@ public final class HubAddonManager implements AutoCloseable {
             } catch (Throwable ignored) {
             }
         }
-        verification.close();
+        if (ownVerification) {
+            verification.close();
+        }
         messenger.clear();
         for (AutoCloseable subscription : subscriptions) {
             try {

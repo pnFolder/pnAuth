@@ -71,10 +71,11 @@ public final class Credentials {
                 name,
                 REMOTE_PASSWORD,
                 now,
-                null,
+                // Возраст, а не время: часы прокси и Hub могут расходиться.
+                decision.sessionAge() < 0 ? null : now - decision.sessionAge(),
                 decision.premium(),
                 null,
-                null,
+                decision.lastIp(),
                 decision.totpEnabled() ? REMOTE_MARKER : null,
                 DialogPreference.AUTO
         );

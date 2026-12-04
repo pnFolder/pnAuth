@@ -61,18 +61,25 @@ public class VelocityAuthListener implements AutoCloseable {
         this.messages = messages;
         this.messageFormat = config.messageFormat();
         this.flow = flow;
-        this.deadlines = new AuthDeadlines(auth, messages, config.features());
+        this.deadlines = new AuthDeadlines(auth, messages, config.features()).kicks(config.loginKicks());
         this.ui = new AuthUiCoordinator(
             auth,
             commands,
             messages,
             config.features(),
-            config.processingTitle(),
             config.security().maxPasswordLength(),
             config.proxy()::isAuthServer,
             platform,
             new AuthUiMessages(messages)
         );
+        this.ui.mapView(new ru.privatenull.pnauth.transport.packetevents.PacketEventsCaptchaMap(
+            id -> proxy.getPlayer(id).orElse(null), true, platform.getModule().getLogger()));
+        // Velocity отключает клиента, если отменить подписанное сообщение событием, поэтому ловим пакет.
+        this.ui.connection(
+            id -> proxy.getPlayer(id).map(player -> player.getRemoteAddress().getAddress().getHostAddress()).orElse(null),
+            null);
+        this.ui.chatCapture(new ru.privatenull.pnauth.transport.packetevents.PacketEventsCaptchaChat(ui::answerFromChat,
+            id -> !flow.chatAllowed(id)));
         for (Player player : proxy.getAllPlayers()) {
             onlineIps.track(player.getUniqueId(), player.getRemoteAddress());
         }
@@ -119,7 +126,7 @@ public class VelocityAuthListener implements AutoCloseable {
         }
         boolean usesDialogFlow = status == AuthStatus.UNREGISTERED || status == AuthStatus.UNAUTHENTICATED;
         if (!usesDialogFlow || auth.shouldUseCommandFallback(playerId, protocol, true)) {
-            player.sendMessage(VelocityMessages.component(messages.prompt(status), messageFormat));
+            player.sendMessage(VelocityMessages.component(messages.welcome(status, player.getUsername(), playerId), messageFormat));
         }
     }
 
@@ -130,11 +137,17 @@ public class VelocityAuthListener implements AutoCloseable {
     }
 
     @Subscribe
+    public void onAvailableCommands(com.velocitypowered.api.event.command.PlayerAvailableCommandsEvent event) {
+        event.getRootNode().getChildren()
+            .removeIf(node -> ru.privatenull.pnauth.command.UiCommand.NAME.equals(node.getName()));
+    }
+
+    @Subscribe
     public void onCommand(CommandExecuteEvent event) {
         if (!(event.getCommandSource() instanceof Player player)) {
             return;
         }
-        if (CommandRoots.isExactRoot(event.getCommand(), "pnauthui")) {
+        if (ru.privatenull.pnauth.command.UiCommand.matches(event.getCommand())) {
             return;
         }
         if (CommandRoots.isPasswordAuthenticationCommand(event.getCommand())

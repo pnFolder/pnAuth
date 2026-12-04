@@ -58,8 +58,8 @@ public class HubConfig extends YamlSerializable {
         @Comment(@CommentValue("Допустимое расхождение часов подписанного запроса, в секундах."))
         public int timestampToleranceSeconds = 30;
 
-        @Comment(@CommentValue("Максимум credential-запросов одного клиента за минуту."))
-        public int requestsPerMinute = 300;
+        @Comment(@CommentValue("Максимум запросов с паролем или кодом от одного прокси за минуту (на игрока — 30)."))
+        public int requestsPerMinute = 3000;
     }
 
     public static class Database {

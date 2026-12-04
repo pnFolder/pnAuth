@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.bungee;
 
+import ru.privatenull.pnauth.service.session.ClientTraits;
 import com.github.retrooper.packetevents.PacketEvents;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
@@ -13,6 +14,7 @@ import ru.privatenull.pnauth.api.PnAuthHandle;
 import ru.privatenull.pnauth.bungee.listener.BungeeAuthListener;
 import ru.privatenull.pnauth.command.AuthCommands;
 import ru.privatenull.pnauth.config.AuthConfig;
+import ru.privatenull.pnauth.config.ConfigErrorNotice;
 import ru.privatenull.pnauth.config.PnAuthConfiguration;
 import ru.privatenull.pnauth.dependency.PacketEventsBootstrap;
 import ru.privatenull.pnauth.display.AuthDisplay;
@@ -21,6 +23,7 @@ import ru.privatenull.pnauth.flow.ProxyAuthFlow;
 import ru.privatenull.pnauth.limbo.LimboServer;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
 import ru.privatenull.pnauth.platform.PnAuthBootstrap;
+import ru.privatenull.pnauth.transport.packetevents.PacketEventsMovementBlocker;
 import ru.privatenull.pnauth.transport.packetevents.PacketEventsPlayerDialogs;
 
 import java.io.IOException;
@@ -46,6 +49,7 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
     private BungeeAuthListener listener;
     private AuthDisplay playerDisplay;
     private PacketEventsPlayerDialogs playerDialogs;
+    private PacketEventsMovementBlocker movementBlocker;
     private AuthEnvironment platform;
     private NetworkProxy proxyAdapter;
     private boolean dependencyReady;
@@ -53,6 +57,31 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
     public PnAuthBungeeRuntime(PnAuthBungeePlugin plugin) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.proxyServer = plugin.getProxy();
+    }
+
+    /** Пинг сервера: версия и заполненность. Причину отказа BungeeCord плагину не отдаёт. */
+    private java.util.concurrent.CompletionStage<ru.privatenull.pnauth.flow.ProxyAuthActions.Probe> probeBackend(
+        java.util.UUID playerId, String serverName) {
+        java.util.concurrent.CompletableFuture<ru.privatenull.pnauth.flow.ProxyAuthActions.Probe> result =
+            new java.util.concurrent.CompletableFuture<>();
+        ProxiedPlayer player = proxyServer.getPlayer(playerId);
+        net.md_5.bungee.api.config.ServerInfo server = proxyServer.getServerInfo(serverName);
+        if (player == null || server == null) {
+            result.complete(null);
+            return result;
+        }
+        int client = player.getPendingConnection().getVersion();
+        server.ping((ping, error) -> {
+            if (error != null || ping == null || ping.getVersion() == null) {
+                result.complete(new ru.privatenull.pnauth.flow.ProxyAuthActions.Probe(false, "", 0, "", client, 0, 0));
+                return;
+            }
+            result.complete(new ru.privatenull.pnauth.flow.ProxyAuthActions.Probe(true,
+                ping.getVersion().getName(), ping.getVersion().getProtocol(), "protocol " + client, client,
+                ping.getPlayers() == null ? 0 : ping.getPlayers().getOnline(),
+                ping.getPlayers() == null ? 0 : ping.getPlayers().getMax()));
+        });
+        return result;
     }
 
     private PnLogger log() {
@@ -63,10 +92,11 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
         if (libraryContext != null) {
             throw new IllegalStateException("pnAuth module is already assigned");
         }
+        // Настройки изменились в Hub: то же, что /pnauth reload.
+        ru.privatenull.pnauth.config.HubConfigSync.onChange(() -> reloadConfiguration(true));
         this.configuration = new PnAuthConfiguration(
             context.getConfigs(),
             plugin.getDataFolder().toPath().resolve("config.yml"),
-            this::validateServerTargets,
             context.getLogger()
         );
         this.libraryContext = context;
@@ -98,7 +128,9 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
             }
             return true;
         } catch (Exception exception) {
-            throw new IllegalStateException("pnAuth could not be initialized", exception);
+            // Скажем об этом при включении, когда будет чем: и закроем вход.
+            dependencyFailure = exception;
+            return true;
         }
     }
 
@@ -107,14 +139,28 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
     }
 
     public void onEnable(LimboServer retainedLimbo, AuthConfig acceptedConfig) {
-        if (!dependencyReady) {
+        if (gate != null) {
+            proxyServer.getPluginManager().unregisterListener(gate);
+            gate = null;
+        }
+        if (dependencyFailure != null) {
+            fail(dependencyFailure, retainedLimbo);
+            return;
+        }
+        if (!dependencyReady && dependencyFailure == null) {
             return;
         }
         try {
             Path dataFolder = plugin.getDataFolder().toPath();
 
             AuthConfig config = acceptedConfig != null ? acceptedConfig : configuration.load();
-            validateServerTargets(config);
+            if (acceptedConfig == null) {
+                validateServerTargets(config);
+            }
+            ru.privatenull.pnauth.platform.StartupFailure.preflight(config.commands(),
+                id -> proxyServer.getPluginManager().getPlugin(id) != null,
+                name -> proxyServer.getPluginManager().getCommands().stream()
+                    .anyMatch(entry -> entry.getKey().equalsIgnoreCase(name)));
 
             AuthDisplay display = new AuthDisplay(
                 PnLibraryProvider.get().getAudiences(),
@@ -164,17 +210,37 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
                         }
                         return player.getPendingConnection().getVirtualHost().getHostString();
                     }
-                ))
+                ).refusals(null, this::probeBackend))
                 .retainedLimbo(retainedLimbo)
                 .build();
             this.bootstrap = boot;
             apiObserver.accept(boot.authService);
+            boot.authService.installClientInfo(uniqueId -> {
+                ProxiedPlayer player = proxyServer.getPlayer(uniqueId);
+                // Язык появляется вместе с пакетом настроек клиента.
+                if (player == null || player.getServer() == null || player.getLocale() == null) {
+                    return null;
+                }
+                java.util.Map<String, String> traits = new java.util.LinkedHashMap<>();
+                ClientTraits.put(traits, ClientTraits.VERSION, () -> player.getPendingConnection().getVersion());
+                ClientTraits.put(traits, ClientTraits.LANGUAGE, player::getLocale);
+                ClientTraits.put(traits, ClientTraits.VIEW_DISTANCE, player::getViewDistance);
+                ClientTraits.put(traits, ClientTraits.MAIN_HAND, player::getMainHand);
+                ClientTraits.put(traits, ClientTraits.SKIN_PARTS, () -> {
+                    var skin = player.getSkinParts();
+                    return "" + skin.hasCape() + skin.hasJacket() + skin.hasLeftSleeve() + skin.hasRightSleeve()
+                        + skin.hasLeftPants() + skin.hasRightPants() + skin.hasHat();
+                });
+                ClientTraits.put(traits, ClientTraits.ADDRESS, () -> player.getPendingConnection().getVirtualHost() == null
+                    ? null : player.getPendingConnection().getVirtualHost().getHostString());
+                return traits;
+            });
 
             this.commandRegistrar = new AuthCommands(
                 Objects.requireNonNull(libraryContext),
                 boot.commandService,
                 boot.messages,
-                plugin::reloadConfiguration
+                (AuthCommands.ReloadAction) this::reloadConfiguration
             );
 
             this.listener = new BungeeAuthListener(
@@ -188,16 +254,16 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
                 bungeePlatform
             );
             proxyServer.getPluginManager().registerListener(plugin, listener);
+            this.movementBlocker = new PacketEventsMovementBlocker(
+                boot.authService,
+                config.access().blockHorizontalMovement(),
+                log().with("component", "movement-blocker")
+            );
 
             log().info("pnAuth enabled for BungeeCord via NetworkProxy architecture.");
-        } catch (Exception exception) {
-            if (exception instanceof IOException || exception instanceof ProxyAuthFlow.ProxyConfigurationException) {
-                log().with("component", "config")
-                    .critical("pnAuth configuration error: " + exception.getMessage(), exception);
-                return;
-            }
-            log().with("component", "startup").critical("pnAuth could not be initialized", exception);
-            throw new IllegalStateException("pnAuth could not be initialized", exception);
+        } catch (Exception | LinkageError failure) {
+            fail(failure, retainedLimbo);
+            return;
         }
     }
 
@@ -206,7 +272,42 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
         shutdownComponents(false);
     }
 
+    /** Включиться наполовину нельзя: всё снимается, а вход закрывается. */
+    private void fail(Throwable failure, LimboServer retainedLimbo) {
+        boolean built = bootstrap != null;
+        try {
+            shutdownComponents(false);
+            if (!built && retainedLimbo != null) {
+                retainedLimbo.close();
+            }
+        } catch (Exception cleanup) {
+            failure.addSuppressed(cleanup);
+        }
+        gate = new ClosedGate();
+        proxyServer.getPluginManager().registerListener(plugin, gate);
+        ru.privatenull.pnauth.platform.StartupFailure.report(Objects.requireNonNull(libraryContext).getMessages(),
+            log(), plugin.getDataFolder().toPath(), failure);
+    }
+
+    /** Пока авторизации нет, на прокси не пускают никого. */
+    public static final class ClosedGate implements net.md_5.bungee.api.plugin.Listener {
+        @net.md_5.bungee.event.EventHandler
+        public void onLogin(net.md_5.bungee.api.event.LoginEvent event) {
+            event.setCancelled(true);
+            event.setCancelReason(net.md_5.bungee.api.chat.TextComponent.fromLegacyText(
+                ru.privatenull.pnauth.platform.StartupFailure.PLAYER_MESSAGE));
+        }
+    }
+
+    private ClosedGate gate;
+    private Exception dependencyFailure;
+
     public synchronized String reloadConfiguration() {
+        return reloadConfiguration(false);
+    }
+
+    public synchronized String reloadConfiguration(boolean fromConsole) {
+        Path configFile = plugin.getDataFolder().toPath().resolve("config.yml");
         AuthConfig candidate;
         try {
             AuthConfig reloaded = configuration.reload();
@@ -217,18 +318,39 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
             }
             candidate = reloaded;
         } catch (Exception error) {
-            String detail = error.getMessage() != null ? error.getMessage() : "ошибка проверки";
-            return message("config.reload.invalid", Map.of("error", detail));
+            ConfigErrorNotice.showReloadError(
+                Objects.requireNonNull(libraryContext).getMessages(),
+                log(),
+                configFile,
+                "/auth reload",
+                error
+            );
+            return fromConsole ? "" : message("config.reload.invalid", Map.of("error", ConfigErrorNotice.cleanErrorMessage(error)));
         }
         try {
             LimboServer retainedLimbo = bootstrap != null ? bootstrap.limbo : null;
+            var waiting = bootstrap == null
+                ? java.util.List.<ProxiedPlayer>of() : proxyServer.getPlayers().stream()
+                .filter(player -> !bootstrap.authService.isAuthenticated(player.getUniqueId()))
+                .toList();
             shutdownComponents(true);
             onEnable(retainedLimbo, candidate);
+            if (!isActive()) {
+                // Кто не успел войти, не должен остаться на сервере без проверки.
+                waiting.forEach(player -> player.disconnect(net.md_5.bungee.api.chat.TextComponent.fromLegacyText(
+                    ru.privatenull.pnauth.platform.StartupFailure.PLAYER_MESSAGE)));
+                return fromConsole ? "" : "pnAuth не запустился, подробности в консоли.";
+            }
             return message("config.reload.success");
         } catch (Exception error) {
-            log().with("component", "reload").error("pnAuth reload failed", error);
-            String detail = error.getMessage() != null ? error.getMessage() : "неизвестная ошибка";
-            return message("config.reload.failed", Map.of("error", detail));
+            ConfigErrorNotice.showReloadError(
+                Objects.requireNonNull(libraryContext).getMessages(),
+                log(),
+                configFile,
+                "/auth reload",
+                error
+            );
+            return fromConsole ? "" : message("config.reload.failed", Map.of("error", ConfigErrorNotice.cleanErrorMessage(error)));
         }
     }
 
@@ -259,6 +381,14 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
             playerDialogs.close();
             playerDialogs = null;
         }
+        if (movementBlocker != null) {
+            movementBlocker.close();
+            movementBlocker = null;
+        }
+    }
+
+    public boolean isActive() {
+        return bootstrap != null && bootstrap.authService != null;
     }
 
     @Override
@@ -293,6 +423,11 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
     }
 
     private void validateServerTargets(AuthConfig config) {
-        ProxyAuthFlow.validateServerTargets(config, name -> proxyServer.getServerInfo(name) != null, "BungeeCord config");
+        ProxyAuthFlow.warnUnregisteredServers(
+            config,
+            name -> proxyServer.getServerInfo(name) != null,
+            "config.yml (BungeeCord)",
+            Objects.requireNonNull(libraryContext).getMessages()
+        );
     }
 }

@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface AuthRepository extends AutoCloseable {
+public interface AuthRepository extends AccountDirectory, AutoCloseable {
     Optional<AuthRecord> findByUniqueId(UUID uniqueId);
 
     Optional<AuthRecord> findByUsername(String username);
@@ -43,6 +43,27 @@ public interface AuthRepository extends AutoCloseable {
     }
 
     default List<AuthRecord> findAll() {
+        return Collections.emptyList();
+    }
+
+    /** Аккаунты, зарегистрированные или последний раз входившие с этого IP. */
+    default List<AuthRecord> findByIp(String ip) {
+        return findAll().stream()
+                .filter(record -> ip.equals(record.registeredIp()) || ip.equals(record.lastIp()))
+                .toList();
+    }
+
+    /** Хеши резервных 2FA-кодов всех аккаунтов: для резервной копии. */
+    default Map<UUID, List<String>> findAllRecoveryCodes() {
+        return Collections.emptyMap();
+    }
+
+    /** Строка данных дополнений (привязки ботов и т.п.). */
+    record AddonRow(String namespace, String owner, String key, String value, Long expiresAt, long updatedAt) {
+    }
+
+    /** Все данные дополнений: для резервной копии. */
+    default List<AddonRow> findAllAddonData() {
         return Collections.emptyList();
     }
 
@@ -97,6 +118,29 @@ public interface AuthRepository extends AutoCloseable {
     }
 
     default void pruneExpiredAddonData(long nowMillis) {
+    }
+
+    /**
+     * Atomically takes the key when it is free, expired or already holds {@code value}.
+     * Returns who holds it afterwards: {@code value} means the claim succeeded.
+     */
+    default String claimAddonData(String namespace, String owner, String key, String value, long expiresAt, long nowMillis) {
+        synchronized (this) {
+            Optional<String> held = findAddonData(namespace, owner, key, nowMillis);
+            if (held.isPresent() && !held.get().equals(value)) {
+                return held.get();
+            }
+            putAddonData(namespace, owner, key, value, expiresAt, nowMillis);
+            return value;
+        }
+    }
+
+    /** Deletes the key only while it still holds {@code value}. */
+    default boolean releaseAddonData(String namespace, String owner, String key, String value, long nowMillis) {
+        synchronized (this) {
+            return findAddonData(namespace, owner, key, nowMillis).filter(value::equals).isPresent()
+                && deleteAddonData(namespace, owner, key);
+        }
     }
 
     @Override

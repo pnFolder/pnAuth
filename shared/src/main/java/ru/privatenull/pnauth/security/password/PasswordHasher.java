@@ -16,21 +16,54 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.concurrent.Semaphore;
+import java.util.function.Supplier;
 
 public final class PasswordHasher {
     private static final int SALT_BYTES = 16;
     private static final int HASH_BITS = 256;
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    /**
+     * Сколько тяжёлых хешей считается одновременно. Без предела сотня входов после перезапуска занимает все ядра,
+     * а с Argon2 ещё и гигабайты памяти. Остальные ждут своей очереди.
+     */
+    private static volatile Semaphore gate = new Semaphore(automaticParallelism(), true);
+    private static volatile int parallelism = automaticParallelism();
+
     private PasswordHasher() {
     }
 
+    /** {@code security.yml → hashing.max-parallel}; 0 — половина ядер. */
+    public static void parallelism(int value) {
+        parallelism = value > 0 ? value : automaticParallelism();
+        gate = new Semaphore(parallelism, true);
+    }
+
+    public static int parallelism() {
+        return parallelism;
+    }
+
+    private static int automaticParallelism() {
+        return Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
+    }
+
+    private static <T> T inTurn(Supplier<T> work) {
+        Semaphore current = gate;
+        current.acquireUninterruptibly();
+        try {
+            return work.get();
+        } finally {
+            current.release();
+        }
+    }
+
     public static PasswordHash hash(String password, AuthSettings settings) {
-        return switch (settings.hashAlgorithm()) {
+        return inTurn(() -> switch (settings.hashAlgorithm()) {
             case BCRYPT -> hashBcrypt(password, settings.bcryptCost());
             case ARGON2 -> hashArgon2(password, settings);
             case PBKDF2 -> hashPbkdf2(password, settings.hashIterations());
-        };
+        });
     }
 
     public static boolean matches(String password, PasswordHash expected) {
@@ -39,9 +72,9 @@ public final class PasswordHasher {
         }
         try {
             return switch (expected.algorithm().toUpperCase(Locale.ROOT)) {
-                case "BCRYPT" -> verifyBcrypt(password, expected.hash());
-                case "ARGON2" -> verifyArgon2(password, expected.hash());
-                case "PBKDF2" -> matchesPbkdf2(password, expected);
+                case "BCRYPT" -> inTurn(() -> verifyBcrypt(password, expected.hash()));
+                case "ARGON2" -> inTurn(() -> verifyArgon2(password, expected.hash()));
+                case "PBKDF2" -> inTurn(() -> matchesPbkdf2(password, expected));
                 case "SHA256" -> matchesHex(sha256(password), expected.hash());
                 case "SHA256_AUTHME" -> verifyAuthMeSha(password, expected.hash());
                 default -> false;

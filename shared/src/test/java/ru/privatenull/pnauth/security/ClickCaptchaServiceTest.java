@@ -16,57 +16,45 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClickCaptchaServiceTest {
     @Test
-    void acceptsOnlyThePlayerBoundOneTimeToken() {
+    void acceptsOnlyThePlayerBoundOneTimeAnswer() {
         ClickCaptchaService captcha = new ClickCaptchaService(
-            new CaptchaSettings(true, Duration.ofSeconds(30), 3)
+            new CaptchaSettings(true, Duration.ofSeconds(30))
         );
         UUID player = UUID.randomUUID();
         ClickCaptchaService.Challenge challenge = captcha.issue(player);
-        ClickCaptchaService.Option correct = challenge.options().stream()
-            .filter(ClickCaptchaService.Option::correct)
-            .findFirst()
-            .orElseThrow();
-
         assertFalse(captcha.verified(player));
         assertEquals(
             ClickCaptchaService.Result.EXPIRED,
-            captcha.verify(UUID.randomUUID(), correct.token())
+            captcha.answer(UUID.randomUUID(), challenge.answer())
         );
-        assertEquals(ClickCaptchaService.Result.SUCCESS, captcha.verify(player, correct.token()));
+        assertEquals(ClickCaptchaService.Result.SUCCESS, captcha.answer(player, challenge.answer()));
         assertTrue(captcha.verified(player));
-        assertEquals(ClickCaptchaService.Result.EXPIRED, captcha.verify(player, correct.token()));
+        assertEquals(ClickCaptchaService.Result.EXPIRED, captcha.answer(player, challenge.answer()));
     }
 
     @Test
-    void locksChallengeAfterConfiguredWrongAttempts() {
+    void wrongAnswerBurnsTheChallenge() {
         ClickCaptchaService captcha = new ClickCaptchaService(
-            new CaptchaSettings(true, Duration.ofSeconds(30), 2)
+            new CaptchaSettings(true, Duration.ofSeconds(30))
         );
         UUID player = UUID.randomUUID();
-        ClickCaptchaService.Challenge challenge = captcha.issue(player);
-        ClickCaptchaService.Option wrong = challenge.options().stream()
-            .filter(option -> !option.correct())
-            .findFirst()
-            .orElseThrow();
+        String correct = captcha.issue(player).answer();
 
-        assertEquals(ClickCaptchaService.Result.INVALID, captcha.verify(player, wrong.token()));
-        assertEquals(ClickCaptchaService.Result.LOCKED, captcha.verify(player, wrong.token()));
+        assertEquals(ClickCaptchaService.Result.INVALID, captcha.answer(player, "x"));
+        assertEquals(ClickCaptchaService.Result.EXPIRED, captcha.answer(player, correct));
         assertFalse(captcha.verified(player));
     }
 
     @Test
     void acceptsConcurrentCorrectAnswerOnlyOnce() throws Exception {
         ClickCaptchaService captcha = new ClickCaptchaService(
-            new CaptchaSettings(true, Duration.ofSeconds(30), 3)
+            new CaptchaSettings(true, Duration.ofSeconds(30))
         );
         UUID player = UUID.randomUUID();
-        ClickCaptchaService.Option correct = captcha.issue(player).options().stream()
-            .filter(ClickCaptchaService.Option::correct)
-            .findFirst()
-            .orElseThrow();
+        String correct = captcha.issue(player).answer();
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
-            Callable<ClickCaptchaService.Result> attempt = () -> captcha.verify(player, correct.token());
+            Callable<ClickCaptchaService.Result> attempt = () -> captcha.answer(player, correct);
             Future<ClickCaptchaService.Result> first = executor.submit(attempt);
             Future<ClickCaptchaService.Result> second = executor.submit(attempt);
 

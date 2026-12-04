@@ -66,18 +66,26 @@ public class BungeeAuthListener implements Listener, AutoCloseable {
         this.messages = messages;
         this.flow = flow;
         this.platform = platform;
-        this.deadlines = new AuthDeadlines(auth, messages, config.features());
+        this.deadlines = new AuthDeadlines(auth, messages, config.features()).kicks(config.loginKicks());
         this.ui = new AuthUiCoordinator(
             auth,
             commands,
             messages,
             config.features(),
-            config.processingTitle(),
             config.security().maxPasswordLength(),
             config.proxy()::isAuthServer,
             platform,
             new AuthUiMessages(messages)
         );
+        this.ui.mapView(new ru.privatenull.pnauth.transport.packetevents.PacketEventsCaptchaMap(
+            proxy::getPlayer, true, platform.getModule().getLogger()));
+        this.ui.connection(
+            id -> {
+                ProxiedPlayer player = proxy.getPlayer(id);
+                return player != null && player.getSocketAddress() instanceof java.net.InetSocketAddress address
+                    ? address.getAddress().getHostAddress() : null;
+            },
+            null);
         for (ProxiedPlayer player : proxy.getPlayers()) {
             onlineIps.track(player.getUniqueId(), player.getAddress());
         }
@@ -120,7 +128,7 @@ public class BungeeAuthListener implements Listener, AutoCloseable {
         if (!(event.getSender() instanceof ProxiedPlayer sender)) {
             return;
         }
-        if (event.isCommand() && CommandRoots.isExactRoot(event.getMessage(), "pnauthui")) {
+        if (event.isCommand() && ru.privatenull.pnauth.command.UiCommand.matches(event.getMessage())) {
             return;
         }
         if (event.isCommand()
@@ -128,6 +136,10 @@ public class BungeeAuthListener implements Listener, AutoCloseable {
             && !ui.allowAuthenticationCommand(sender.getUniqueId())) {
             event.setCancelled(true);
             ui.requestCaptcha(sender.getUniqueId());
+            return;
+        }
+        if (!event.isCommand() && ui.answerFromChat(sender.getUniqueId(), event.getMessage())) {
+            event.setCancelled(true);
             return;
         }
         flow.chat(new BungeeChatRequest(event, sender, messages.format()));

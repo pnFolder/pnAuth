@@ -48,7 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HubVerificationEndToEndTest {
     @Test
-    void verificationProviderOnHubAuthenticatesPlayerAcrossProxyAndHub(@TempDir Path dir) throws Exception {
+    void verificationProviderOnHubAuthenticatesPlayerAcrossProxyAndHub(@TempDir(cleanup = org.junit.jupiter.api.io.CleanupMode.NEVER) Path dir) throws Exception {
         String dbUrl = "jdbc:sqlite:" + dir.resolve("hub-e2e.db");
         String secret = "s".repeat(32);
         HubConfig.Runtime runtime = new HubConfig.Runtime(

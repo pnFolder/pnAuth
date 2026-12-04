@@ -27,7 +27,9 @@ public record ClusterSettings(ClusterMode mode, String nodeId, Redis redis, Hub 
             }
         }
         if (mode == ClusterMode.HUB) {
-            if (hub == null || hub.url() == null || !hub.url().startsWith("https://")) {
+            // Без шифрования — только когда Hub на этой же машине.
+            if (hub == null || hub.url() == null || !(hub.url().startsWith("https://")
+                || hub.url().matches("http://(127[.]0[.]0[.]1|localhost)(:[0-9]+)?(/.*)?"))) {
                 throw new IllegalArgumentException("cluster.hub.url must use HTTPS");
             }
             if (hub.clientId() == null || hub.clientId().isBlank()

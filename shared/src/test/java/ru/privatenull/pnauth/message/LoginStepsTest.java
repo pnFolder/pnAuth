@@ -1,0 +1,167 @@
+package ru.privatenull.pnauth.message;
+
+import org.junit.jupiter.api.Test;
+import ru.privatenull.pnauth.api.AuthStatus;
+
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class LoginStepsTest {
+    private final UUID player = UUID.randomUUID();
+
+    private static AuthMessages messages() {
+        AuthMessages messages = AuthMessages.load("ru", MessageFormat.MINI_MESSAGE);
+        messages.cardValues(Map.of("timeout", "60", "min", "8", "max", "64"));
+        messages.passwordInChat(true);
+        return messages;
+    }
+
+    @Test
+    void registrationGoesFromPasswordToRepeat() {
+        AuthMessages messages = messages();
+        String first = messages.welcome(AuthStatus.UNREGISTERED, "Steve", player);
+        assertTrue(first.contains("Steve") && plain(first).contains("от 8 символов") && first.contains("●"), first);
+
+        assertTrue(first.contains("█"), "рядом гаст: " + first);
+        // Ровно десять строк: столько видно в закрытом чате.
+        assertTrue(first.split("\n", -1).length == 10, first);
+
+        messages.steps().repeating(player, true);
+        String second = messages.steps().chat(AuthStatus.UNREGISTERED, "Steve", player);
+        assertTrue(second.contains("Придумайте пароль") && plain(second).contains("напишите тот же"), second);
+        assertFalse(plain(second).contains("от 8 символов"), second);
+        assertTrue(messages.steps().bar(AuthStatus.UNREGISTERED, "Steve", player, "00:40").contains("✔ Пароль") && !messages.steps().bar(AuthStatus.UNREGISTERED, "Steve", player, "00:40").contains("❶"));
+    }
+
+    @Test
+    void screenIsQuietDuringCaptchaAndWithoutColumn() {
+        AuthMessages messages = messages();
+        assertNull(messages.steps().title(AuthStatus.UNAUTHENTICATED, "Steve", player));
+        messages.welcome(AuthStatus.UNAUTHENTICATED, "Steve", player);
+        assertTrue(messages.steps().title(AuthStatus.UNAUTHENTICATED, "Steve", player)[0].contains("Введите пароль"));
+        messages.steps().pause(player, true);
+        assertNull(messages.steps().title(AuthStatus.UNAUTHENTICATED, "Steve", player));
+    }
+
+    @Test
+    void successShowsEveryStepPassedOnce() {
+        AuthMessages messages = messages();
+        assertNull(messages.steps().done(true, "Steve", player));
+        messages.welcome(AuthStatus.UNREGISTERED, "Steve", player);
+        String done = messages.steps().done(true, "Steve", player);
+        assertTrue(done.contains("Добро пожаловать") && done.contains("Вы в игре") && done.contains("↳"), done);
+        assertTrue(done.split("\n", -1).length == 10, done);
+        assertNull(messages.steps().done(true, "Steve", player));
+    }
+
+    @Test
+    void errorStaysInsideTheColumn() {
+        AuthMessages messages = messages();
+        assertNull(messages.steps().error("wrong_password", AuthStatus.UNAUTHENTICATED, "Steve", player, Map.of()));
+        messages.welcome(AuthStatus.UNREGISTERED, "Steve", player);
+        for (String problem : new String[] {"wrong_password", "locked", "passwords_mismatch", "password_format",
+            "password_name", "password_common", "password_leaked", "password_only_digits",
+            "password_needs_digits", "password_needs_letters", "totp_invalid"}) {
+            String card = messages.steps().error(problem, AuthStatus.UNREGISTERED, "Steve", player,
+                Map.of("min", "8", "max", "64", "digits", "1", "letters", "1"));
+            assertTrue(card.contains("✖") && !card.contains("steps.error"), card);
+            assertTrue(card.split("\n", -1).length == 10, card);
+        }
+    }
+
+    @Test
+    void compactViewKeepsTheSameSpacingWithoutGhast() {
+        AuthMessages messages = messages();
+        String full = messages.welcome(AuthStatus.UNREGISTERED, "Steve", player);
+        messages.views().toggle(player);
+        String compact = messages.steps().chat(AuthStatus.UNREGISTERED, "Steve", player);
+        assertFalse(compact.contains("█"), compact);
+        String[] lines = compact.split("\n", -1);
+        assertTrue(lines.length == full.split("\n", -1).length, compact);
+        assertTrue(lines[0].isEmpty() && lines[2].isEmpty(), compact);
+    }
+
+    @Test
+    void everyFigureFitsTheCard() {
+        for (Figures.Figure figure : Figures.ALL) {
+            assertTrue(figure.shape().size() == 10, figure.id());
+            assertTrue(figure.shape().stream().allMatch(row -> row.matches("[Xe.]{9}")), figure.id());
+            assertTrue(figure.shape().stream().anyMatch(row -> row.contains("e")), figure.id());
+            assertTrue(messages().steps().figures(figure.id()).get(0).split("\n", -1).length == 10, figure.id());
+        }
+        assertTrue(Figures.ALL.stream().map(Figures.Figure::id).distinct().count() == Figures.ALL.size());
+    }
+
+    @Test
+    void figureRuleDecidesWhatToShow() {
+        java.time.LocalDate day = java.time.LocalDate.of(2026, 1, 10);
+        assertTrue(Figures.pick("cat", "Steve", player, 1, day).id().equals("cat"));
+        assertTrue(Figures.pick("нет такой", "Steve", player, 1, day).id().equals("ghast"));
+        assertTrue(Figures.pick("player", "Steve", player, 1, day) == Figures.pick("player", "steve", UUID.randomUUID(), 2, day));
+        assertTrue("snowflake,tree,gift,penguin".contains(Figures.pick("season", "Steve", player, 5, day).id()));
+        assertTrue(java.util.stream.LongStream.range(0, 100)
+            .mapToObj(login -> Figures.pick("random", "Steve", player, login, day).id()).distinct().count() > 15);
+    }
+
+    private static String plain(String card) {
+        return card.replaceAll("<[^<>]*>", "");
+    }
+
+    @Test
+    void gapPushesTheOldCardAway() {
+        AuthMessages messages = messages();
+        messages.formats(messages.formats().withChatGap(10));
+        String card = messages.welcome(AuthStatus.UNREGISTERED, "Steve", player);
+        assertTrue(card.startsWith("\n".repeat(10)) && card.split("\n", -1).length == 20, card);
+    }
+
+    @Test
+    void cardReturnsSoonAfterAnError() throws InterruptedException {
+        AuthMessages messages = messages();
+        messages.formats(messages.formats().withStepsStyle(
+            StepsStyle.DEFAULT.withTiming(java.time.Duration.ofSeconds(60), java.time.Duration.ofMillis(400))));
+        messages.welcome(AuthStatus.UNREGISTERED, "Steve", player);
+        assertFalse(messages.steps().resendDue(player));
+        messages.steps().error("passwords_mismatch", AuthStatus.UNREGISTERED, "Steve", player, Map.of());
+        Thread.sleep(200);
+        assertTrue(messages.steps().resendDue(player));
+        messages.steps().chat(AuthStatus.UNREGISTERED, "Steve", player);
+        assertFalse(messages.steps().resendDue(player));
+    }
+
+    @Test
+    void errorShowsOnBarAndScreenThenGoesAway() {
+        AuthMessages messages = messages();
+        messages.welcome(AuthStatus.UNREGISTERED, "Steve", player);
+        java.util.List<UUID> changed = new java.util.ArrayList<>();
+        messages.steps().onChange(changed::add);
+        messages.steps().error("password_leaked", AuthStatus.UNREGISTERED, "Steve", player, Map.of());
+        assertTrue(messages.steps().title(AuthStatus.UNREGISTERED, "Steve", player)[0].contains("уже утёк"));
+        assertTrue(messages.steps().bar(AuthStatus.UNREGISTERED, "Steve", player, "02:00").contains("уже утёк"));
+        messages.steps().chat(AuthStatus.UNREGISTERED, "Steve", player);
+        assertFalse(messages.steps().bar(AuthStatus.UNREGISTERED, "Steve", player, "02:00").contains("уже утёк"));
+        assertTrue(changed.size() == 2);
+    }
+
+    @Test
+    void ownBarTextNeedsNothingElse() {
+        java.util.Map<String, Object> values = new java.util.HashMap<>();
+        values.put("steps.bar.text", "{player}: {step} ({clock}) {number}/{total}");
+        values.put("steps.register.name", "Придумайте пароль");
+        AuthMessages messages = AuthMessages.of(values, MessageFormat.MINI_MESSAGE);
+        assertTrue(messages.steps().bar(AuthStatus.UNREGISTERED, "Steve", player, "02:59")
+            .equals("Steve: Придумайте пароль (02:59) 1/3"));
+    }
+
+    @Test
+    void canBeSwitchedOff() {
+        AuthMessages messages = messages();
+        messages.formats(messages.formats().withSteps(false));
+        assertNull(messages.steps().chat(AuthStatus.UNREGISTERED, "Steve", player));
+        assertFalse(messages.welcome(AuthStatus.UNREGISTERED, "Steve", player).contains("●"));
+    }
+}

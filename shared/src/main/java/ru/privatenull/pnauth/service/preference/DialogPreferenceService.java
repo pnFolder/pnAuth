@@ -13,6 +13,10 @@ import java.util.concurrent.CompletableFuture;
 
 /** Выбор игрока между окнами-диалогами и командами чата. */
 public class DialogPreferenceService {
+    /** Режим HUB: выбор лежит в общих записях. */
+    public static final String NAMESPACE = "pnauth";
+    public static final String KEY = "dialog-preference";
+
     private final AuthState state;
 
     public DialogPreferenceService(AuthState state) {
@@ -41,7 +45,12 @@ public class DialogPreferenceService {
             if (record == null) {
                 return AuthResult.NOT_JOINED;
             }
-            state.repository.updateDialogPreference(uniqueId, preference);
+            if (state.sharedStore != null) {
+                state.sharedStore.putAddonData(NAMESPACE, record.uniqueId().toString(), KEY, preference.name(), null,
+                    state.clock.millis());
+            } else {
+                state.repository.updateDialogPreference(uniqueId, preference);
+            }
             AuthRecord updated = record.withDialogPreference(preference);
             state.replaceSession(uniqueId, session, session.with(updated));
             state.events.callEvent(new DialogPreferenceChangedEvent(uniqueId, updated.realName(), preference));

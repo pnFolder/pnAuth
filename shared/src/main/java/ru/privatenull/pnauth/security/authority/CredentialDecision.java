@@ -7,8 +7,15 @@ public record CredentialDecision(
         UUID uniqueId,
         String username,
         boolean premium,
-        boolean totpEnabled
+        boolean totpEnabled,
+        String lastIp,
+        long sessionAge
 ) {
+    /** Без сведений о прошлом входе: {@code sessionAge} -1. */
+    public CredentialDecision(Status status, UUID uniqueId, String username, boolean premium, boolean totpEnabled) {
+        this(status, uniqueId, username, premium, totpEnabled, null, -1);
+    }
+
     public enum Status {
         SUCCESS,
         REGISTERED,

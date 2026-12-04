@@ -11,9 +11,64 @@ public record AuthSettings(
     int maxLoginAttempts,
     Duration lockoutDuration,
     String usernamePattern,
-    HashSettings hashing
+    HashSettings hashing,
+    PasswordRules passwordRules,
+    RejoinSettings rejoin,
+    NameRules names
 ) {
+    /**
+     * Проверки ника при входе.
+     *
+     * @param checkOnJoin  не пускать на сервер ник, который не подходит под шаблон (иначе только отказ в /register)
+     * @param originalCase пускать только с ником в том же регистре, что при регистрации (Steve, а не steve)
+     */
+    public record NameRules(boolean checkOnJoin, boolean originalCase) {
+        public static final NameRules OFF = new NameRules(false, false);
+    }
+
+    public AuthSettings(
+        int minPasswordLength,
+        int maxPasswordLength,
+        int maxLoginAttempts,
+        Duration lockoutDuration,
+        String usernamePattern,
+        HashSettings hashing,
+        PasswordRules passwordRules,
+        RejoinSettings rejoin
+    ) {
+        this(minPasswordLength, maxPasswordLength, maxLoginAttempts, lockoutDuration, usernamePattern, hashing, passwordRules,
+            rejoin, NameRules.OFF);
+    }
+
+    public AuthSettings(
+        int minPasswordLength,
+        int maxPasswordLength,
+        int maxLoginAttempts,
+        Duration lockoutDuration,
+        String usernamePattern,
+        HashSettings hashing,
+        PasswordRules passwordRules
+    ) {
+        this(minPasswordLength, maxPasswordLength, maxLoginAttempts, lockoutDuration, usernamePattern, hashing, passwordRules,
+            RejoinSettings.OFF);
+    }
+
+    public AuthSettings(
+        int minPasswordLength,
+        int maxPasswordLength,
+        int maxLoginAttempts,
+        Duration lockoutDuration,
+        String usernamePattern,
+        HashSettings hashing
+    ) {
+        this(minPasswordLength, maxPasswordLength, maxLoginAttempts, lockoutDuration, usernamePattern, hashing,
+            PasswordRules.OFF);
+    }
+
     public AuthSettings {
+        passwordRules = passwordRules == null ? PasswordRules.OFF : passwordRules;
+        rejoin = rejoin == null ? RejoinSettings.OFF : rejoin;
+        names = names == null ? NameRules.OFF : names;
         if (minPasswordLength < 1) {
             throw new IllegalArgumentException("minPasswordLength must be positive");
         }
@@ -69,14 +124,43 @@ public record AuthSettings(
         int argon2Memory,
         int argon2Parallelism
     ) {
+        this(minPasswordLength, maxPasswordLength, maxLoginAttempts, lockoutDuration, hashIterations, usernamePattern,
+            hashAlgorithm, bcryptCost, argon2Iterations, argon2Memory, argon2Parallelism, PasswordRules.OFF);
+    }
+
+    public AuthSettings(
+        int minPasswordLength,
+        int maxPasswordLength,
+        int maxLoginAttempts,
+        Duration lockoutDuration,
+        int hashIterations,
+        String usernamePattern,
+        HashAlgorithm hashAlgorithm,
+        int bcryptCost,
+        int argon2Iterations,
+        int argon2Memory,
+        int argon2Parallelism,
+        PasswordRules passwordRules
+    ) {
         this(
             minPasswordLength,
             maxPasswordLength,
             maxLoginAttempts,
             lockoutDuration,
             usernamePattern,
-            new HashSettings(hashAlgorithm, hashIterations, bcryptCost, argon2Iterations, argon2Memory, argon2Parallelism)
+            new HashSettings(hashAlgorithm, hashIterations, bcryptCost, argon2Iterations, argon2Memory, argon2Parallelism),
+            passwordRules
         );
+    }
+
+    public AuthSettings withRejoin(RejoinSettings settings) {
+        return new AuthSettings(minPasswordLength, maxPasswordLength, maxLoginAttempts, lockoutDuration, usernamePattern,
+            hashing, passwordRules, settings, names);
+    }
+
+    public AuthSettings withNames(NameRules rules) {
+        return new AuthSettings(minPasswordLength, maxPasswordLength, maxLoginAttempts, lockoutDuration, usernamePattern,
+            hashing, passwordRules, rejoin, rules);
     }
 
     public int hashIterations() {

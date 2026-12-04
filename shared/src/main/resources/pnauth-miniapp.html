@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>pnAuth</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { --bg: var(--tg-theme-secondary-bg-color, #0f1115); --card: var(--tg-theme-bg-color, #181b22);
+          --text: var(--tg-theme-text-color, #f2f4f8); --hint: var(--tg-theme-hint-color, #8b93a1);
+          --accent: var(--tg-theme-button-color, #3b82f6); --accent-text: var(--tg-theme-button-text-color, #fff); }
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, -apple-system, sans-serif; padding: 16px 14px 32px; }
+  h1 { font-size: 22px; margin: 4px 4px 14px; }
+  h2 { font-size: 13px; color: var(--hint); text-transform: uppercase; letter-spacing: .04em; margin: 22px 6px 8px; }
+  .card { background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .face { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-weight: 700;
+          background: linear-gradient(135deg, #67e8f9, #a78bfa); color: #0f1115; font-size: 20px; }
+  .name { font-weight: 700; font-size: 17px; }
+  .sub { color: var(--hint); font-size: 13px; }
+  .on { color: #4ade80; }
+  .row { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid rgba(127,127,127,.18); }
+  .row span:first-child { color: var(--hint); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  button { border: 0; border-radius: 12px; padding: 12px; font: inherit; font-weight: 600; cursor: pointer;
+           background: rgba(127,127,127,.16); color: var(--text); }
+  button:active { transform: scale(.97); }
+  .primary { background: var(--accent); color: var(--accent-text); }
+  .danger { background: rgba(239,68,68,.16); color: #f87171; }
+  .wide { grid-column: 1 / -1; }
+  input, select { width: 100%; border: 0; border-radius: 12px; padding: 12px; font: inherit;
+                  background: rgba(127,127,127,.16); color: var(--text); margin-bottom: 8px; }
+  .empty { text-align: center; color: var(--hint); padding: 40px 10px; }
+</style>
+</head>
+<body>
+<h1>pnAuth</h1>
+<main id="app"><div class="empty">Загрузка…</div></main>
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+const app = document.getElementById('app');
+const roles = { ADMIN: 'Админ', SUPER: 'Супер-админ', OWNER: 'Владелец' };
+let state = null;
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function say(text) { tg && tg.showAlert ? tg.showAlert(text) : alert(text); }
+function ask(text) {
+  return new Promise(done => tg && tg.showConfirm ? tg.showConfirm(text, done) : done(confirm(text)));
+}
+async function call(action, extra) {
+  const response = await fetch('api', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Init-Data': tg ? tg.initData : '' },
+    body: JSON.stringify(Object.assign({ action }, extra || {}))
+  });
+  if (response.status === 401) throw new Error('Откройте приложение заново из бота.');
+  if (!response.ok) throw new Error('Не получилось, попробуйте ещё раз.');
+  return response.json();
+}
+async function act(action, extra, question) {
+  if (question && !await ask(question)) return;
+  try {
+    const result = await call(action, extra);
+    if (result.password) say('Новый пароль: ' + result.password);
+    else if (result.message) say(result.message);
+    await load();
+  } catch (error) { say(error.message); }
+}
+function button(label, cls, run) {
+  const node = el('button', cls, label);
+  node.onclick = run;
+  return node;
+}
+function row(label, value) {
+  const node = el('div', 'row');
+  node.append(el('span', '', label), el('span', '', value));
+  return node;
+}
+function accountCard(account, admin) {
+  const card = el('section', 'card');
+  const head = el('div', 'head');
+  const title = el('div');
+  title.append(el('div', 'name', account.name), el('div', account.online ? 'sub on' : 'sub', account.online ? 'в игре' : 'не в сети'));
+  head.append(el('div', 'face', account.name.slice(0, 1).toUpperCase()), title);
+  card.append(head, row('Последний вход', account.lastLogin), row('IP', account.ip));
+  if (!admin) card.append(row('Подтверждение входа', account.confirm ? 'включено' : 'выключено'));
+  const grid = el('div', 'grid');
+  const id = { player: account.id };
+  if (admin) {
+    grid.append(button('Кикнуть', '', () => act('adminKick', id, 'Отключить ' + account.name + '?')));
+    if (state.role !== 'ADMIN') {
+      grid.append(button('Сбросить пароль', 'danger', () => act('adminReset', id, 'Выдать ' + account.name + ' новый пароль?')),
+                  button('Отвязать мессенджер', 'danger wide', () => act('adminUnlink', id, 'Отвязать мессенджер у ' + account.name + '?')));
+    }
+  } else {
+    grid.append(button(account.confirm ? 'Выключить подтверждение' : 'Включить подтверждение', 'primary wide', () => act('confirm', id)));
+    const input = el('input');
+    input.type = 'password';
+    input.placeholder = 'Новый пароль';
+    input.autocomplete = 'new-password';
+    card.append(el('h2', '', 'Сменить пароль'), input,
+      button('Сохранить пароль', 'primary', () => act('password', { player: account.id, password: input.value })));
+    grid.append(button('Кикнуть', '', () => act('kick', id, 'Отключить ' + account.name + ' от сервера?')),
+                button('Случайный пароль', '', () => act('reset', id, 'Заменить пароль на случайный?')));
+    if (state.canUnlink) grid.append(button('Отвязать', 'danger wide', () => act('unlink', id, 'Отвязать ' + account.name + '?')));
+  }
+  card.append(grid);
+  return card;
+}
+function adminSection() {
+  const box = el('div');
+  box.append(el('h2', '', 'Админ · ' + roles[state.role]));
+  const search = el('section', 'card');
+  const nick = el('input');
+  nick.placeholder = 'Ник игрока';
+  const found = el('div');
+  search.append(nick, button('Найти', 'primary', async () => {
+    try {
+      const result = await call('find', { name: nick.value });
+      found.replaceChildren(result.account ? accountCard(result.account, true) : el('div', 'empty', 'Такого игрока нет'));
+    } catch (error) { say(error.message); }
+  }));
+  box.append(search, found);
+  if (state.admins) {
+    const list = el('section', 'card');
+    state.admins.forEach(entry => {
+      const line = el('div', 'row');
+      line.append(el('span', '', entry.id + (entry.fixed ? ' · из настроек' : '')), el('span', '', roles[entry.role]));
+      if (entry.removable) line.append(button('✕', 'danger', () => act('adminRemove', { id: entry.id }, 'Снять ' + entry.id + '?')));
+      list.append(line);
+    });
+    const id = el('input');
+    id.placeholder = 'Telegram ID (узнать: /id боту)';
+    id.inputMode = 'numeric';
+    const role = el('select');
+    state.grantable.forEach(name => { const option = el('option', '', roles[name]); option.value = name; role.append(option); });
+    list.append(el('h2', '', 'Выдать права'), id, role, button('Выдать', 'primary', () => act('adminAdd', { id: id.value, role: role.value })));
+    box.append(list);
+  }
+  return box;
+}
+async function load() {
+  try {
+    state = await call('state');
+    const nodes = state.accounts.map(account => accountCard(account, false));
+    if (!nodes.length) nodes.push(el('div', 'empty', 'Аккаунты не привязаны. Введите в игре /link telegram и пришлите код боту.'));
+    if (state.role !== 'NONE') nodes.push(adminSection());
+    app.replaceChildren(...nodes);
+  } catch (error) {
+    app.replaceChildren(el('div', 'empty', error.message));
+  }
+}
+load();
+</script>
+</body>
+</html>

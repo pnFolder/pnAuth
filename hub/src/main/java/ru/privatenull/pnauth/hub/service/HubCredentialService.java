@@ -2,6 +2,10 @@ package ru.privatenull.pnauth.hub.service;
 
 import ru.privatenull.pnauth.api.TotpSetup;
 import ru.privatenull.pnauth.config.settings.AuthSettings;
+import ru.privatenull.pnauth.config.settings.FeatureSettings;
+import ru.privatenull.pnauth.security.IpBanStore;
+import ru.privatenull.pnauth.security.SharedLimits;
+import ru.privatenull.pnauth.service.core.AuthAttempts;
 import ru.privatenull.pnauth.hub.wire.request.AddonEntriesRequest;
 import ru.privatenull.pnauth.hub.wire.request.AddonKeyRequest;
 import ru.privatenull.pnauth.hub.wire.request.AddonPutRequest;
@@ -41,9 +45,13 @@ public class HubCredentialService {
 
     private final AuthRepository repository;
     private final TotpService totp;
-    private final AuthSettings settings;
+    private volatile AuthSettings settings;
+    private volatile FeatureSettings features;
     private final Clock clock;
-    private final ConcurrentHashMap<UUID, Attempt> attempts = new ConcurrentHashMap<>();
+    private final SharedLimits limits;
+    private final IpBanStore bans;
+    private volatile AuthAttempts passwordAttempts;
+    private volatile AuthAttempts codeAttempts;
     private final ConcurrentHashMap<UUID, PendingTotp> pendingTotp = new ConcurrentHashMap<>();
     private final AtomicLong lastAddonPrune = new AtomicLong();
 
@@ -58,8 +66,83 @@ public class HubCredentialService {
     public HubCredentialService(AuthRepository repository, TotpService totp, AuthSettings settings, Clock clock) {
         this.repository = repository;
         this.totp = totp;
-        this.settings = settings;
         this.clock = clock;
+        // Те же записи читают прокси, поэтому блокировки переживают перезапуск и снимаются /pnauth unlock.
+        this.limits = new SharedLimits(repository, clock);
+        this.bans = new IpBanStore(clock).share(limits);
+        configure(settings, FeatureSettings.defaults());
+    }
+
+    /** Правила паролей, лимиты попыток и сроки блокировок. */
+    public final void configure(AuthSettings settings, FeatureSettings features) {
+        this.settings = settings;
+        this.features = features;
+        this.passwordAttempts = new AuthAttempts(settings.maxLoginAttempts(), settings.lockoutDuration(), clock)
+                .share(limits, "login");
+        this.codeAttempts = new AuthAttempts(features.totpMaxAttempts(), features.totpLockoutDuration(), clock)
+                .share(limits, "totp");
+    }
+
+    /** Проверка пароля с учётом попыток: {@code null} — верный. */
+    private String checkPassword(AuthRecord record, String password, String ip) {
+        UUID id = record.uniqueId();
+        if (passwordAttempts.isLocked(id)) {
+            return "LOCKED_OUT";
+        }
+        if (password != null && PasswordHasher.matches(password, record.passwordHash())) {
+            passwordAttempts.reset(id);
+            return null;
+        }
+        if (!passwordAttempts.fail(id, ip)) {
+            return "INVALID_CREDENTIALS";
+        }
+        if (features.banOnFailedLogin()) {
+            bans.ban(ip, features.banDuration());
+        }
+        return "LOCKED_OUT";
+    }
+
+    /** Код 2FA или код восстановления с учётом попыток. */
+    private String checkCode(AuthRecord record, String code) {
+        UUID id = record.uniqueId();
+        if (codeAttempts.isLocked(id)) {
+            return "LOCKED_OUT";
+        }
+        boolean valid = false;
+        try {
+            valid = code != null && totp.verify(totp.decrypt(record.totpSecret()), code);
+        } catch (RuntimeException ignored) {
+            // Повреждённый секрет не должен закрывать коды восстановления.
+        }
+        if (valid || code != null && totp.consumeRecoveryCode(id, code)) {
+            codeAttempts.reset(id);
+            return null;
+        }
+        return codeAttempts.fail(id) ? "LOCKED_OUT" : "TOTP_INVALID";
+    }
+
+    /** Вход состоялся: пароль, 2FA и подтверждение пройдены. С этого момента действует сессия. */
+    public CredentialResult recordLogin(CredentialRequest request) {
+        UUID id = parseId(request.uniqueId);
+        if (id == null) {
+            return new CredentialResult("INVALID_REQUEST");
+        }
+        repository.updateLastLogin(id, clock.millis());
+        if (request.ip != null && !request.ip.isBlank()) {
+            repository.updateLastIp(id, request.ip);
+        }
+        return new CredentialResult("SUCCESS", id.toString());
+    }
+
+    /** Игрок вошёл под другим UUID (сменился лицензионный режим): переносим аккаунт. */
+    public CredentialResult reassign(PlayerRequest request) {
+        UUID id = parseId(request.uniqueId);
+        AuthRecord record = repository.findByUsername(safeLower(request.username)).orElse(null);
+        if (id == null || record == null) {
+            return new CredentialResult("PLAYER_NOT_FOUND");
+        }
+        boolean moved = record.uniqueId().equals(id) || repository.reassignUniqueId(record.uniqueId(), id);
+        return new CredentialResult(moved ? "SUCCESS" : "INVALID_REQUEST", id.toString());
     }
 
     public CredentialResult lookup(PlayerRequest request) {
@@ -72,8 +155,20 @@ public class HubCredentialService {
                 record.uniqueId().toString(),
                 record.realName(),
                 record.premium(),
-                record.totpSecret() != null && !record.totpSecret().isBlank()
+                record.totpSecret() != null && !record.totpSecret().isBlank(),
+                record.lastIp(),
+                record.lastLoginAt() == null ? null : Math.max(0, clock.millis() - record.lastLoginAt())
         );
+    }
+
+    /** Выход или заморозка на прокси: следующий вход только по паролю. */
+    public CredentialResult forgetSession(PlayerRequest request) {
+        UUID id = parseId(request.uniqueId);
+        if (id == null) {
+            return new CredentialResult("INVALID_REQUEST");
+        }
+        repository.updateLastIp(id, null);
+        return new CredentialResult("SUCCESS", id.toString());
     }
 
     public CredentialResult register(CredentialRequest request) {
@@ -104,39 +199,35 @@ public class HubCredentialService {
         if (id == null) {
             return new CredentialResult("INVALID_REQUEST");
         }
-        long now = clock.millis();
-        Attempt attempt = attempts.get(id);
-        if (attempt != null && attempt.lockedUntil() > now) {
-            return new CredentialResult("LOCKED_OUT");
-        }
         AuthRecord record = find(request);
         if (record == null) {
             return new CredentialResult("NOT_REGISTERED");
         }
-        if (!PasswordHasher.matches(request.password, record.passwordHash())) {
-            int failures = (attempt != null ? attempt.failures() : 0) + 1;
-            attempts.put(
-                    id,
-                    failures >= settings.maxLoginAttempts()
-                            ? new Attempt(0, now + settings.lockoutDuration().toMillis())
-                            : new Attempt(failures, 0)
-            );
-            return new CredentialResult("INVALID_CREDENTIALS");
+        // Заморозить могли, пока игрок набирал пароль.
+        if (frozen(record)) {
+            return new CredentialResult("LOCKED_OUT");
         }
-        attempts.remove(id);
+        String refused = checkPassword(record, request.password, request.ip);
+        if (refused != null) {
+            return new CredentialResult(refused);
+        }
         if (PasswordHasher.needsRehash(record.passwordHash(), settings)) {
             repository.updatePassword(record.uniqueId(), PasswordHasher.hash(request.password, settings));
         }
-        repository.updateLastLogin(record.uniqueId(), now);
-        repository.updateLastIp(record.uniqueId(), (request.ip != null && !request.ip.isBlank()) ? request.ip : null);
         boolean totpEnabled = record.totpSecret() != null && !record.totpSecret().isBlank();
         return new CredentialResult(
-                totpEnabled ? "TOTP_REQUIRED" : "SUCCESS",
+                totpEnabled && features.totpEnabled() ? "TOTP_REQUIRED" : "SUCCESS",
                 record.uniqueId().toString(),
                 record.realName(),
                 record.premium(),
                 totpEnabled
         );
+    }
+
+    private boolean frozen(AuthRecord record) {
+        return repository.findAddonData(ru.privatenull.pnauth.security.AccountProtection.NAMESPACE,
+                record.uniqueId().toString(), ru.privatenull.pnauth.security.AccountProtection.FROZEN,
+                clock.millis()).isPresent();
     }
 
     public CredentialResult changePassword(ChangePasswordRequest request) {
@@ -148,8 +239,9 @@ public class HubCredentialService {
         if (record == null) {
             return new CredentialResult("NOT_REGISTERED");
         }
-        if (!PasswordHasher.matches(request.currentPassword, record.passwordHash())) {
-            return new CredentialResult("INVALID_CREDENTIALS");
+        String refused = checkPassword(record, request.currentPassword, null);
+        if (refused != null) {
+            return new CredentialResult(refused);
         }
         if (!settings.isPasswordValid(request.newPassword)) {
             return new CredentialResult("INVALID_NEW_PASSWORD");
@@ -171,17 +263,21 @@ public class HubCredentialService {
         if (record.totpSecret() != null && !record.totpSecret().isBlank()) {
             return new TotpResult("TOTP_ALREADY_ENABLED");
         }
-        if (!PasswordHasher.matches(request.password, record.passwordHash())) {
-            return new TotpResult("INVALID_CREDENTIALS");
+        if (!features.totpEnabled()) {
+            return new TotpResult("INVALID_REQUEST");
+        }
+        String refused = checkPassword(record, request.password, null);
+        if (refused != null) {
+            return new TotpResult(refused);
         }
         String secret = totp.generateSecret();
         String issuer = (request.issuer == null || request.issuer.isBlank()) ? "pnAuth" : request.issuer;
         TotpSetup setup = new TotpSetup(
                 secret,
                 totp.provisioningUri(issuer, record.realName(), secret),
-                totp.generateRecoveryCodes(16)
+                totp.generateRecoveryCodes(features.recoveryCodesAmount())
         );
-        pendingTotp.put(id, new PendingTotp(setup, clock.millis() + 300_000L));
+        pendingTotp.put(id, new PendingTotp(setup, clock.millis() + features.totpSetupLifetime().toMillis()));
         return new TotpResult("SUCCESS", setup.secret(), setup.provisioningUri(), setup.recoveryCodes());
     }
 
@@ -215,18 +311,11 @@ public class HubCredentialService {
         if (record == null) {
             return new CredentialResult("NOT_REGISTERED");
         }
-        String encrypted = record.totpSecret();
-        if (encrypted == null) {
+        if (record.totpSecret() == null) {
             return new CredentialResult("TOTP_NOT_ENABLED");
         }
-        boolean totpValid;
-        try {
-            totpValid = totp.verify(totp.decrypt(encrypted), request.code);
-        } catch (RuntimeException ignored) {
-            totpValid = false;
-        }
-        boolean valid = totpValid || totp.consumeRecoveryCode(id, request.code);
-        return new CredentialResult(valid ? "SUCCESS" : "TOTP_INVALID", id.toString(), record.realName());
+        String refused = checkCode(record, request.code);
+        return new CredentialResult(refused == null ? "SUCCESS" : refused, id.toString(), record.realName());
     }
 
     public CredentialResult disableTotp(DisableTotpRequest request) {
@@ -238,8 +327,9 @@ public class HubCredentialService {
         if (record == null) {
             return new CredentialResult("NOT_REGISTERED");
         }
-        if (!PasswordHasher.matches(request.password, record.passwordHash())) {
-            return new CredentialResult("INVALID_CREDENTIALS");
+        String refused = checkPassword(record, request.password, null);
+        if (refused != null) {
+            return new CredentialResult(refused);
         }
         TotpCodeRequest codeRequest = new TotpCodeRequest();
         codeRequest.uniqueId = request.uniqueId;
@@ -261,11 +351,11 @@ public class HubCredentialService {
         if (record == null) {
             return new CredentialResult("NOT_REGISTERED");
         }
-        if (!PasswordHasher.matches(request.password, record.passwordHash())) {
-            return new CredentialResult("INVALID_CREDENTIALS");
+        String refused = checkPassword(record, request.password, null);
+        if (refused != null) {
+            return new CredentialResult(refused);
         }
         repository.deleteByUniqueId(id);
-        attempts.remove(id);
         pendingTotp.remove(id);
         return new CredentialResult("SUCCESS", id.toString(), record.realName());
     }
@@ -276,7 +366,8 @@ public class HubCredentialService {
             return new CredentialResult("PLAYER_NOT_FOUND");
         }
         repository.deleteByUniqueId(record.uniqueId());
-        attempts.remove(record.uniqueId());
+        passwordAttempts.reset(record.uniqueId());
+        codeAttempts.reset(record.uniqueId());
         pendingTotp.remove(record.uniqueId());
         return new CredentialResult("SUCCESS", record.uniqueId().toString(), record.realName());
     }
@@ -338,10 +429,81 @@ public class HubCredentialService {
             return new AdmissionResult(false, false, "ONLINE_IP_LIMIT");
         }
         AuthRecord record = repository.findByUsername(safeLower(request.username)).orElse(null);
-        if (record == null && !request.excluded && repository.countRegisteredIp(request.ip) >= request.maxRegistered) {
-            return new AdmissionResult(false, false, "REGISTERED_IP_LIMIT");
+        if (record == null && !request.excluded) {
+            int days = features.multiAccounts().recentDays();
+            java.util.List<AuthRecord> recent = recentFrom(request.ip, days);
+            long registered = days == 0 ? repository.countRegisteredIp(request.ip) : recent.size();
+            if (registered >= request.maxRegistered) {
+                java.util.List<String> names = !features.multiAccounts().showAccountNames() ? java.util.List.of()
+                        : recent.stream().map(other -> other.realName() != null && !other.realName().isBlank()
+                                ? other.realName() : other.username()).toList();
+                return new AdmissionResult(false, false, "REGISTERED_IP_LIMIT", names, 0);
+            }
         }
-        return new AdmissionResult(true, record != null && record.premium(), "ALLOWED");
+        if (record != null && settings.names().originalCase() && record.realName() != null
+                && !record.realName().isBlank() && !record.realName().equals(request.username)) {
+            return new AdmissionResult(false, false, "WRONG_NAME_CASE", java.util.List.of(record.realName()), 0);
+        }
+        // Заморозку ставят из бота в Hub: прокси о ней узнаёт здесь, в том числе для входа без пароля.
+        if (record != null && frozen(record)) {
+            return new AdmissionResult(false, false, "FROZEN");
+        }
+        long locked = record == null ? 0 : Math.max(
+                passwordAttempts.lockedSecondsFrom(record.uniqueId(), request.ip),
+                codeAttempts.lockedSecondsFrom(record.uniqueId(), request.ip));
+        if (locked > 0) {
+            return new AdmissionResult(false, false, "LOCKED_OUT", java.util.List.of(), locked);
+        }
+        return new AdmissionResult(true, record != null && record.premium() && features.premiumEnabled(), "ALLOWED");
+    }
+
+    private java.util.List<AuthRecord> recentFrom(String ip, int days) {
+        long since = days == 0 ? Long.MIN_VALUE : clock.millis() - days * 86_400_000L;
+        return repository.findByIp(ip).stream()
+                .filter(other -> ip != null && ip.equals(other.registeredIp()))
+                .filter(other -> Math.max(other.registeredAt(),
+                        other.lastLoginAt() != null ? other.lastLoginAt() : 0L) >= since)
+                .toList();
+    }
+
+    /** Аккаунты для команд администратора на прокси: хеши паролей и секреты 2FA не отдаются. */
+    public java.util.Map<String, Object> accounts(java.util.Map<?, ?> request) {
+        String by = String.valueOf(request.get("by"));
+        String value = String.valueOf(request.get("value"));
+        java.util.List<AuthRecord> found = switch (by) {
+            case "uuid" -> repository.findByUniqueId(UUID.fromString(value)).stream().toList();
+            case "name" -> repository.findByUsername(safeLower(value)).stream().toList();
+            case "ip" -> repository.findByIp(value);
+            default -> java.util.List.of();
+        };
+        return java.util.Map.of("accounts", found.stream().map(record -> {
+            java.util.Map<String, Object> account = new java.util.LinkedHashMap<>();
+            account.put("uniqueId", record.uniqueId().toString());
+            account.put("username", record.username());
+            account.put("realName", record.realName());
+            account.put("registeredAt", record.registeredAt());
+            account.put("lastLoginAt", record.lastLoginAt());
+            account.put("premium", record.premium());
+            account.put("registeredIp", record.registeredIp());
+            account.put("lastIp", record.lastIp());
+            account.put("totpEnabled", record.totpSecret() != null && !record.totpSecret().isBlank());
+            account.put("dialogPreference", record.dialogPreference().name());
+            return account;
+        }).toList());
+    }
+
+    public java.util.Map<String, String> addonClaim(java.util.Map<?, ?> request) {
+        long now = clock.millis();
+        long ttl = Long.parseLong(String.valueOf(request.get("ttl")));
+        return java.util.Map.of("holder", repository.claimAddonData(String.valueOf(request.get("namespace")),
+            String.valueOf(request.get("owner")), String.valueOf(request.get("key")),
+            String.valueOf(request.get("value")), now + ttl, now));
+    }
+
+    public java.util.Map<String, String> addonRelease(java.util.Map<?, ?> request) {
+        repository.releaseAddonData(String.valueOf(request.get("namespace")), String.valueOf(request.get("owner")),
+            String.valueOf(request.get("key")), String.valueOf(request.get("value")), clock.millis());
+        return java.util.Map.of();
     }
 
     public AddonValueResult addonGet(AddonKeyRequest request) {
@@ -425,9 +587,6 @@ public class HubCredentialService {
         } catch (IllegalArgumentException ignored) {
             return null;
         }
-    }
-
-    private record Attempt(int failures, long lockedUntil) {
     }
 
     private record PendingTotp(TotpSetup setup, long expiresAt) {

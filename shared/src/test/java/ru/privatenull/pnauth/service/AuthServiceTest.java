@@ -268,6 +268,24 @@ class AuthServiceTest {
     }
 
     @Test
+    void repeatedPasswordKeepsTheSameVerificationRequest() {
+        UUID id = UUID.randomUUID();
+        service.onJoin(id, "Confirmed").join();
+        service.register(id, "Confirmed", "password123", "password123").join();
+        service.onQuit(id);
+        service.onJoin(id, "Confirmed").join();
+        AtomicInteger requests = new AtomicInteger();
+        AuthExtensionRegistration hook = service.extensions().register("messenger", 0, context ->
+            CompletableFuture.completedFuture(context.phase() == AuthPhase.CREDENTIAL_VERIFIED
+                ? AuthPolicyDecision.challenge("", Duration.ofMinutes(1), challenge -> requests.incrementAndGet())
+                : AuthPolicyDecision.allow()));
+        assertEquals(AuthResult.ADDITIONAL_VERIFICATION_REQUIRED, service.login(id, "password123").join());
+        assertEquals(AuthResult.ADDITIONAL_VERIFICATION_REQUIRED, service.login(id, "password123").join());
+        assertEquals(1, requests.get());
+        hook.close();
+    }
+
+    @Test
     void rejectsRegistrationMismatch() {
         UUID uniqueId = UUID.randomUUID();
         service.onJoin(uniqueId, "TestUser").join();
@@ -291,6 +309,21 @@ class AuthServiceTest {
 
         assertEquals(AuthResult.LOCKED_OUT, service.login(uniqueId, "wrong").join());
         assertEquals(AuthResult.LOCKED_OUT, service.login(uniqueId, "correct").join());
+    }
+
+    @Test
+    void frozenAccountCannotLogInEvenWithTheRightPassword(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
+        try (var repository = new ru.privatenull.pnauth.storage.JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("f.db"), "", "");
+             AuthService frozen = new AuthService(repository, ru.privatenull.pnauth.config.settings.AuthSettings.defaults(),
+                 new org.pnfolder.pnlibrary.core.events.EventDispatcher((listener, event, error) -> {
+                 }).scope(org.pnfolder.pnlibrary.api.plugin.PluginId.of("pnauth-freeze-test")))) {
+            UUID player = UUID.randomUUID();
+            frozen.onJoin(player, "Frozen").join();
+            frozen.register(player, "Frozen", "correct-horse-9", "correct-horse-9").join();
+            frozen.logout(player).join();
+            frozen.protection().freeze(player);
+            assertEquals(AuthResult.LOCKED_OUT, frozen.login(player, "correct-horse-9").join());
+        }
     }
 
     @Test
@@ -467,6 +500,158 @@ class AuthServiceTest {
         AdmissionDecision admission = limitedService.checkAdmission("UserBlocked", "198.51.100.20", 0).join();
         assertFalse(admission.allowed());
         assertEquals(AdmissionDecision.Reason.REGISTERED_IP_LIMIT, admission.reason());
+        assertEquals(List.of("User0", "User1"), admission.accounts().stream().sorted().toList());
+
+        AuthService hidden = new AuthService(
+            repository,
+            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            new TotpService(repository, new byte[32]),
+            limitSettings.withMultiAccounts(new ru.privatenull.pnauth.config.settings.MultiAccountSettings(false, true, 2)),
+            Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
+            authEvents(),
+            new DefaultAuthExtensionRegistry()
+        );
+        assertTrue(hidden.checkAdmission("UserBlocked", "198.51.100.20", 0).join().accounts().isEmpty());
+
+        AuthService subnet = new AuthService(
+            repository,
+            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            new TotpService(repository, new byte[32]),
+            new FeatureSettings(
+                defaults.premiumEnabled(), defaults.restoreSessionOnSameIp(), defaults.sessionLifetime(), defaults.authTimeout(),
+                defaults.reminderInterval(), defaults.banOnFailedLogin(), defaults.banDuration(),
+                defaults.maxOnlineAccountsPerIp(), 2, java.util.Set.of("198.51.100.0/24"),
+                defaults.totpEnabled(), defaults.totpMaxAttempts(), defaults.totpLockoutDuration(),
+                defaults.totpSetupLifetime(), defaults.totpIssuer(), defaults.recoveryCodesAmount(),
+                defaults.repeatPasswordWhenRegister(), defaults.dialogs(), defaults.captcha(),
+                defaults.titleEnabled(), defaults.actionBarEnabled()
+            ),
+            Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
+            authEvents(),
+            new DefaultAuthExtensionRegistry()
+        );
+        assertTrue(subnet.checkAdmission("UserBlocked", "198.51.100.20", 0).join().allowed());
+    }
+
+    /** Часы, которые тест двигает сам. */
+    private static final class TestClock extends Clock {
+        private long millis;
+
+        TestClock(long millis) {
+            this.millis = millis;
+        }
+
+        void advance(Duration duration) {
+            millis += duration.toMillis();
+        }
+
+        @Override
+        public java.time.ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public long millis() {
+            return millis;
+        }
+
+        @Override
+        public Instant instant() {
+            return Instant.ofEpochMilli(millis);
+        }
+    }
+
+    @Test
+    void nicknameMustMatchPatternAndOriginalCase() {
+        try (AuthService names = new AuthService(
+            repository,
+            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000)
+                .withNames(new AuthSettings.NameRules(true, true)),
+            new TotpService(repository, new byte[32]),
+            FeatureSettings.defaults(),
+            new TestClock(1_000),
+            authEvents(),
+            new DefaultAuthExtensionRegistry()
+        )) {
+            assertEquals(AdmissionDecision.Reason.INVALID_NAME,
+                names.checkAdmission("bad name!", "203.0.113.7", 0).join().reason());
+            UUID steve = UUID.randomUUID();
+            names.onJoin(steve, "Steve", "203.0.113.7").join();
+            assertEquals(AuthResult.SUCCESS, names.register(steve, "Steve", "pass", "pass").join());
+            names.onQuit(steve);
+            AdmissionDecision lower = names.checkAdmission("steve", "203.0.113.7", 0).join();
+            assertEquals(AdmissionDecision.Reason.WRONG_NAME_CASE, lower.reason());
+            assertEquals(List.of("Steve"), lower.accounts());
+            assertTrue(names.checkAdmission("Steve", "203.0.113.7", 0).join().allowed());
+        }
+        assertTrue(FeatureSettings.defaults().withSessionRules(new ru.privatenull.pnauth.config.settings.SessionRules(
+            java.util.Set.of("127.0.0.0/8"), Duration.ZERO)).sessionAllowedFrom("203.0.113.7"));
+        assertFalse(FeatureSettings.defaults().withSessionRules(new ru.privatenull.pnauth.config.settings.SessionRules(
+            java.util.Set.of("127.0.0.0/8"), Duration.ofSeconds(90))).sessionAllowedFrom("127.0.0.2"));
+        assertEquals(Duration.ofSeconds(90), FeatureSettings.defaults().withSessionRules(
+            new ru.privatenull.pnauth.config.settings.SessionRules(java.util.Set.of(), Duration.ofSeconds(90))).authTimeout(true));
+    }
+
+    @Test
+    void rejoinDelayStopsQuickReconnectsAndAdminCanLiftBlocks() {
+        TestClock clock = new TestClock(1_000);
+        try (AuthService rejoin = new AuthService(
+            repository,
+            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000)
+                .withRejoin(ru.privatenull.pnauth.config.settings.RejoinSettings.ofSeconds(5, 0)),
+            new TotpService(repository, new byte[32]),
+            FeatureSettings.defaults(),
+            clock,
+            authEvents(),
+            new DefaultAuthExtensionRegistry()
+        )) {
+            // Вышел, не войдя: ник ждёт.
+            UUID bot = UUID.randomUUID();
+            rejoin.onJoin(bot, "Bot", "203.0.113.5").join();
+            rejoin.onQuit(bot);
+            AdmissionDecision waiting = rejoin.checkAdmission("bot", "203.0.113.9", 0).join();
+            assertFalse(waiting.allowed());
+            assertEquals(AdmissionDecision.Reason.REJOIN_DELAY, waiting.reason());
+            assertEquals(5, waiting.waitSeconds());
+            assertTrue(rejoin.checkAdmission("Other", "203.0.113.5", 0).join().allowed(), "only the nickname waits");
+            clock.advance(Duration.ofSeconds(3));
+            assertEquals(2, rejoin.checkAdmission("Bot", "203.0.113.5", 0).join().waitSeconds());
+            assertEquals(2, rejoin.blocks("Bot").join().rejoinSeconds());
+            assertEquals(2, rejoin.unlock("Bot").join().rejoinSeconds());
+            assertTrue(rejoin.checkAdmission("Bot", "203.0.113.5", 0).join().allowed());
+            assertFalse(rejoin.unlock("Bot").join().any());
+
+            // После обычной игры задержки нет (after-play = 0), после истечения времени тоже.
+            UUID player = UUID.randomUUID();
+            rejoin.onJoin(player, "Player", "203.0.113.6").join();
+            assertEquals(AuthResult.SUCCESS, rejoin.register(player, "Player", "pass", "pass").join());
+            rejoin.onQuit(player);
+            assertTrue(rejoin.checkAdmission("Player", "203.0.113.6", 0).join().allowed());
+
+            // IP из исключений не ждёт.
+            UUID local = UUID.randomUUID();
+            rejoin.onJoin(local, "Local", "127.0.0.1").join();
+            rejoin.onQuit(local);
+            assertTrue(rejoin.checkAdmission("Local", "127.0.0.1", 0).join().allowed());
+
+            // Неверные пароли: блокировка входа и бан IP видны и снимаются одной командой.
+            rejoin.onJoin(player, "Player", "203.0.113.6").join();
+            for (int i = 0; i < 3; i++) {
+                rejoin.login(player, "wrong").join();
+            }
+            rejoin.onQuit(player);
+            ru.privatenull.pnauth.api.AccessBlocks blocks = rejoin.blocks("Player").join();
+            assertTrue(blocks.lockoutSeconds() > 0 && blocks.banSeconds() > 0 && blocks.rejoinSeconds() == 5, blocks.toString());
+            assertEquals(blocks.banSeconds(), rejoin.blocks("203.0.113.6").join().banSeconds());
+            assertTrue(rejoin.unlock("Player").join().any());
+            assertFalse(rejoin.blocks("Player").join().any());
+            assertTrue(rejoin.checkAdmission("Player", "203.0.113.6", 0).join().allowed());
+        }
     }
 
     @Test
@@ -850,6 +1035,11 @@ class AuthServiceTest {
         }
 
         @Override
+        public List<AuthRecord> findByIp(String ip) {
+            return delegate.findByIp(ip);
+        }
+
+        @Override
         public void close() {
             delegate.close();
         }
@@ -857,6 +1047,13 @@ class AuthServiceTest {
 
     private static final class InMemoryRepository implements AuthRepository {
         private final Map<UUID, AuthRecord> records = new HashMap<>();
+
+        @Override
+        public synchronized List<AuthRecord> findByIp(String ip) {
+            return records.values().stream()
+                .filter(record -> ip.equals(record.registeredIp()) || ip.equals(record.lastIp()))
+                .toList();
+        }
 
         @Override
         public synchronized Optional<AuthRecord> findByUniqueId(UUID uniqueId) {

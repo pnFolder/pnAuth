@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.dependency;
 
+import ru.privatenull.pnauth.config.settings.HttpSettings;
 import ru.privatenull.pnauth.config.yaml.SafeYaml;
 
 import java.io.IOException;
@@ -36,6 +37,10 @@ public final class PacketEventsBootstrap {
     private static final String PAPER_SHA = "6D9ECE0D87EE727A79A20B7FFBD432021609C6F52BAFCB654FC2D3E9B6F064C5";
     private static final Pattern PAPER_SECTION_PATTERN = Pattern.compile("(?m)^\\s{2}paper:\\s*$");
 
+    static {
+        HttpSettings.ensureProxyTunnelingAllowed();
+    }
+
     private PacketEventsBootstrap() {
     }
 
@@ -68,13 +73,19 @@ public final class PacketEventsBootstrap {
         Path temporary = Files.createTempFile(target.getParent(), ".pnauth-packetevents-", ".download");
         try {
             URI downloadUri = validateDownloadUri(settings.url(), log);
-            log.accept("Downloading PacketEvents for " + platform.configKey() + " from " + downloadUri);
-            HttpClient client = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(settings.timeoutSeconds()))
+            Path networkFile = dataDirectory.resolve("network.yml");
+            HttpSettings http = HttpSettings.loadQuick(Files.isRegularFile(networkFile)
+                ? networkFile : dataDirectory.resolve("network/proxy.yml"));
+            String route = http.describeRoute(HttpSettings.DOWNLOADS);
+            log.accept("Downloading PacketEvents for " + platform.configKey() + " from " + downloadUri
+                + ("напрямую".equals(route) ? "" : " (via proxy " + route + ")"));
+            long timeoutSeconds = Math.max(settings.timeoutSeconds(), http.connectTimeout().toSeconds());
+            HttpClient client = http.client(HttpSettings.DOWNLOADS, null)
+                .connectTimeout(Duration.ofSeconds(timeoutSeconds))
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
             HttpRequest request = HttpRequest.newBuilder(downloadUri)
-                .timeout(Duration.ofSeconds(settings.timeoutSeconds()))
+                .timeout(Duration.ofSeconds(timeoutSeconds))
                 .GET()
                 .build();
             HttpResponse<Path> response = client.send(request, HttpResponse.BodyHandlers.ofFile(temporary));
@@ -131,10 +142,16 @@ public final class PacketEventsBootstrap {
         Files.createDirectories(file.getParent());
         String yaml = String.join(
             "\n",
-            "# pnAuth downloads PacketEvents once, verifies it, then stops the proxy.",
-            "# Start the proxy again (or use a process supervisor) to load the new plugin.",
+            "# pnAuth: PacketEvents — библиотека пакетов, без неё не работают окно входа и запреты до входа.",
+            "# Если её нет, pnAuth один раз скачивает её, проверяет SHA-256 и останавливает сервер.",
+            "# Запустите сервер ещё раз (или поставьте автоперезапуск), чтобы PacketEvents загрузился.",
+            "# Прокси для скачивания — в network.yml (services: downloads).",
+            "",
+            "# Скачать PacketEvents, если его нет. false — поставите сами.",
             "auto-install: true",
+            "# Сколько секунд ждать скачивания.",
             "timeout-seconds: 30",
+            "# Откуда качать для каждой платформы. Меняйте только для своего зеркала: sha-256 должен совпасть с файлом.",
             "packet-events:",
             "  bungeecord:",
             "    url: \"" + BUNGEE_URL + "\"",
@@ -282,12 +299,12 @@ public final class PacketEventsBootstrap {
             case PAPER -> "Paper/Folia";
         };
         warn.accept("============================================================");
-        warn.accept(" pnAuth FIRST-RUN SETUP");
-        warn.accept(" PacketEvents was downloaded and SHA-256 verified successfully.");
-        warn.accept(" The server is stopping intentionally so " + proxyName + " can load it.");
-        warn.accept(" START THE SERVER ONE MORE TIME to finish enabling pnAuth.");
-        warn.accept(" Automatic process restart requires an external server wrapper.");
-        warn.accept(" Settings: plugins/pnAuth/dependencies.yml");
+        warn.accept(" pnAuth: ПЕРВЫЙ ЗАПУСК");
+        warn.accept(" PacketEvents скачан, SHA-256 совпал.");
+        warn.accept(" Сервер останавливается нарочно, чтобы " + proxyName + " загрузил PacketEvents.");
+        warn.accept(" ЗАПУСТИТЕ СЕРВЕР ЕЩЁ РАЗ, и pnAuth включится.");
+        warn.accept(" Сам сервер перезапустится, только если стоит автоперезапуск (скрипт или панель).");
+        warn.accept(" Настройки: plugins/pnAuth/dependencies.yml");
         warn.accept("============================================================");
     }
 

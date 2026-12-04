@@ -1,6 +1,7 @@
 package ru.privatenull.pnauth.hub;
 
 import ru.privatenull.pnauth.hub.addon.HubAddonManager;
+import ru.privatenull.pnauth.hub.bot.HubBots;
 import ru.privatenull.pnauth.hub.config.HubConfig;
 import ru.privatenull.pnauth.hub.http.HubHttpServer;
 import ru.privatenull.pnauth.hub.service.HubCredentialService;
@@ -25,15 +26,30 @@ public final class PnAuthHub {
                 config.databasePassword()
         );
         TotpService totp = new TotpService(repository, TotpKeyStore.loadOrCreate(dataFolder.resolve("totp.key")));
-        HubHttpServer server = new HubHttpServer(config, new HubCredentialService(repository, totp));
-        HubAddonManager addons = new HubAddonManager(dataFolder.resolve("addons"), repository, server);
+        HubCredentialService credentials = new HubCredentialService(repository, totp);
+        HubHttpServer server = new HubHttpServer(config, credentials);
+        HubBots bots = new HubBots(dataFolder.resolve("pnauth"), repository, totp, server,
+                (level, message, failure, fields) -> {
+                    System.out.println("[" + level + "] " + message);
+                    if (failure != null) {
+                        failure.printStackTrace();
+                    }
+                });
+        // Правила паролей, лимиты и блокировки — из тех же настроек, что получают прокси.
+        credentials.configure(bots.config().security(), bots.config().features());
+        bots.watchSecurity(credentials::configure);
+        server.serveBackups(bots.backups());
+        HubAddonManager addons = new HubAddonManager(dataFolder.resolve("addons"), repository, server,
+                bots.verification());
         addons.loadFromDirectory();
         addons.enableAll();
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             addons.close();
+            bots.close();
             server.close();
             repository.close();
         }));
+        server.serveConfig(new ru.privatenull.pnauth.hub.config.HubProxyFiles(dataFolder.resolve("pnauth"))::bundle);
         server.start();
         System.out.println("pnAuth Hub запущен на " + config.host() + ":" + config.port()
                 + " (аддонов: " + addons.addons().size() + ")");

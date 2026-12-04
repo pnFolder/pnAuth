@@ -31,3 +31,6 @@ permissions:
   pnauth.admin.commands.migrate:
     description: Allows /auth migrate.
     default: op
+  pnauth.admin.commands.config:
+    description: Allows /auth config (list of settings and text files).
+    default: op

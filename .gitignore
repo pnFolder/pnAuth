@@ -18,6 +18,16 @@
 .env
 .env.*
 /config.yml
+/config.yml.before-split
+/backups/
+/database.yml
+/servers.yml
+/network/
+/security/
+/methods/
+/messengers/
+/system/
+/commands.yml
 /messages/
 /limbo/
 

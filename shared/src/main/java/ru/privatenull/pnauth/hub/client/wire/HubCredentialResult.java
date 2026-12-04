@@ -6,4 +6,6 @@ public class HubCredentialResult {
     public String username;
     public boolean premium;
     public boolean totpEnabled;
+    public String lastIp;
+    public Long sessionAge;
 }

@@ -7,11 +7,15 @@ import org.pnfolder.pnlibrary.api.network.NetworkProxy;
 import org.pnfolder.pnlibrary.api.network.NetworkServer;
 import ru.privatenull.pnauth.command.AuthPlatformBridge;
 import ru.privatenull.pnauth.config.settings.ProxySettings;
+import ru.privatenull.pnauth.display.Screen;
+import ru.privatenull.pnauth.display.ScreenAnimation;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.message.render.MessageComponents;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
 
 /** Authentication transitions use the library's network, independently of the native proxy. */
@@ -20,7 +24,34 @@ public class ProxyAuthActions implements AuthPlatformBridge {
     private final ProxySettings settings;
     private final AuthMessages messages;
     private final Function<UUID, String> virtualHost;
+    private volatile BackendProbe probe;
+    private volatile BackendConnect connect;
 
+    /** Чем кончился переход; {@code reason} — сообщение самого сервера, если прокси его отдаёт. */
+    public record Attempt(boolean connected, Component reason) {
+    }
+
+    /** Что сервер ответил на пинг; {@code online=false} — не ответил вовсе. */
+    public record Probe(boolean online, String serverVersion, int serverProtocol, String clientVersion,
+                        int clientProtocol, int players, int maxPlayers) {
+    }
+
+    /** Переход средствами самого прокси: только так можно получить причину отказа. */
+    @FunctionalInterface
+    public interface BackendConnect {
+        CompletionStage<Attempt> connect(UUID playerId, String server);
+    }
+
+    @FunctionalInterface
+    public interface BackendProbe {
+        CompletionStage<Probe> probe(UUID playerId, String server);
+    }
+
+    public ProxyAuthActions refusals(BackendConnect connect, BackendProbe probe) {
+        this.connect = connect;
+        this.probe = probe;
+        return this;
+    }
     public ProxyAuthActions(
         NetworkProxy proxy,
         ProxySettings settings,
@@ -53,8 +84,31 @@ public class ProxyAuthActions implements AuthPlatformBridge {
             return;
         }
         String type = isRegistration ? "register" : "login";
-        player.showTitle(Title.title(component("title." + type + ".success"), component("subtitle." + type + ".success")));
-        if (!settings.hasBackendServer()) {
+        later(ScreenPacing.checkingLeft(uniqueId), () -> {
+            ScreenPacing.forget(uniqueId);
+            NetworkPlayer current = proxy.player(uniqueId);
+            if (current == null) {
+                return;
+            }
+            successScreen(current, messages.screen(type + "-success", Map.of()));
+            if (settings.hasBackendServer()) {
+                later(ScreenPacing.welcome(), () -> transfer(uniqueId));
+            }
+        });
+    }
+
+    private static void later(Duration delay, Runnable task) {
+        if (delay.isZero()) {
+            task.run();
+            return;
+        }
+        java.util.concurrent.CompletableFuture.delayedExecutor(delay.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
+            .execute(task);
+    }
+
+    private void transfer(UUID uniqueId) {
+        NetworkPlayer player = proxy.player(uniqueId);
+        if (player == null) {
             return;
         }
         String selected = ProxyAuthFlow.selectBackendServer(settings, proxy, virtualHost.apply(uniqueId));
@@ -63,11 +117,79 @@ public class ProxyAuthActions implements AuthPlatformBridge {
             player.disconnect(component("access.backend_missing"));
             return;
         }
-        player.connect(target).thenAccept(result -> {
-            if (!result.isOnTarget() && proxy.player(uniqueId) != null) {
-                player.disconnect(component("access.backend_missing"));
+        BackendConnect own = connect;
+        CompletionStage<Attempt> attempt = own != null
+            ? own.connect(uniqueId, selected)
+            : player.connect(target).thenApply(result -> new Attempt(result.isOnTarget(), null));
+        attempt.whenComplete((result, error) -> {
+            if ((result == null || !result.connected()) && proxy.player(uniqueId) != null) {
+                refused(player, uniqueId, selected, result == null ? null : result.reason());
             }
         });
+    }
+
+    /** Переход не удался: сообщение сервера или своя карточка по причине. */
+    private void refused(NetworkPlayer player, UUID uniqueId, String server, Component reason) {
+        if (reason != null && !settings.ownRefusal()) {
+            player.disconnect(reason);
+            return;
+        }
+        BackendProbe check = probe;
+        if (check == null) {
+            player.disconnect(refusalCard(null, reason));
+            return;
+        }
+        check.probe(uniqueId, server).whenComplete((found, error) -> {
+            if (proxy.player(uniqueId) != null) {
+                player.disconnect(refusalCard(found, reason));
+            }
+        });
+    }
+
+    /** Какой текст {@code access.*} подходит к причине. */
+    static String refusalKey(Probe probe, boolean hasReason) {
+        if (probe != null && probe.online()) {
+            if (probe.clientProtocol() < probe.serverProtocol()) {
+                return "access.backend_old_client";
+            }
+            if (probe.clientProtocol() > probe.serverProtocol()) {
+                return "access.backend_new_client";
+            }
+            if (probe.maxPlayers() > 0 && probe.players() >= probe.maxPlayers()) {
+                return "access.backend_full";
+            }
+        }
+        return hasReason ? "access.backend_refused" : "access.backend_missing";
+    }
+
+    private Component refusalCard(Probe probe, Component reason) {
+        Map<String, String> values = new java.util.HashMap<>();
+        values.put("server", probe == null ? "" : probe.serverVersion());
+        values.put("client", probe == null ? "" : probe.clientVersion());
+        values.put("online", probe == null ? "" : Integer.toString(probe.players()));
+        values.put("max", probe == null ? "" : Integer.toString(probe.maxPlayers()));
+        values.put("reason", reason == null ? ""
+            : net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(reason));
+        return MessageComponents.deserialize(
+            messages.text(refusalKey(probe, reason != null), values), messages.format());
+    }
+
+    private void successScreen(NetworkPlayer player, Screen screen) {
+        ScreenAnimation.stop(player.getUniqueId());
+        if (screen.empty()) {
+            return;
+        }
+        player.showTitle(Title.title(frame(screen.titleAt(Duration.ZERO)), frame(screen.subtitleAt(Duration.ZERO))));
+        Duration fadeOut = ScreenPacing.fade();
+        ScreenAnimation.play(player.getUniqueId(), screen, ScreenPacing.animation(), (top, bottom, left) -> {
+            Duration stay = left.minus(fadeOut);
+            player.showTitle(Title.title(frame(top), frame(bottom),
+                Title.Times.times(Duration.ZERO, stay.isNegative() ? Duration.ZERO : stay, fadeOut)));
+        });
+    }
+
+    private Component frame(String text) {
+        return MessageComponents.deserialize(text, messages.format());
     }
 
     @Override

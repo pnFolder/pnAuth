@@ -1,0 +1,475 @@
+package ru.privatenull.pnauth.message;
+
+import ru.privatenull.pnauth.api.AuthStatus;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Этапы входа: столбик в чате, дорожка в боссбаре и крупное действие на экране.
+ * Поведение — {@code config.yml → interface.steps}, весь вид и тексты — {@code steps.*} в texts/login.yml:
+ * {@code card} — строки в чате, {@code bar} — боссбар, {@code screen} — надпись по центру.
+ */
+public final class LoginSteps {
+    private static final String HINT = "#AEB8C2";
+    /** Высота карточки: ровно столько строк видно в закрытом чате. */
+    private static final int ROWS = 10;
+
+    /** Один этап: ключи текстов в {@code steps.*}. */
+    private record Step(String name) {
+    }
+
+    private final AuthMessages messages;
+    private final Set<UUID> repeating = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> paused = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> shown = ConcurrentHashMap.newKeySet();
+    /** Когда прислать карточку заново. */
+    private final Map<UUID, Long> resendAt = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> deadlines = new ConcurrentHashMap<>();
+    /** Случайное число на вход: пока игрок входит, фигура рядом с карточкой не меняется. */
+    private final Map<UUID, Long> logins = new ConcurrentHashMap<>();
+    /** Ошибка, которую сейчас показываем в боссбаре и на экране. */
+    private final Map<UUID, Trouble> troubles = new ConcurrentHashMap<>();
+    private volatile java.util.function.Consumer<UUID> listener = id -> {
+    };
+    private volatile boolean repeatPassword = true;
+
+    private record Trouble(String problem, Map<String, String> values, long until) {
+    }
+
+    LoginSteps(AuthMessages messages) {
+        this.messages = messages;
+    }
+
+    public boolean enabled() {
+        return style().enabled() && messages.format() == MessageFormat.MINI_MESSAGE;
+    }
+
+    /** Нужно ли при регистрации повторять пароль: от этого зависит число этапов. */
+    public void repeatPassword(boolean required) {
+        this.repeatPassword = required;
+    }
+
+    /** Первый ввод пароля принят, ждём повтор ({@code false} — начинаем сначала). */
+    public void repeating(UUID playerId, boolean value) {
+        set(repeating, playerId, value);
+    }
+
+    /** Экран занят капчей: крупная надпись этапа пока не показывается. */
+    public void pause(UUID playerId, boolean value) {
+        set(paused, playerId, value);
+    }
+
+    /** Получил ли игрок столбик в чате и не занят ли экран: только тогда пишем крупно по центру. */
+    public boolean onScreen(UUID playerId) {
+        return enabled() && shown.contains(playerId) && !paused.contains(playerId);
+    }
+
+    /** Когда игрока отключат за то, что не вошёл: в карточке пишется, сколько осталось. */
+    public void deadline(UUID playerId, java.time.Duration left) {
+        deadlines.put(playerId, System.nanoTime() + left.toNanos());
+    }
+
+    private StepsStyle style() {
+        return messages.formats().steps();
+    }
+
+    /** Настройки полосы сверху для этапов. */
+    public StepsStyle.Bar barStyle() {
+        return style().bossBar();
+    }
+
+    /** Кто сразу перерисует боссбар и надпись, когда появилась или пропала ошибка. */
+    public void onChange(java.util.function.Consumer<UUID> consumer) {
+        this.listener = consumer;
+    }
+
+    /** Сколько секунд осталось на вход. */
+    public long remaining(UUID playerId) {
+        Long deadline = deadlines.get(playerId);
+        return deadline == null ? 0L : Math.max(0L, Math.round((deadline - System.nanoTime()) / 1_000_000_000.0));
+    }
+
+    /** Идёт ли сейчас показ ошибки: боссбар в это время красится в error-color. */
+    public boolean failing(UUID playerId) {
+        return trouble(playerId) != null;
+    }
+
+    private Trouble trouble(UUID playerId) {
+        Trouble trouble = troubles.get(playerId);
+        return trouble != null && System.nanoTime() < trouble.until() - 300_000_000L ? trouble : null;
+    }
+
+    /** Шаблон из {@code steps.*} с подставленными {имя}: значения — парами. */
+    private String template(String key, String... pairs) {
+        String result = messages.text("steps." + key);
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            result = result.replace('{' + pairs[i] + '}', pairs[i + 1]);
+        }
+        return result;
+    }
+
+    private void schedule(UUID playerId, java.time.Duration delay) {
+        if (delay.isZero()) {
+            resendAt.remove(playerId);
+        } else {
+            resendAt.put(playerId, System.nanoTime() + delay.toNanos());
+        }
+    }
+
+    private boolean hurry(UUID playerId) {
+        Long deadline = deadlines.get(playerId);
+        return deadline != null && deadline - System.nanoTime() <= style().hurryAt().toNanos() + 500_000_000L;
+    }
+
+    /** Пора прислать карточку заново, пока прежняя не погасла. */
+    public boolean resendDue(UUID playerId) {
+        Long due = resendAt.get(playerId);
+        // Проверяют раз в секунду: небольшой запас, чтобы «1s» не превращалась в две.
+        return onScreen(playerId) && due != null && System.nanoTime() >= due - 300_000_000L;
+    }
+
+    /** В чат ушло другое сообщение: карточка не должна сразу вытеснить его. */
+    public void postpone(UUID playerId) {
+        if (resendAt.containsKey(playerId)) {
+            schedule(playerId, style().repeatEvery());
+        }
+    }
+
+    /**
+     * Итоговая карточка: все этапы пройдены. {@code null}, если игрок входил не по этапам.
+     */
+    public String done(boolean registered, String player, UUID playerId) {
+        if (!enabled() || playerId == null || !shown.contains(playerId)) {
+            return null;
+        }
+        messages.views().remember(playerId, null);
+        Map<String, String> values = messages.valuesFor(AuthStatus.AUTHENTICATED, player);
+        StringBuilder card = new StringBuilder("\n ")
+            .append(messages.text(registered ? "steps.welcome_new" : "steps.welcome_back", values)).append("\n\n");
+        List<String> passed = new ArrayList<>();
+        passed.add(registered ? "register" : "login");
+        if (registered && repeatPassword) {
+            passed.add("repeat");
+        }
+        for (String step : passed) {
+            card.append(template("card.done", "step", messages.text("steps." + step + ".name", values))).append('\n');
+        }
+        card.append(template("card.result", "step", messages.text("steps.join.done", values))).append('\n')
+            .append(template("card.result_hint", "hint", messages.text("steps.join.hint", values)));
+        String result = beside(player, playerId, GhastCard.Mood.SUCCESS, card.toString());
+        forget(playerId);
+        return result;
+    }
+
+    public void forget(UUID playerId) {
+        resendAt.remove(playerId);
+        deadlines.remove(playerId);
+        repeating.remove(playerId);
+        paused.remove(playerId);
+        shown.remove(playerId);
+        logins.remove(playerId);
+        troubles.remove(playerId);
+    }
+
+    private static void set(Set<UUID> set, UUID playerId, boolean value) {
+        if (value) {
+            set.add(playerId);
+        } else {
+            set.remove(playerId);
+        }
+    }
+
+    private static boolean staged(AuthStatus status) {
+        return status == AuthStatus.UNREGISTERED || status == AuthStatus.UNAUTHENTICATED
+            || status == AuthStatus.TOTP_PENDING;
+    }
+
+    private List<Step> steps(AuthStatus status) {
+        List<Step> result = new ArrayList<>();
+        if (status == AuthStatus.UNREGISTERED) {
+            result.add(new Step("register"));
+            if (repeatPassword) {
+                result.add(new Step("repeat"));
+            }
+        } else {
+            result.add(new Step("login"));
+            if (status == AuthStatus.TOTP_PENDING) {
+                result.add(new Step("totp"));
+            }
+        }
+        result.add(new Step("join"));
+        return result;
+    }
+
+    private int current(AuthStatus status, UUID playerId) {
+        if (status == AuthStatus.TOTP_PENDING) {
+            return 1;
+        }
+        return status == AuthStatus.UNREGISTERED && repeatPassword && repeating.contains(playerId) ? 1 : 0;
+    }
+
+    private String hint(String step, Map<String, String> values, boolean passwordInChat) {
+        String key = "steps." + step + (passwordInChat ? ".hint" : ".hint_command");
+        return messages.text(key, values);
+    }
+
+    /** Столбик этапов для чата; {@code null} — этапов нет (выключены или статус не про вход). */
+    public String chat(AuthStatus status, String player, UUID playerId) {
+        if (!enabled() || !staged(status)) {
+            return null;
+        }
+        shown.add(playerId);
+        schedule(playerId, style().repeatEvery());
+        if (troubles.remove(playerId) != null) {
+            listener.accept(playerId);
+        }
+        // «Краткий вид» перерисовывает этот же столбик без гаста.
+        messages.views().remember(playerId, () -> draw(status, player, playerId, null, Map.of()));
+        return draw(status, player, playerId, null, Map.of());
+    }
+
+    /**
+     * Тот же столбик с ошибкой под текущим этапом: {@code problem} — имя из {@code steps.error.*}.
+     * {@code null}, если игрок идёт не по этапам.
+     */
+    public String error(String problem, AuthStatus status, String player, UUID playerId, Map<String, String> extra) {
+        if (playerId == null || !enabled() || !shown.contains(playerId) || !staged(status)) {
+            return null;
+        }
+        java.time.Duration show = style().afterError().isZero() ? style().repeatEvery() : style().afterError();
+        schedule(playerId, show);
+        troubles.put(playerId, new Trouble(problem, Map.copyOf(extra),
+            System.nanoTime() + (show.isZero() ? java.time.Duration.ofSeconds(3) : show).toNanos()));
+        listener.accept(playerId);
+        messages.views().remember(playerId, () -> draw(status, player, playerId, problem, extra));
+        return draw(status, player, playerId, problem, extra);
+    }
+
+    /** Столбик ожидания подтверждения в мессенджере; {@code null} — этапы выключены. */
+    public String waiting(String player, UUID playerId, String service, String clock) {
+        if (!enabled()) {
+            return null;
+        }
+        resendAt.remove(playerId);
+        troubles.remove(playerId);
+        Map<String, String> values = Map.of("service", service, "time", clock, "player", player);
+        StepsStyle.Waiting shown = style().waiting();
+        String card = "\n " + messages.text("verification.heading", values) + "\n\n"
+            + template("card.done", "step", messages.text("verification.password", values)) + '\n'
+            + template("card.current", "step", messages.text("verification.step", values)) + '\n'
+            + (shown.showHint() ? template("card.hint", "hint", messages.text("verification.hint", values)) + '\n' : "")
+            + template("card.later", "step", messages.text("steps.join.name", values))
+            + (shown.showTime() ? "\n\n" + template("card.time", "text", messages.text("verification.time", values)) : "");
+        messages.views().remember(playerId, () -> beside(player, playerId, GhastCard.Mood.IDLE, card));
+        return beside(player, playerId, GhastCard.Mood.IDLE, card);
+    }
+
+    /** Столбик рядом с гастом в 10 строк: тексту девять, последняя под кнопку вида. */
+    private String draw(AuthStatus status, String player, UUID playerId, String problem, Map<String, String> extra) {
+        List<Step> steps = steps(status);
+        int current = current(status, playerId);
+        Map<String, String> values = messages.valuesFor(status, player);
+        values.putAll(extra);
+        Long deadline = deadlines.get(playerId);
+        boolean hurry = hurry(playerId);
+        if (deadline != null) {
+            long seconds = Math.max(0L, Math.round((deadline - System.nanoTime()) / 1_000_000_000.0));
+            values.put("timeout_duration", messages.formats().duration(seconds));
+            values.put("timeout", Long.toString(seconds));
+        }
+        StringBuilder card = new StringBuilder("\n ").append(messages.text("steps.greeting", values)).append("\n\n");
+        for (int i = 0; i < steps.size(); i++) {
+            String step = steps.get(i).name();
+            String state = i < current ? "done" : i != current ? "later" : problem != null ? "failed" : "current";
+            // Линии между этапами нет: шрифт Minecraft рисует её обрубками. Где игрок, говорит цвет точки.
+            card.append(template("card." + state, "step", messages.text("steps." + step + ".name", values))).append('\n');
+            if (i == current && problem != null) {
+                card.append(template("card.error", "error", messages.text("steps.error." + problem + ".text", values)))
+                    .append('\n')
+                    .append(template("card.advice", "advice", messages.text("steps.error." + problem + ".advice", values)))
+                    .append('\n');
+            } else if (i == current) {
+                card.append(template("card.hint", "hint", hint(step, values, messages.passwordInChat()))).append('\n');
+            }
+        }
+        // Ошибка занимает две строки: пустая перед временем убирается, чтобы карточка осталась в десять.
+        if (problem == null) {
+            card.append('\n');
+        }
+        card.append(template(hurry ? "card.time_hurry" : "card.time", "text", messages.text("steps.time", values)));
+        GhastCard.Mood mood = problem != null ? GhastCard.Mood.ERROR : hurry ? GhastCard.Mood.URGENT : GhastCard.Mood.IDLE;
+        return beside(player, playerId, mood, card.toString());
+    }
+
+    private String beside(String player, UUID playerId, GhastCard.Mood mood, String card) {
+        String gap = "\n".repeat(style().chatGap());
+        GhastStyle style = messages.formats().ghast();
+        if (!style.enabled()) {
+            return gap + "\n" + card + "\n";
+        }
+        return gap + (messages.views().compact(playerId)
+            ? plain(card, messages.text("view.to_full"))
+            : full(figure(player, playerId).style(style), mood, card));
+    }
+
+    /** Любые строки (до девяти) рядом с фигурой, как карточка этапов. */
+    String framed(UUID playerId, GhastCard.Mood mood, String body) {
+        GhastStyle style = messages.formats().ghast();
+        if (!style.enabled()) {
+            return body;
+        }
+        Figures.Figure figure = Figures.pick(style().figure(), "", playerId, System.nanoTime(),
+            java.time.LocalDate.now(messages.formats().zone()));
+        return messages.views().compact(playerId)
+            ? plain(body, messages.text("view.to_full"))
+            : full(figure.style(style), mood, body);
+    }
+
+    private Figures.Figure figure(String player, UUID playerId) {
+        long login = logins.computeIfAbsent(playerId, id -> java.util.concurrent.ThreadLocalRandom.current().nextLong());
+        java.time.LocalDate today = java.time.LocalDate.now(messages.formats().zone());
+        return Figures.pick(style().figure(), player, playerId, login, today);
+    }
+
+    /**
+     * {@code /pnauth figures}: без id — список всех фигур с кнопками, с id — как она выглядит.
+     * Первая строка каждого ответа говорит, какое правило стоит сейчас.
+     */
+    public List<String> figures(String id) {
+        boolean ru = messages.formats().russian();
+        boolean rich = messages.format() == MessageFormat.MINI_MESSAGE;
+        Figures.Figure wanted = Figures.find(id);
+        if (wanted == null) {
+            StringBuilder list = new StringBuilder();
+            for (Figures.Figure figure : Figures.ALL) {
+                String name = ru ? figure.name() : figure.nameEn();
+                list.append(list.length() == 0 ? "" : ", ").append(rich
+                    ? "<click:run_command:'/pnauth figures " + figure.id() + "'><hover:show_text:'" + name + "'>"
+                        + paint(figure.top(), figure.id()) + "</hover></click>"
+                    : figure.id());
+            }
+            String head = (ru ? "Фигуры (" + Figures.ALL.size() + "), сейчас interface.steps.figure: "
+                : "Figures (" + Figures.ALL.size() + "), interface.steps.figure is ") + style().figure();
+            return List.of(head, list.toString());
+        }
+        String title = (ru ? wanted.name() : wanted.nameEn()) + " (" + wanted.id() + ")";
+        if (!rich) {
+            return List.of(title);
+        }
+        String body = "\n\n\n " + paint(wanted.top(), title) + "\n\n " + paint(HINT, "↳ interface.steps.figure: " + wanted.id());
+        return List.of(full(wanted.style(messages.formats().ghast()), GhastCard.Mood.IDLE, body,
+            " <click:run_command:'/pnauth figures'>" + paint(HINT, ru ? "↳ все фигуры" : "↳ all figures") + "</click>"));
+    }
+
+    /** Краткий вид: те же строки и отступы, что и рядом с гастом, только без рисунка. */
+    private static String plain(String card, String viewButton) {
+        List<String> lines = new ArrayList<>(List.of(card.split("\n", -1)));
+        while (lines.size() < ROWS - 1) {
+            lines.add("");
+        }
+        lines.add(viewButton.startsWith(" ") ? viewButton : " " + viewButton);
+        // Слева два пробела, как перед гастом: у строк карточки свой один, добавляется второй.
+        lines.replaceAll(line -> line.isEmpty() ? line : " " + line);
+        return String.join("\n", lines);
+    }
+
+    /** Без пустых строк сверху и снизу: иначе верх карточки уезжает из закрытого чата. */
+    private String full(GhastStyle style, GhastCard.Mood mood, String body) {
+        return full(style, mood, body, messages.text("view.to_compact"));
+    }
+
+    private static String full(GhastStyle style, GhastCard.Mood mood, String body, String button) {
+        String card = GhastCard.full(tall(style), mood, body, button);
+        return card.substring(1, card.length() - 1);
+    }
+
+    /** Гаст из настроек, вытянутый до десяти строк: повторяются строки тела над глазами и под ртом. */
+    private static GhastStyle tall(GhastStyle style) {
+        List<String> shape = new ArrayList<>(style.shape());
+        boolean top = true;
+        while (shape.size() < ROWS) {
+            int row = 0;
+            if (!top) {
+                for (int i = shape.size() - 1; i > 0; i--) {
+                    if (shape.get(i).chars().allMatch(c -> c == 'X')) {
+                        row = i;
+                        break;
+                    }
+                }
+            }
+            shape.add(row, shape.get(row));
+            top = !top;
+        }
+        return new GhastStyle(style.enabled(), shape, style.body(), style.empty(), style.faces());
+    }
+
+    /**
+     * Надпись боссбара: {@code steps.bar.text} — любой свой текст. {steps} и {time} собираются из
+     * {@code steps.bar.parts}, но пользоваться ими не обязательно.
+     */
+    public String bar(AuthStatus status, String player, UUID playerId, String clock) {
+        List<Step> steps = steps(status);
+        int current = current(status, playerId);
+        StringBuilder line = new StringBuilder();
+        for (int i = 0; i < steps.size(); i++) {
+            if (i > 0) {
+                line.append(template("bar.parts.separator"));
+            }
+            String state = i < current ? "done" : i == current ? "current" : "later";
+            line.append(template("bar.parts." + state,
+                "step", messages.text("steps." + steps.get(i).name() + ".short"),
+                "number", Integer.toString(i + 1)));
+        }
+        String time = template(hurry(playerId) ? "bar.parts.time_hurry" : "bar.parts.time", "time", clock);
+        Trouble trouble = trouble(playerId);
+        if (trouble != null) {
+            return template("bar.error",
+                "error", messages.text("steps.error." + trouble.problem() + ".text", trouble.values()),
+                "advice", messages.text("steps.error." + trouble.problem() + ".advice", trouble.values()),
+                "time", time, "clock", clock, "player", player);
+        }
+        String name = steps.get(current).name();
+        Map<String, String> values = messages.valuesFor(status, player);
+        return template("bar.text",
+            "steps", line.toString(),
+            "step", messages.text("steps." + name + ".name", values),
+            "hint", hint(name, values, messages.passwordInChat()),
+            "time", time, "clock", clock,
+            "number", Integer.toString(current + 1),
+            "total", Integer.toString(steps.size()),
+            "player", player);
+    }
+
+    /** Крупная надпись: {@code [0]} — крупно, {@code [1]} — мелко. {@code null}, если экран сейчас не наш. */
+    public String[] title(AuthStatus status, String player, UUID playerId) {
+        if (!onScreen(playerId) || !style().screenTitle() || !staged(status)) {
+            return null;
+        }
+        Trouble trouble = trouble(playerId);
+        if (trouble != null) {
+            String error = messages.text("steps.error." + trouble.problem() + ".text", trouble.values());
+            String advice = messages.text("steps.error." + trouble.problem() + ".advice", trouble.values());
+            return new String[] {
+                template("screen.error_title", "error", error, "advice", advice),
+                template("screen.error_subtitle", "error", error, "advice", advice)
+            };
+        }
+        String step = steps(status).get(current(status, playerId)).name();
+        Map<String, String> values = messages.valuesFor(status, player);
+        String name = messages.text("steps." + step + ".name", values);
+        String hint = hint(step, values, messages.passwordInChat());
+        return new String[] {
+            template("screen.title", "step", name, "hint", hint),
+            template("screen.subtitle", "step", name, "hint", hint)
+        };
+    }
+
+    private static String paint(String color, String text) {
+        return "<color:" + color + ">" + text + "</color>";
+    }
+}

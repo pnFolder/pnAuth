@@ -46,6 +46,7 @@ public class AuthState implements AutoCloseable {
     private static final int LOCK_STRIPES = 256;
 
     public final AuthRepository repository;
+    public final ru.privatenull.pnauth.security.AccountProtection protection;
     public final AuthSettings settings;
     public final TotpService totp;
     public final FeatureSettings features;
@@ -63,13 +64,21 @@ public class AuthState implements AutoCloseable {
     public final ConcurrentMap<UUID, PendingTotpSetup> pendingTotpSetups = new ConcurrentHashMap<>();
     public final ConcurrentMap<Object, AutoCloseable> activeChallenges = new ConcurrentHashMap<>();
     public final IpBanStore bans;
+    public final ru.privatenull.pnauth.security.SharedLimits limits;
+    public final ru.privatenull.pnauth.security.RejoinDelays rejoin;
 
     public volatile PlayerDisplay display = new NoopPlayerDisplay();
     public volatile AuthEnvironment platform = null;
+    /** Признаки клиента игрока; {@code null} от функции — клиент ещё не прислал настройки. */
+    public volatile java.util.function.Function<UUID, Map<String, String>> clientInfo = null;
+    /** Проверяет ли кто-то лицензию на самом деле: на Paper без online-mode — никто. */
+    public volatile boolean premiumVerifiable = true;
     public volatile CredentialAuthority credentialAuthority = null;
     public volatile SecondFactorAuthority secondFactorAuthority = null;
     public volatile CentralAccountAuthority centralAccountAuthority = null;
     public volatile AddonDataAuthority addonDataAuthority = null;
+    /** Записи, общие для всех прокси; ставит {@code AuthService}. */
+    public volatile ru.privatenull.pnauth.storage.AddonStore sharedStore = null;
     public volatile ClusterEventPublisher clusterPublisher = null;
     public volatile AuthMessages messages = AuthMessages.load("en", MessageFormat.MINI_MESSAGE);
 
@@ -111,12 +120,22 @@ public class AuthState implements AutoCloseable {
         this.events = Objects.requireNonNull(events, "events");
         this.extensions = Objects.requireNonNull(extensions, "extensions");
         this.workers = new AuthWorkers(background);
-        this.failedAttempts = new AuthAttempts(settings.maxLoginAttempts(), settings.lockoutDuration(), clock);
-        this.failedTotpAttempts = new AuthAttempts(features.totpMaxAttempts(), features.totpLockoutDuration(), clock);
-        this.bans = new IpBanStore(clock);
+        this.limits = new ru.privatenull.pnauth.security.SharedLimits(repository, clock);
+        this.failedAttempts = new AuthAttempts(settings.maxLoginAttempts(), settings.lockoutDuration(), clock)
+            .share(limits, "login");
+        this.failedTotpAttempts = new AuthAttempts(features.totpMaxAttempts(), features.totpLockoutDuration(), clock)
+            .share(limits, "totp");
+        this.bans = new IpBanStore(clock).share(limits);
+        this.protection = new ru.privatenull.pnauth.security.AccountProtection(repository, clock);
+        this.rejoin = new ru.privatenull.pnauth.security.RejoinDelays(clock).share(limits);
         for (int i = 0; i < LOCK_STRIPES; i++) {
             sessionLocks[i] = new Object();
         }
+    }
+
+    public ru.privatenull.pnauth.storage.AddonStore shared() {
+        ru.privatenull.pnauth.storage.AddonStore store = sharedStore;
+        return store != null ? store : repository;
     }
 
     public void setDisplay(PlayerDisplay value) {
@@ -211,6 +230,7 @@ public class AuthState implements AutoCloseable {
         failedAttempts.prune();
         failedTotpAttempts.prune();
         bans.prune();
+        rejoin.prune();
         pendingTotpSetups.entrySet().removeIf(entry -> entry.getValue().expiresAt() <= clock.millis());
         repository.pruneExpiredAddonData(clock.millis());
     }
@@ -246,6 +266,7 @@ public class AuthState implements AutoCloseable {
         }
         activeChallenges.clear();
         bans.clear();
+        rejoin.clear();
         failures.run(() -> workers.close(repository::close));
         failures.rethrow();
     }

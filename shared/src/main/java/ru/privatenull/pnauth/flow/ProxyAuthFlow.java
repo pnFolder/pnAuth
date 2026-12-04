@@ -1,6 +1,9 @@
 package ru.privatenull.pnauth.flow;
 
+import org.pnfolder.pnlibrary.api.chat.style.ChatTone;
+import org.pnfolder.pnlibrary.api.logging.LogLevel;
 import org.pnfolder.pnlibrary.api.network.NetworkProxy;
+import org.pnfolder.pnlibrary.api.plugin.metadata.PluginMessages;
 import ru.privatenull.pnauth.api.AdmissionDecision;
 import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.api.AuthUser;
@@ -38,6 +41,12 @@ public final class ProxyAuthFlow {
     private final AccessSettings accessSettings;
     private final AuthMessages messages;
     private final NetworkProxy proxy;
+    private volatile LinkRequirements links;
+
+    /** Серверы только для игроков с привязкой (messengers.yml → link). */
+    public void links(LinkRequirements links) {
+        this.links = links;
+    }
 
     public ProxyAuthFlow(
         AuthApi auth,
@@ -53,18 +62,45 @@ public final class ProxyAuthFlow {
         this.proxy = proxy;
     }
 
+    private volatile OnlinePresence presence;
+
+    /** Защита от второго входа через другой прокси; {@code null} — прокси один. */
+    public void presence(OnlinePresence value) {
+        this.presence = value;
+    }
+
     public CompletionStage<Void> preLogin(PreLoginRequest request) {
+        // handleAsync: проверка «ник уже играет» ждёт ответа и не должна занимать поток, который его принесёт.
         return auth.checkAdmission(request.getUsername(), request.getIp(), request.getOnlineFromIp())
-            .handle((decision, error) -> {
+            .handleAsync((decision, error) -> {
                 if (error != null) {
                     request.deny(messages.text("access.database"));
                 } else if (!decision.allowed()) {
-                    request.deny(messages.text(denialKey(decision.reason())));
+                    request.deny(denialText(decision, request.getUsername()));
                 } else {
-                    request.setOnlineMode(decision.forceOnlineMode());
+                    String elsewhere = elsewhere(request.getUsername());
+                    if (elsewhere != null) {
+                        request.deny(messages.text(elsewhere));
+                    } else {
+                        request.setOnlineMode(decision.forceOnlineMode());
+                    }
                 }
                 return null;
             });
+    }
+
+    /** Ключ отказа, если ник уже играет через другой прокси или это нельзя проверить; {@code null} — пускать. */
+    private String elsewhere(String username) {
+        OnlinePresence current = presence;
+        if (current == null) {
+            return null;
+        }
+        try {
+            return current.heldElsewhere(username) ? "access.already_online" : null;
+        } catch (RuntimeException databaseDown) {
+            // Не знаем, где играет ник, — не пускаем: так второй вход точно не случится.
+            return "access.database";
+        }
     }
 
     public CompletionStage<Void> chooseInitialServer(InitialServerRequest request) {
@@ -110,11 +146,21 @@ public final class ProxyAuthFlow {
         }
     }
 
+    /** Для перехвата чата на уровне пакетов. */
+    public boolean chatAllowed(UUID uniqueId) {
+        return allowChat(uniqueId);
+    }
+
     public void serverConnect(ServerRequest request) {
         String serverName = request.getServerName() != null ? request.getServerName() : "";
         boolean allowed = !firePreAuthEvent(AuthOperation.SERVER_ACCESS, request.getUniqueId(), Map.of("server", serverName))
             && (!proxySettings.requireServerAuth() || auth.isAuthenticated(request.getUniqueId()) || proxySettings.isAuthServer(serverName));
         if (allowed) {
+            LinkRequirements requirements = links;
+            if (requirements != null && !proxySettings.isAuthServer(serverName)
+                && !requirements.mayEnter(request.getUniqueId(), serverName)) {
+                request.deny(messages.text("link.required_server", Map.of("server", serverName)));
+            }
             return;
         }
         String target = selectAuthServer();
@@ -156,52 +202,70 @@ public final class ProxyAuthFlow {
         return targets.isEmpty() ? null : selectFrom(settings, proxy, targets);
     }
 
-    public static void validateServerTargets(
+    public static void warnUnregisteredServers(
+        AuthConfig config,
+        Predicate<String> serverRegistered,
+        String proxyConfigName,
+        PluginMessages messages
+    ) {
+        List<String> warnings = findServerTargetWarnings(config, serverRegistered, proxyConfigName);
+        if (warnings.isEmpty()) {
+            return;
+        }
+        boolean hasAuthWarning = warnings.stream().anyMatch(warning -> warning.contains("servers.auth"));
+        List<String> steps = new ArrayList<>();
+        steps.add("Укажите реальные серверы из " + proxyConfigName + " в config.yml");
+        if (hasAuthWarning) {
+            steps.add("Или включите встроенный Limbo: limbo.enabled: true (server-name: " + config.limbo().serverName() + ")");
+        }
+        messages.card(ChatTone.FAILURE, "ПРОВЕРКА МАРШРУТИЗАЦИИ")
+            .solid()
+            .owner("x.x", "не все серверы найдены в " + proxyConfigName)
+            .blank()
+            .detail("Конфиг", "config.yml")
+            .detail("Прокси", proxyConfigName)
+            .blank()
+            .section("Что проверить", warnings)
+            .blank()
+            .section("Как исправить", steps)
+            .blank()
+            .status("Плагин продолжает работу")
+            .record(
+                LogLevel.WARNING,
+                "Проверьте маршрутизацию серверов в config.yml и " + proxyConfigName + ": "
+                    + String.join("; ", warnings)
+            )
+            .send();
+    }
+
+    public static List<String> findServerTargetWarnings(
         AuthConfig config,
         Predicate<String> serverRegistered,
         String proxyConfigName
     ) {
-        List<String> errors = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
         ProxySettings settings = config.proxy();
 
         for (String target : settings.getEffectiveAuthServers()) {
             boolean providedByEmbeddedLimbo = settings.serverType(target) == ServerTargetType.LIMBO;
             if (!providedByEmbeddedLimbo && !serverRegistered.test(target)) {
-                errors.add(
-                    "Auth server '" + target + "' from servers.auth is not registered in " + proxyConfigName + ". "
-                        + "Register it there, remove it from servers.auth, or use the embedded Limbo route '"
-                        + config.limbo().serverName() + "'."
-                );
+                warnings.add("Сервер авторизации '" + target + "' (servers.auth) не найден в " + proxyConfigName);
             }
         }
         for (String target : settings.getEffectiveBackendServers()) {
             if (!serverRegistered.test(target)) {
-                errors.add(
-                    "Backend server '" + target + "' from servers.backend is not registered in " + proxyConfigName + ". "
-                        + "Register the lobby/backend server or remove it from servers.backend."
-                );
+                warnings.add("Основной сервер '" + target + "' (servers.backend) не найден в " + proxyConfigName);
             }
         }
         for (Map.Entry<String, String> entry : settings.forcedHosts().entrySet()) {
             String host = entry.getKey();
             String target = entry.getValue();
             if (!serverRegistered.test(target)) {
-                errors.add(
-                    "Forced host '" + host + "' points to unknown backend server '" + target
-                        + "'. Register that server in " + proxyConfigName + "."
-                );
+                warnings.add("Хост '" + host + "' (forced-hosts) указывает на неизвестный сервер '" + target + "'");
             }
         }
 
-        if (!errors.isEmpty()) {
-            throw new ProxyConfigurationException("Invalid server routing configuration:\n - " + String.join("\n - ", errors));
-        }
-    }
-
-    public static final class ProxyConfigurationException extends IllegalArgumentException {
-        private ProxyConfigurationException(String message) {
-            super(message);
-        }
+        return List.copyOf(warnings);
     }
 
     private String selectAuthServer() {
@@ -224,7 +288,8 @@ public final class ProxyAuthFlow {
         if (firePreAuthEvent(AuthOperation.COMMAND, uniqueId, Map.of("command", root))) {
             return false;
         }
-        return auth.isAuthenticated(uniqueId) || accessSettings.unauthenticatedCommands().contains(root);
+        return auth.isAuthenticated(uniqueId) || accessSettings.unauthenticatedCommands().contains(root)
+            || ru.privatenull.pnauth.command.CommandRoots.CAPTCHA.equals(root);
     }
 
     private boolean allowChat(UUID uniqueId) {
@@ -256,9 +321,39 @@ public final class ProxyAuthFlow {
         );
     }
 
+    /** Отказ по лимиту регистраций называет аккаунты с этого IP, чтобы игрок зашёл в свой. */
+    /** Текст отказа для игрока. */
+    public String denialText(AdmissionDecision decision, String username) {
+        if (decision.reason() == AdmissionDecision.Reason.INVALID_NAME) {
+            return messages.text("access.invalid_name", Map.of("name", username != null ? username : ""));
+        }
+        if (decision.reason() == AdmissionDecision.Reason.WRONG_NAME_CASE && !decision.accounts().isEmpty()) {
+            return messages.text("access.wrong_name_case",
+                Map.of("name", username != null ? username : "", "correct_name", decision.accounts().get(0)));
+        }
+        return denialText(decision);
+    }
+
+    private String denialText(AdmissionDecision decision) {
+        if (decision.reason() == AdmissionDecision.Reason.REGISTERED_IP_LIMIT && !decision.accounts().isEmpty()) {
+            return messages.text("access.ip_registered_limit_accounts",
+                Map.of("accounts", MultiAccountAlerts.names(decision.accounts(), messages.formats())));
+        }
+        if (decision.reason() == AdmissionDecision.Reason.LOCKED_OUT) {
+            long seconds = Math.max(1, decision.waitSeconds());
+            return messages.text("access.locked", Map.of("seconds", Long.toString(seconds),
+                "duration", messages.formats().duration(seconds)));
+        }
+        if (decision.reason() == AdmissionDecision.Reason.REJOIN_DELAY) {
+            return messages.text("access.rejoin_delay", Map.of("seconds", Long.toString(Math.max(1, decision.waitSeconds()))));
+        }
+        return messages.text(denialKey(decision.reason()));
+    }
+
     private static String denialKey(AdmissionDecision.Reason reason) {
         return switch (reason) {
             case BANNED -> "access.banned";
+            case FROZEN -> "access.frozen";
             case ONLINE_IP_LIMIT -> "access.ip_online_limit";
             case POLICY_DENIED -> "access.blocked";
             default -> "access.ip_registered_limit";

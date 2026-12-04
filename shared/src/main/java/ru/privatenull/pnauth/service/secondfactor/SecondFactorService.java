@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.service.secondfactor;
 
+import ru.privatenull.pnauth.extension.AuthOperationRejectedException;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.api.AuthStatus;
 import ru.privatenull.pnauth.api.TotpSetup;
@@ -45,7 +46,15 @@ public class SecondFactorService {
                 if (session == null || session.status() != AuthStatus.AUTHENTICATED) {
                     throw new IllegalStateException("Player is not authenticated");
                 }
-                return Credentials.await(remote.beginSetup(uniqueId, password, issuer));
+                try {
+                    return Credentials.await(remote.beginSetup(uniqueId, password, issuer));
+                } catch (java.util.concurrent.CompletionException failure) {
+                    // Отказ Hub (неверный пароль, блокировка) должен дойти до игрока как отказ, а не как сбой.
+                    if (failure.getCause() instanceof AuthOperationRejectedException rejected) {
+                        throw rejected;
+                    }
+                    throw failure;
+                }
             });
         }
         return guard.guardedValue(context, () -> {
@@ -60,8 +69,12 @@ public class SecondFactorService {
             if (record.totpSecret() != null && !record.totpSecret().isBlank()) {
                 throw new IllegalStateException("TOTP is already enabled");
             }
+            UUID attemptKey = session.attemptKey(uniqueId);
+            if (authenticator.isLocked(attemptKey)) {
+                throw new AuthOperationRejectedException(AuthResult.LOCKED_OUT, "Too many attempts");
+            }
             if (password == null || password.isBlank() || !authenticator.passwordMatches(password, record)) {
-                throw new IllegalStateException("Invalid password");
+                throw new AuthOperationRejectedException(authenticator.failedLogin(attemptKey, session), "Invalid password");
             }
             String secret = state.totp.generateSecret();
             TotpSetup setup = new TotpSetup(
@@ -81,7 +94,17 @@ public class SecondFactorService {
         return guard.guarded(AuthOperation.TOTP_VERIFY, uniqueId, () -> {
             if (remote != null) {
                 AuthResult result = Credentials.toAuthResult(Credentials.await(remote.confirmSetup(uniqueId, code)).status());
-                return result == AuthResult.SUCCESS ? AuthResult.TOTP_ENABLED : result;
+                if (result != AuthResult.SUCCESS) {
+                    return result;
+                }
+                Session session = state.sessions.get(uniqueId);
+                AuthRecord record = session != null ? session.record() : null;
+                if (record != null) {
+                    state.replaceSession(uniqueId, session,
+                        session.with(record.withTotpSecret(Credentials.REMOTE_MARKER)));
+                    state.events.callEvent(new TotpStateChangedEvent(uniqueId, record.realName(), true));
+                }
+                return AuthResult.TOTP_ENABLED;
             } else {
                 return confirmPendingSetup(uniqueId, code);
             }
@@ -92,20 +115,11 @@ public class SecondFactorService {
     public CompletableFuture<AuthResult> verifyTotp(UUID uniqueId, String code) {
         SecondFactorAuthority remote = state.secondFactorAuthority;
         if (remote != null) {
-            return guard.guarded(AuthOperation.TOTP_VERIFY, uniqueId, () -> {
-                Session session = state.sessions.get(uniqueId);
-                if (session == null) {
-                    return AuthResult.NOT_JOINED;
-                }
-                if (session.status() != AuthStatus.TOTP_PENDING || session.record() == null) {
-                    return AuthResult.TOTP_NOT_ENABLED;
-                }
-                AuthResult result = Credentials.toAuthResult(Credentials.await(remote.verify(uniqueId, code)).status());
-                if (result != AuthResult.SUCCESS) {
-                    return asTotpFailure(result);
-                }
-                return authenticator.authenticate(uniqueId, session, UserAuthenticatedEvent.Cause.TOTP);
-            });
+            Session current = state.sessions.get(uniqueId);
+            // Вошедший игрок присылает код, только чтобы подтвердить включение 2FA.
+            if (current != null && current.status() == AuthStatus.AUTHENTICATED) {
+                return confirmTotpSetup(uniqueId, code);
+            }
         }
         if (state.pendingTotpSetups.containsKey(uniqueId)) {
             return confirmTotpSetup(uniqueId, code);
@@ -119,7 +133,10 @@ public class SecondFactorService {
                 initial != null ? initial.ip() : null,
                 Map.of()
         );
-        return guard.authenticateInTwoPhases(request, UserAuthenticatedEvent.Cause.TOTP, () -> prepareVerification(uniqueId, initial, code));
+        // Обе ветки идут в два этапа: после кода ещё может быть подтверждение в боте.
+        return guard.authenticateInTwoPhases(request, UserAuthenticatedEvent.Cause.TOTP, () -> remote != null
+            ? prepareRemoteVerification(remote, uniqueId, initial, code)
+            : prepareVerification(uniqueId, initial, code));
     }
 
     public CompletableFuture<AuthResult> disableTotp(UUID uniqueId, String password, String code) {
@@ -164,14 +181,17 @@ public class SecondFactorService {
         if (authenticator.isTotpLocked(attemptKey)) {
             return AuthResult.LOCKED_OUT;
         }
+        if (authenticator.isLocked(attemptKey)) {
+            return AuthResult.LOCKED_OUT;
+        }
         if (password == null || password.isBlank() || !authenticator.passwordMatches(password, record)) {
-            return AuthResult.INVALID_PASSWORD;
+            return authenticator.failedLogin(attemptKey, session);
         }
         if (!verifyCodeOrRecovery(record, code)) {
             return authenticator.failedTotp(attemptKey, session);
         }
         state.totp.clearTotpData(record.uniqueId());
-        state.failedTotpAttempts.remove(attemptKey);
+        state.failedTotpAttempts.reset(attemptKey);
         return completeDisable(uniqueId, session, record);
     }
 
@@ -179,6 +199,19 @@ public class SecondFactorService {
         state.replaceSession(uniqueId, session, session.with(record.withTotpSecret(null)));
         state.events.callEvent(new TotpStateChangedEvent(uniqueId, record.realName(), false));
         return AuthResult.TOTP_DISABLED;
+    }
+
+    private Prepared prepareRemoteVerification(SecondFactorAuthority remote, UUID uniqueId, Session initial,
+                                               String code) {
+        if (initial == null || state.sessions.get(uniqueId) != initial) {
+            return Prepared.done(AuthResult.NOT_JOINED);
+        }
+        if (initial.status() != AuthStatus.TOTP_PENDING || initial.record() == null) {
+            return Prepared.done(AuthResult.TOTP_NOT_ENABLED);
+        }
+        AuthResult result = Credentials.toAuthResult(
+            Credentials.await(remote.verify(initial.record().uniqueId(), code)).status());
+        return result == AuthResult.SUCCESS ? Prepared.ready(initial) : Prepared.done(asTotpFailure(result));
     }
 
     private Prepared prepareVerification(UUID uniqueId, Session initial, String code) {
@@ -199,7 +232,7 @@ public class SecondFactorService {
         if (!verifyCodeOrRecovery(record, code)) {
             return Prepared.done(authenticator.failedTotp(attemptKey, initial));
         }
-        state.failedTotpAttempts.remove(attemptKey);
+        state.failedTotpAttempts.reset(attemptKey);
         return Prepared.ready(initial);
     }
 

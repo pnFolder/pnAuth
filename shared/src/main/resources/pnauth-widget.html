@@ -1,0 +1,64 @@
+<style>
+.w{padding:12px;font:15px/1.35 system-ui,sans-serif;color:var(--tg-theme-text-color,#eee)}
+.h{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.f{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;font:700 20px system-ui;color:#0f1115;background:linear-gradient(135deg,#67e8f9,#a78bfa)}
+.n{font-weight:700;font-size:17px}.s{font-size:13px;color:var(--tg-theme-hint-color,#999)}.on{color:#4ade80}
+.r{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid rgba(127,127,127,.2)}
+.r span:first-child{color:var(--tg-theme-hint-color,#999)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
+button{border:0;border-radius:11px;padding:11px 6px;font:600 14px system-ui;color:inherit;background:rgba(127,127,127,.18)}
+button:active{transform:scale(.96)}
+.p{background:var(--tg-theme-button-color,#3b82f6);color:var(--tg-theme-button-text-color,#fff)}
+.d{background:rgba(239,68,68,.18);color:#f87171}.wd{grid-column:1/-1}
+.m{margin-top:9px;min-height:19px;text-align:center;font-size:13px;user-select:text;word-break:break-word}
+</style>
+<div class="w" id="w"></div>
+<script>
+const W = window.TelegramWidget;
+const ru = {online:'в игре',offline:'не в сети',last:'Последний вход',ip:'IP',conf:'Подтверждение входа',on:'вкл',off:'выкл',state:'Обновить',confirm:'Подтверждение',kick:'Кикнуть',reset:'Новый пароль',unlink:'Отвязать',sure:'Ещё раз для подтверждения',wait:'Секунду…',fail:'Не получилось, попробуйте ещё раз'};
+const en = {online:'in game',offline:'offline',last:'Last login',ip:'IP',conf:'Login confirmation',on:'on',off:'off',state:'Refresh',confirm:'Confirmation',kick:'Kick',reset:'New password',unlink:'Unlink',sure:'Tap again to confirm',wait:'One moment…',fail:'Something went wrong, try again'};
+let note = '', armed = '';
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  node.className = cls || '';
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function render() {
+  let a = null;
+  try { a = JSON.parse(W.chatData); } catch (e) {}
+  const root = document.getElementById('w');
+  root.replaceChildren();
+  if (!a) return;
+  const t = a.en ? en : ru;
+  const head = el('div', 'h'), title = el('div');
+  title.append(el('div', 'n', a.name), el('div', a.online ? 's on' : 's', a.online ? t.online : t.offline));
+  head.append(el('div', 'f', a.name.slice(0, 1).toUpperCase()), title);
+  root.append(head);
+  [[t.last, a.last], [t.ip, a.ip], [t.conf, a.confirm ? t.on : t.off]].forEach(([k, v]) => {
+    const row = el('div', 'r');
+    row.append(el('span', '', k), el('span', '', v));
+    root.append(row);
+  });
+  const grid = el('div', 'g'), msg = el('div', 'm', note);
+  const add = (action, cls, risky) => {
+    const b = el('button', cls, t[action]);
+    b.onclick = () => {
+      if (risky && armed !== action) { armed = action; msg.textContent = t.sure; return; }
+      armed = '';
+      msg.textContent = t.wait;
+      W.request(action + ':' + a.id).then(
+        answer => { note = answer.result || ''; msg.textContent = note; },
+        () => { msg.textContent = t.fail; });
+    };
+    grid.append(b);
+  };
+  add('state', '');
+  add('confirm', 'p');
+  add('kick', '', true);
+  add('reset', 'd', true);
+  if (a.unlink) add('unlink', 'd wd', true);
+  root.append(grid, msg);
+}
+if (W) { W.onEvent('chatDataChanged', render); render(); }
+</script>

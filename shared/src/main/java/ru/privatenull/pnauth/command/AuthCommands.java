@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.command;
 
+import org.pnfolder.pnlibrary.api.audience.AudienceExtensions;
 import org.pnfolder.pnlibrary.api.commands.CommandRegistration;
 import org.pnfolder.pnlibrary.api.plugin.ModuleContext;
 import ru.privatenull.pnauth.message.AuthMessages;
@@ -10,6 +11,11 @@ import java.util.function.Supplier;
 
 /** Library command definitions own aliases, permissions, suggestions and platform registration. */
 public class AuthCommands implements AutoCloseable {
+    @FunctionalInterface
+    public interface ReloadAction {
+        String reload(boolean console);
+    }
+
     private final List<CommandRegistration> registrations;
 
     public AuthCommands(
@@ -18,6 +24,15 @@ public class AuthCommands implements AutoCloseable {
         AuthMessages messages,
         Supplier<String> reload
     ) {
+        this(module, handler, messages, console -> reload.get());
+    }
+
+    public AuthCommands(
+        ModuleContext module,
+        AuthCommandService handler,
+        AuthMessages messages,
+        ReloadAction reload
+    ) {
         List<String> adminSubcommands = List.of(
             "unregister",
             "changepassword",
@@ -25,10 +40,22 @@ public class AuthCommands implements AutoCloseable {
             "forceregister",
             "forcepremium",
             "broadcast",
-            "migrate"
+            "migrate",
+            "info",
+            "ip",
+            "alerts",
+            "figures",
+            "unlink",
+            "unlock",
+            "freeze",
+            "unfreeze",
+            "limbo",
+            "config",
+            "backup"
         );
-        this.registrations = handler.definitions().stream()
-            .map(definition -> module.registerCommand(definition.getName(), command -> {
+        java.util.List<CommandRegistration> registered = new java.util.ArrayList<>();
+        try {
+            handler.definitions().forEach(definition -> registered.add(module.registerCommand(definition.getName(), command -> {
                 command.aliases(definition.getAliases().toArray(String[]::new))
                     .acceptsExtraArguments()
                     .executesAsync(context -> handler.execute(context).thenAccept(output ->
@@ -52,13 +79,26 @@ public class AuthCommands implements AutoCloseable {
                         );
                     }
                     command.literal("reload", node ->
-                        node.permission("pnauth.admin.reload").executes(context ->
-                            context.getSender().sendMessage(MessageComponents.deserialize(reload.get(), messages.format()))
-                        )
+                        node.permission("pnauth.admin.reload").executes(context -> {
+                            if (!handler.mayAdminister(context.getSender()
+                                .get(net.kyori.adventure.identity.Identity.UUID).orElse(null))) {
+                                context.getSender().sendMessage(MessageComponents.deserialize(
+                                    messages.text("result.not_authenticated"), messages.format()));
+                                return;
+                            }
+                            String reply = reload.reload(AudienceExtensions.isConsole(context.getSender()));
+                            if (reply != null && !reply.isBlank()) {
+                                context.getSender().sendMessage(MessageComponents.deserialize(reply, messages.format()));
+                            }
+                        })
                     );
                 }
-            }))
-            .toList();
+            })));
+        } catch (RuntimeException failure) {
+            registered.forEach(CommandRegistration::close);
+            throw failure;
+        }
+        this.registrations = java.util.List.copyOf(registered);
     }
 
     @Override

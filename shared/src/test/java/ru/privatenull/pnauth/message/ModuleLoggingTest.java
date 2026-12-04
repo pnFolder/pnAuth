@@ -86,7 +86,7 @@ class ModuleLoggingTest extends ConfigTestSupport {
     @Test
     void configFallbackUsesTheModuleWarningLevel(@TempDir Path directory) throws IOException {
         Path file = directory.resolve("config.yml");
-        Files.writeString(file, "messages:\n  format: invalid-format\n");
+        Files.writeString(file, "text-format: invalid-format\n");
         PnAuthConfiguration config = configuration(file, logger);
         assertEquals(MessageFormat.MINI_MESSAGE, config.load().messageFormat());
         assertEquals(List.of(LogLevel.WARNING), journal.stream().map(JournalEntry::level).toList());

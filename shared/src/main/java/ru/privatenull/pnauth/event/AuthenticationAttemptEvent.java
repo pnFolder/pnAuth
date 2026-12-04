@@ -14,8 +14,15 @@ public final class AuthenticationAttemptEvent extends UserAuthEvent {
     private final String username;
     private final AuthOperation operation;
     private final AuthResult result;
+    private final String ip;
 
     public AuthenticationAttemptEvent(UUID uniqueId, String username, AuthOperation operation, AuthResult result) {
+        this(uniqueId, username, operation, result, null);
+    }
+
+    public AuthenticationAttemptEvent(UUID uniqueId, String username, AuthOperation operation, AuthResult result,
+                                      String ip) {
+        this.ip = ip;
         this.uniqueId = uniqueId;
         this.username = username;
         this.operation = operation;
@@ -34,6 +41,11 @@ public final class AuthenticationAttemptEvent extends UserAuthEvent {
 
     public AuthOperation operation() {
         return operation;
+    }
+
+    /** Откуда пытались; {@code null}, если неизвестно. */
+    public String ip() {
+        return ip;
     }
 
     public AuthResult result() {

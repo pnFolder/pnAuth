@@ -67,7 +67,7 @@ public class HubRequestAuthenticator {
         if (!MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), signature.getBytes(StandardCharsets.UTF_8))) {
             return null;
         }
-        return nonces.putIfAbsent(clientId + ":" + nonce, now + toleranceSeconds) == null ? clientId : null;
+        return nonces.putIfAbsent(clientId + ":" + nonce, timestamp + toleranceSeconds) == null ? clientId : null;
     }
 
     private void cleanup(long now) {

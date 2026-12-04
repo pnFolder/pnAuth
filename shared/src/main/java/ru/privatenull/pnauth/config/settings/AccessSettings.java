@@ -4,17 +4,22 @@ import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
 
-public record AccessSettings(boolean blockChat, Set<String> unauthenticatedCommands) {
+public record AccessSettings(boolean blockChat, boolean blockHorizontalMovement, Set<String> unauthenticatedCommands) {
     public AccessSettings {
         unauthenticatedCommands = normalize(unauthenticatedCommands);
     }
 
+    public AccessSettings(boolean blockChat, Set<String> unauthenticatedCommands) {
+        this(blockChat, true, unauthenticatedCommands);
+    }
+
     public AccessSettings(boolean blockChat) {
-        this(blockChat, Set.of());
+        this(blockChat, true, Set.of());
     }
 
     public static AccessSettings defaults() {
         return new AccessSettings(
+            true,
             true,
             Set.of(
                 "auth", "pnauth", "register", "reg", "login", "l", "logout",

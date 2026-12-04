@@ -13,6 +13,7 @@ import ru.privatenull.pnauth.security.authority.CentralAccountAuthority;
 import ru.privatenull.pnauth.security.authority.CredentialAuthority;
 import ru.privatenull.pnauth.security.authority.CredentialDecision;
 import ru.privatenull.pnauth.security.password.PasswordHasher;
+import ru.privatenull.pnauth.security.password.PasswordPolicy;
 import ru.privatenull.pnauth.service.core.AuthState;
 import ru.privatenull.pnauth.service.core.Authenticator;
 import ru.privatenull.pnauth.service.core.Credentials;
@@ -67,6 +68,10 @@ public class AccountService {
             if (!Objects.equals(password, confirmation)) {
                 return AuthResult.PASSWORDS_DO_NOT_MATCH;
             }
+            AuthResult weak = PasswordPolicy.check(state.settings.passwordRules(), username, password);
+            if (weak != null) {
+                return weak;
+            }
             String normalizedUsername = Credentials.normalizeUsername(username);
             if (!state.settings.isUsernameValid(normalizedUsername)) {
                 return AuthResult.INVALID_USERNAME;
@@ -95,6 +100,10 @@ public class AccountService {
                 if (!state.settings.isPasswordValid(newPassword)) {
                     return AuthResult.INVALID_PASSWORD_FORMAT;
                 }
+                AuthResult weak = PasswordPolicy.check(state.settings.passwordRules(), record.realName(), newPassword);
+                if (weak != null) {
+                    return weak;
+                }
                 AuthResult result = Credentials.toAuthResult(
                         Credentials.await(authority.changePassword(uniqueId, oldPassword, newPassword)).status()
                 );
@@ -104,11 +113,19 @@ public class AccountService {
                 }
                 return result;
             }
+            UUID attemptKey = session.attemptKey(uniqueId);
+            if (authenticator.isLocked(attemptKey)) {
+                return AuthResult.LOCKED_OUT;
+            }
             if (!PasswordHasher.matches(oldPassword, record.passwordHash())) {
-                return AuthResult.INVALID_PASSWORD;
+                return authenticator.failedLogin(attemptKey, session);
             }
             if (!state.settings.isPasswordValid(newPassword)) {
                 return AuthResult.INVALID_PASSWORD_FORMAT;
+            }
+            AuthResult weak = PasswordPolicy.check(state.settings.passwordRules(), record.realName(), newPassword);
+            if (weak != null) {
+                return weak;
             }
             PasswordHash passwordHash = PasswordHasher.hash(newPassword, state.settings);
             state.repository.updatePassword(uniqueId, passwordHash);
@@ -363,6 +380,7 @@ public class AccountService {
     /** После регистрации игрок сразу считается вошедшим. */
     private AuthResult completeRegistration(UUID uniqueId, Session session, AuthRecord record) {
         state.replaceSession(uniqueId, session, session.with(record, AuthStatus.AUTHENTICATED));
+        state.rejoin.authenticated(uniqueId);
         state.events.callEvent(new UserRegisteredEvent(uniqueId, record.realName(), session.ip() != null ? session.ip() : "", false));
         state.events.callEvent(new UserAuthenticatedEvent(uniqueId, record.realName(), UserAuthenticatedEvent.Cause.REGISTER));
         return AuthResult.SUCCESS;

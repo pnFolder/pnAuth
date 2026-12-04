@@ -6,6 +6,11 @@ import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 
 public interface CentralAccountAuthority {
+    /** Аккаунты без паролей и секретов; {@code by} — uuid, name или ip. */
+    default CompletionStage<java.util.List<ru.privatenull.pnauth.storage.AuthRecord>> accounts(String by, String value) {
+        return java.util.concurrent.CompletableFuture.completedFuture(java.util.List.of());
+    }
+
     CompletionStage<CredentialDecision> unregister(UUID uniqueId, String password);
 
     CompletionStage<CredentialDecision> adminUnregister(String username);

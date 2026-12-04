@@ -24,7 +24,7 @@ import java.util.function.Predicate;
 /** Запрещает неавторизованным игрокам на Paper/Folia действия в мире до входа. */
 public class PaperAccessListener implements Listener {
     private static final Set<String> ALLOWED_COMMANDS = Set.of(
-        "auth", "pnauth", "register", "reg", "login", "l", "totp", "2fa", "status"
+        "auth", "pnauth", "register", "reg", "login", "l", "totp", "2fa", "status", "pnauthmenu", CommandRoots.CAPTCHA
     );
 
     private final AuthApi auth;
@@ -64,9 +64,55 @@ public class PaperAccessListener implements Listener {
         }
     }
 
+    // Свой инвентарь не вызывает InventoryOpenEvent: выбрасывать и перекладывать вещи запрещаем отдельно.
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onDrop(org.bukkit.event.player.PlayerDropItemEvent event) {
+        cancelIfUnauthenticated(event, event.getPlayer().getUniqueId(), Restriction.INVENTORY);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onClick(org.bukkit.event.inventory.InventoryClickEvent event) {
+        cancelIfUnauthenticated(event, event.getWhoClicked().getUniqueId(), Restriction.INVENTORY);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onSwap(org.bukkit.event.player.PlayerSwapHandItemsEvent event) {
+        cancelIfUnauthenticated(event, event.getPlayer().getUniqueId(), Restriction.INVENTORY);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPickup(org.bukkit.event.entity.EntityPickupItemEvent event) {
+        if (event.getEntity() instanceof Player player) {
+            cancelIfUnauthenticated(event, player.getUniqueId(), Restriction.INVENTORY);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onInteractEntity(org.bukkit.event.player.PlayerInteractEntityEvent event) {
+        cancelIfUnauthenticated(event, event.getPlayer().getUniqueId(), Restriction.INTERACTION);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onDamage(org.bukkit.event.entity.EntityDamageEvent event) {
+        if (event.getEntity() instanceof Player player) {
+            cancelIfUnauthenticated(event, player.getUniqueId(), Restriction.INTERACTION);
+        }
+        if (event instanceof org.bukkit.event.entity.EntityDamageByEntityEvent attack
+            && attack.getDamager() instanceof Player attacker) {
+            cancelIfUnauthenticated(event, attacker.getUniqueId(), Restriction.INTERACTION);
+        }
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onChat(AsyncChatEvent event) {
         cancelIfUnauthenticated(event, event.getPlayer().getUniqueId(), Restriction.CHAT);
+    }
+
+    @EventHandler
+    public void onCommandList(org.bukkit.event.player.PlayerCommandSendEvent event) {
+        // Список содержит и имена вида «плагин:команда».
+        event.getCommands().removeIf(name -> ru.privatenull.pnauth.command.UiCommand.NAME
+            .equals(name.substring(name.indexOf(':') + 1)));
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

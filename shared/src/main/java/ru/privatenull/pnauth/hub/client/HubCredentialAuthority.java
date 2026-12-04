@@ -58,7 +58,14 @@ public class HubCredentialAuthority implements
         return client.beginTotp(uniqueId, password, issuer).thenApply(value -> {
             TotpSetup setup = value.setup();
             if (setup == null) {
-                throw new IllegalStateException("Hub refused TOTP setup: " + value.status);
+                var refusal = switch (value.status) {
+                    case "INVALID_CREDENTIALS" -> ru.privatenull.pnauth.api.AuthResult.INVALID_PASSWORD;
+                    case "LOCKED_OUT" -> ru.privatenull.pnauth.api.AuthResult.LOCKED_OUT;
+                    case "TOTP_ALREADY_ENABLED" -> ru.privatenull.pnauth.api.AuthResult.TOTP_ALREADY_ENABLED;
+                    default -> ru.privatenull.pnauth.api.AuthResult.OPERATION_DENIED;
+                };
+                throw new ru.privatenull.pnauth.extension.AuthOperationRejectedException(refusal,
+                    "Hub refused TOTP setup: " + value.status);
             }
             return setup;
         });
@@ -138,7 +145,7 @@ public class HubCredentialAuthority implements
             } catch (IllegalArgumentException ignored) {
                 reason = AdmissionDecision.Reason.POLICY_DENIED;
             }
-            return new AdmissionDecision(value.allowed, value.premium, reason);
+            return new AdmissionDecision(value.allowed, value.premium, reason, value.accounts, value.waitSeconds);
         }).exceptionally(ignored -> new AdmissionDecision(false, false, AdmissionDecision.Reason.DATABASE_ERROR));
     }
 
@@ -184,8 +191,38 @@ public class HubCredentialAuthority implements
                 uniqueId,
                 value.username != null ? value.username : "",
                 value.premium,
-                value.totpEnabled
+                value.totpEnabled,
+                value.lastIp,
+                value.sessionAge != null ? value.sessionAge : -1
         );
+    }
+
+    @Override
+    public CompletionStage<java.util.List<ru.privatenull.pnauth.storage.AuthRecord>> accounts(String by, String value) {
+        return client.accounts(by, value).thenApply(found -> found.accounts == null ? java.util.List.of()
+            : found.accounts.stream().map(account -> new ru.privatenull.pnauth.storage.AuthRecord(
+                UUID.fromString(account.uniqueId), account.username, account.realName,
+                ru.privatenull.pnauth.service.core.Credentials.REMOTE_PASSWORD, account.registeredAt,
+                account.lastLoginAt, account.premium, account.registeredIp, account.lastIp,
+                account.totpEnabled ? ru.privatenull.pnauth.service.core.Credentials.REMOTE_MARKER : null,
+                ru.privatenull.pnauth.api.DialogPreference.valueOf(account.dialogPreference))).toList());
+    }
+
+    @Override
+    public CompletionStage<Void> recordLogin(UUID uniqueId, String ip) {
+        return client.recordLogin(uniqueId, ip);
+    }
+
+    @Override
+    public CompletionStage<Boolean> reassign(UUID uniqueId, String username) {
+        return client.reassign(uniqueId, username)
+                .thenApply(result -> "SUCCESS".equals(result.status))
+                .exceptionally(ignored -> false);
+    }
+
+    @Override
+    public java.util.concurrent.CompletionStage<Void> forgetSession(UUID uniqueId) {
+        return client.forgetSession(uniqueId);
     }
 
     private CredentialDecision unavailable() {

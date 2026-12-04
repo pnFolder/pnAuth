@@ -5,8 +5,14 @@ public record CredentialResult(
         String uniqueId,
         String username,
         boolean premium,
-        boolean totpEnabled
+        boolean totpEnabled,
+        String lastIp,
+        Long sessionAge
 ) {
+    public CredentialResult(String status, String uniqueId, String username, boolean premium, boolean totpEnabled) {
+        this(status, uniqueId, username, premium, totpEnabled, null, null);
+    }
+
     public CredentialResult(String status) {
         this(status, null, null, false, false);
     }

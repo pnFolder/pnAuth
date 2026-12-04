@@ -31,7 +31,16 @@ public class ConfigTestSupport {
         return configuration(file, null, validate);
     }
 
+    protected PnAuthConfiguration configuration(Path file, boolean paper) {
+        return configuration(file, null, ignored -> {
+        }, paper);
+    }
+
     protected PnAuthConfiguration configuration(Path file, PnLogger logger, Consumer<AuthConfig> validate) {
+        return configuration(file, logger, validate, false);
+    }
+
+    protected PnAuthConfiguration configuration(Path file, PnLogger logger, Consumer<AuthConfig> validate, boolean paper) {
         YamlConfigurations service = new YamlConfigurations(new PlatformOwnership() {
             @Override
             public Path ownerDataFolder(Object owner) {
@@ -48,7 +57,7 @@ public class ConfigTestSupport {
             return () -> registrations.remove(managedFile);
         });
         services.add(service);
-        return new PnAuthConfiguration(service.scope(this), file, validate, logger);
+        return new PnAuthConfiguration(service.scope(this), file, validate, logger, paper);
     }
 
     protected AuthConfig loadConfig(Path file) throws IOException {

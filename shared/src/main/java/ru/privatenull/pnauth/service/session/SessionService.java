@@ -1,6 +1,11 @@
 package ru.privatenull.pnauth.service.session;
 
 import ru.privatenull.pnauth.api.AuthResult;
+import ru.privatenull.pnauth.config.settings.ClientCheck;
+import ru.privatenull.pnauth.config.settings.PasswordRules;
+import ru.privatenull.pnauth.message.GhastCard;
+import ru.privatenull.pnauth.security.password.PasswordPolicy;
+import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.api.AuthStatus;
 import ru.privatenull.pnauth.api.AuthUser;
 import ru.privatenull.pnauth.event.UserAuthenticatedEvent;
@@ -21,22 +26,28 @@ import ru.privatenull.pnauth.service.core.Prepared;
 import ru.privatenull.pnauth.service.core.Session;
 import ru.privatenull.pnauth.storage.AuthRecord;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 /** Подключение, выход и вход по паролю. */
 public class SessionService {
     private final AuthState state;
     private final OperationGuard guard;
     private final Authenticator authenticator;
+    private final ClientMemory clients;
 
     public SessionService(AuthState state, OperationGuard guard, Authenticator authenticator) {
         this.state = state;
         this.guard = guard;
         this.authenticator = authenticator;
+        this.clients = new ClientMemory(state);
+        state.events.subscribe(UserAuthenticatedEvent.class, event -> clients.track(event.uniqueId()));
     }
 
     public AuthStatus status(UUID uniqueId) {
@@ -69,11 +80,19 @@ public class SessionService {
             state.pendingTotpSetups.remove(uniqueId);
             return next;
         });
+        state.rejoin.joined(uniqueId, username, ip);
         String normalizedUsername = Credentials.normalizeUsername(username);
         return state.async(() -> {
             AuthRecord record = loadRecord(uniqueId, username, normalizedUsername);
-            boolean trustedPremium = record != null && record.premium() && state.features.premiumEnabled();
-            boolean restored = trustedPremium || (record != null && canRestoreByIp(record, ip));
+            boolean trusted = record != null && record.premium() && state.features.premiumEnabled()
+                && state.premiumVerifiable;
+            boolean byIp = !trusted && record != null && canRestoreByIp(record, ip);
+            // Настройки клиент присылает позже входа: сначала обычный вход, пароль снимет проверка клиента.
+            boolean frozen = record != null && (trusted || byIp) && state.protection.frozen(record.uniqueId());
+            boolean trustedPremium = trusted && !frozen;
+            boolean sameIp = byIp && !frozen;
+            boolean checkClient = sameIp && state.features.sessionRules().clientCheck().enabled();
+            boolean restored = trustedPremium || (sameIp && !checkClient);
             AuthStatus status;
             if (record == null) {
                 status = AuthStatus.UNREGISTERED;
@@ -91,6 +110,10 @@ public class SessionService {
                     ? UserAuthenticatedEvent.Cause.PREMIUM
                     : UserAuthenticatedEvent.Cause.SESSION;
             if (install(uniqueId, generation, new Session(generation, record, status, ip), username, cause)) {
+                if (checkClient) {
+                    awaitClient(uniqueId, generation, state.clock.millis()
+                        + state.features.sessionRules().clientCheck().timeout().toMillis());
+                }
                 return status;
             } else {
                 return AuthStatus.NOT_LOADED;
@@ -105,6 +128,13 @@ public class SessionService {
             state.closeChallenge(uniqueId);
             return state.sessions.remove(uniqueId);
         });
+        Runnable delay = () -> state.rejoin.left(uniqueId, state.settings.rejoin(), state.features::isExcludedIp);
+        if (state.addonDataAuthority != null) {
+            // Запись в Hub идёт по сети, а выход приходит в потоке событий прокси.
+            CompletableFuture.runAsync(delay);
+        } else {
+            delay.run();
+        }
         state.display.clear(uniqueId);
         AuthEnvironment env = state.platform;
         if (env != null) {
@@ -124,7 +154,13 @@ public class SessionService {
                 initial != null ? initial.ip() : null,
                 Map.of()
         );
-        return guard.authenticateInTwoPhases(request, UserAuthenticatedEvent.Cause.PASSWORD, () -> prepareLogin(uniqueId, initial, password));
+        return guard.authenticateInTwoPhases(request, UserAuthenticatedEvent.Cause.PASSWORD, () -> prepareLogin(uniqueId, initial, password))
+                .thenApply(result -> {
+                    if (result == AuthResult.SUCCESS || result == AuthResult.TOTP_REQUIRED) {
+                        warnIfLeaked(uniqueId, password);
+                    }
+                    return result;
+                });
     }
 
     public CompletableFuture<AuthResult> logout(UUID uniqueId) {
@@ -139,11 +175,107 @@ public class SessionService {
             }
             state.pendingTotpSetups.remove(uniqueId);
             state.repository.updateLastIp(record.uniqueId(), null);
+            var authority = state.credentialAuthority;
+            if (authority != null) {
+                // Выход должен отменить сессию и в Hub, иначе перезаход пустит без пароля.
+                Credentials.await(authority.forgetSession(record.uniqueId()));
+            }
+            clients.forget(record);
             AuthRecord loggedOut = record.withLastIp(null);
             state.replaceSession(uniqueId, session, session.with(loggedOut, AuthStatus.UNAUTHENTICATED));
             state.events.callEvent(new UserLoggedOutEvent(uniqueId, loggedOut.realName()));
             return AuthResult.SUCCESS;
         });
+    }
+
+    /** Отдельно от входа: ответ сайта может идти секунды, игрок ждать не должен. */
+    private void warnIfLeaked(UUID uniqueId, String password) {
+        PasswordRules rules = state.settings.passwordRules();
+        AuthEnvironment env = state.platform;
+        if (!rules.warnLeakedOnLogin() || env == null) {
+            return;
+        }
+        CompletableFuture.runAsync(() -> {
+            if (!PasswordPolicy.isLeaked(rules, password) || state.closed.get() || !state.sessions.containsKey(uniqueId)) {
+                return;
+            }
+            env.getAudiences().player(uniqueId).sendMessage(MessageComponents.deserialize(
+                    state.messages.card("auth.password_leaked_login", uniqueId, GhastCard.Mood.URGENT, Map.of()),
+                    state.messages.format()));
+            state.messages.play(uniqueId, "auth.password_leaked_login", Map.of());
+        }).exceptionally(error -> {
+            System.getLogger("pnAuth").log(System.Logger.Level.WARNING, "Не удалось проверить пароль по базе утечек", error);
+            return null;
+        });
+    }
+
+    private void awaitClient(UUID uniqueId, long generation, long deadline) {
+        CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> {
+            Session session = state.sessions.get(uniqueId);
+            if (state.closed.get() || session == null || session.generation() != generation
+                || session.status() != AuthStatus.UNAUTHENTICATED || session.record() == null) {
+                return;
+            }
+            try {
+                Function<UUID, Map<String, String>> source = state.clientInfo;
+                Map<String, String> current = source != null ? source.apply(uniqueId) : null;
+                if (current == null) {
+                    if (source != null && state.clock.millis() < deadline) {
+                        awaitClient(uniqueId, generation, deadline);
+                    }
+                    return;
+                }
+                checkClient(uniqueId, session, current);
+            } catch (RuntimeException error) {
+                System.getLogger("pnAuth").log(System.Logger.Level.WARNING, "Не удалось проверить клиент игрока", error);
+            }
+        });
+    }
+
+    /** Тот же клиент — вход без пароля. Время прошлого входа не продлевается, как и при обычной сессии. */
+    private void checkClient(UUID uniqueId, Session session, Map<String, String> current) {
+        ClientCheck check = state.features.sessionRules().clientCheck();
+        AuthRecord record = session.record();
+        Map<String, String> saved = clients.saved(record);
+        List<String> different = ClientTraits.differences(check.traits(), saved, current);
+        if (saved.isEmpty() || different.size() > check.allowed()) {
+            if (!saved.isEmpty()) {
+                System.getLogger("pnAuth").log(System.Logger.Level.INFO, "Вход без пароля отклонён для "
+                    + record.realName() + ": другой клиент (" + String.join(", ", different) + ")");
+                if (check.announce()) {
+                    tell(uniqueId, "session.client_changed");
+                }
+            }
+            return;
+        }
+        boolean totp = state.features.totpEnabled() && record.totpSecret() != null && !record.totpSecret().isBlank();
+        boolean applied = state.withSession(uniqueId, () -> state.sessions.replace(uniqueId, session,
+            session.with(record, totp ? AuthStatus.TOTP_PENDING : AuthStatus.AUTHENTICATED)));
+        if (!applied) {
+            return;
+        }
+        AuthEnvironment env = state.platform;
+        if (env != null) {
+            env.getDialogs().closeAll(uniqueId);
+        }
+        if (totp) {
+            tell(uniqueId, "session.client_totp");
+            return;
+        }
+        state.rejoin.authenticated(uniqueId);
+        if (check.announce()) {
+            tell(uniqueId, "session.restored");
+        }
+        state.events.callEvent(new UserAuthenticatedEvent(uniqueId, record.realName(), UserAuthenticatedEvent.Cause.SESSION));
+    }
+
+    private void tell(UUID uniqueId, String key) {
+        AuthEnvironment env = state.platform;
+        if (env == null) {
+            return;
+        }
+        env.getAudiences().player(uniqueId).sendMessage(
+            MessageComponents.deserialize(state.messages.text(key), state.messages.format()));
     }
 
     /** Ищет аккаунт во внешнем источнике или в своей базе; заодно обновляет изменившееся имя. */
@@ -154,7 +286,8 @@ public class SessionService {
             if (decision.status() == CredentialDecision.Status.UNAVAILABLE) {
                 throw new IllegalStateException("pnAuth Hub is unavailable");
             }
-            return Credentials.toRemoteRecord(decision, uniqueId, username, state.clock.millis());
+            AuthRecord remote = Credentials.toRemoteRecord(decision, uniqueId, username, state.clock.millis());
+            return remote == null ? null : withSharedPreference(remote);
         }
         AuthRecord record = state.repository.findByUniqueId(uniqueId).orElse(null);
         if (record == null && !normalizedUsername.isEmpty()) {
@@ -167,12 +300,28 @@ public class SessionService {
         return record;
     }
 
+    /** Выбор «окна или команды», сделанный на любом прокси. */
+    private AuthRecord withSharedPreference(AuthRecord record) {
+        try {
+            return state.shared().findAddonData(
+                    ru.privatenull.pnauth.service.preference.DialogPreferenceService.NAMESPACE,
+                    record.uniqueId().toString(),
+                    ru.privatenull.pnauth.service.preference.DialogPreferenceService.KEY, state.clock.millis())
+                .map(value -> record.withDialogPreference(ru.privatenull.pnauth.api.DialogPreference.valueOf(value)))
+                .orElse(record);
+        } catch (RuntimeException unavailable) {
+            // Мелочь не должна мешать входу.
+            return record;
+        }
+    }
+
     private boolean canRestoreByIp(AuthRecord record, String ip) {
         Long lastLoginAt = record.lastLoginAt();
         if (lastLoginAt == null) {
             return false;
         }
-        if (!state.features.restoreSessionOnSameIp() || ip == null || !ip.equals(record.lastIp())) {
+        if (!state.features.restoreSessionOnSameIp() || ip == null || !ip.equals(record.lastIp())
+            || !state.features.sessionAllowedFrom(ip)) {
             return false;
         }
         long age = state.clock.millis() - lastLoginAt;
@@ -189,6 +338,7 @@ public class SessionService {
             state.sessions.put(uniqueId, session);
             state.events.callEvent(new UserJoinedEvent(uniqueId, username, session.ip() != null ? session.ip() : "", session.status()));
             if (session.status() == AuthStatus.AUTHENTICATED) {
+                state.rejoin.authenticated(uniqueId);
                 state.events.callEvent(new UserAuthenticatedEvent(uniqueId, username, cause));
             }
             return true;
@@ -205,6 +355,9 @@ public class SessionService {
         }
         if (initial.status() == AuthStatus.AUTHENTICATED) {
             return Prepared.done(AuthResult.ALREADY_AUTHENTICATED);
+        }
+        if (state.protection.frozen(record.uniqueId())) {
+            return Prepared.done(AuthResult.LOCKED_OUT);
         }
         CredentialAuthority authority = state.credentialAuthority;
         if (authority != null) {

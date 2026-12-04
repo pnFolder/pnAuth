@@ -24,7 +24,8 @@ public record ProxySettings(
     ServerBalancerMode balancerMode,
     int maxPlayersPerServer,
     Map<String, Integer> serverLimits,
-    Map<String, ServerTargetType> serverTypes
+    Map<String, ServerTargetType> serverTypes,
+    boolean ownRefusal
 ) {
     public ProxySettings {
         authServers = authServers == null ? List.of() : List.copyOf(authServers);
@@ -72,6 +73,20 @@ public record ProxySettings(
                 );
             }
         }
+    }
+
+    /** Отказ сервера показывается его же сообщением. */
+    public ProxySettings(boolean requireServerAuth, List<String> authServers, List<String> backendServers,
+                         Map<String, String> forcedHosts, ServerBalancerMode balancerMode, int maxPlayersPerServer,
+                         Map<String, Integer> serverLimits, Map<String, ServerTargetType> serverTypes) {
+        this(requireServerAuth, authServers, backendServers, forcedHosts, balancerMode, maxPlayersPerServer,
+            serverLimits, serverTypes, false);
+    }
+
+    /** {@code true} — вместо сообщения сервера всегда свои карточки ({@code servers.yml → refusal-message}). */
+    public ProxySettings withOwnRefusal(boolean own) {
+        return new ProxySettings(requireServerAuth, authServers, backendServers, forcedHosts, balancerMode,
+            maxPlayersPerServer, serverLimits, serverTypes, own);
     }
 
     public ProxySettings(boolean requireServerAuth, List<String> authServers) {
@@ -256,7 +271,8 @@ public record ProxySettings(
             balancerMode,
             maxPlayersPerServer,
             serverLimits,
-            serverTypes
+            serverTypes,
+            ownRefusal
         );
     }
 

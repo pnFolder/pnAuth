@@ -94,7 +94,7 @@ class VerificationServiceTest {
             assertEquals(playerId, verification.consumeLinkCode(linkCode.code()).join().orElseThrow().uniqueId());
             assertTrue(verification.consumeLinkCode(linkCode.code()).join().isEmpty());
 
-            // Bind exclusively: discord -> telegram (replaces discord), vk cancelled when blocked
+            // Each method keeps its own binding: discord and telegram live side by side, vk cancelled when blocked
             verification.bind(playerId, "discord", "dc-1", Map.of()).join();
             VerificationBinding active = verification.bind(playerId, "telegram", "tg-42", Map.of("lang", "ru")).join();
             assertEquals("telegram", active.providerId());
@@ -102,8 +102,9 @@ class VerificationServiceTest {
 
             blockSwitchToVk.set(true);
             assertThrows(CompletionException.class, () -> verification.bind(playerId, "vk", "vk-9").join());
-            assertEquals("telegram", verification.binding(playerId).join().orElseThrow().providerId());
-            assertEquals(List.of("discord<-none", "telegram<-discord"), boundProviders);
+            assertEquals(List.of("discord", "telegram"), verification.bindings(playerId).join().stream()
+                    .map(VerificationBinding::providerId).sorted().toList());
+            assertEquals(List.of("discord<-none", "telegram<-none"), boundProviders);
 
             // Register Telegram provider supporting both request attributes and /2fa code input
             AtomicReference<String> msgIdOnFinish = new AtomicReference<>();
@@ -162,7 +163,7 @@ class VerificationServiceTest {
             // Unbind cleans up
             assertTrue(verification.unbind(playerId).join());
             assertTrue(verification.binding(playerId).join().isEmpty());
-            assertEquals(Optional.of("unbound:telegram"), Optional.of(boundProviders.get(boundProviders.size() - 1)));
+            assertTrue(boundProviders.containsAll(List.of("unbound:telegram", "unbound:discord")), boundProviders.toString());
         } finally {
             executor.shutdownNow();
         }

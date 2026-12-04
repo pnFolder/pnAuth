@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.message;
 
+import ru.privatenull.pnauth.api.AuthStatus;
+import ru.privatenull.pnauth.config.AuthMessagesYamlConfig;
 import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.message.render.MessageRenderers;
 
@@ -9,6 +11,7 @@ import net.kyori.adventure.text.Component;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,10 +33,118 @@ class AuthMessagesTest {
         String plain = MessageComponents.serializePlain(component);
         String json = MessageComponents.serializeJson(component);
 
-        assertTrue(plain.contains("pnAuth"));
+        assertTrue(plain.startsWith("  ✦"), plain);
         assertTrue(plain.contains("Использование: /register"));
         assertFalse(plain.contains("<dark_gray>"));
         assertTrue(json.contains("gradient") || json.contains("color"));
+    }
+
+    @Test
+    void welcomeCardShowsPlayerNameAndFallsBackToPrompt() throws IOException {
+        for (String locale : List.of("ru", "en")) {
+            AuthMessages messages = AuthMessages.load(locale, MessageFormat.MINI_MESSAGE);
+            for (AuthStatus status : List.of(AuthStatus.UNREGISTERED, AuthStatus.UNAUTHENTICATED)) {
+                String plain = MessageComponents.serializePlain(MessageComponents.deserialize(
+                    messages.welcome(status, "Steve_1", null), MessageFormat.MINI_MESSAGE));
+                assertTrue(plain.contains("Steve_1"), plain);
+                assertTrue(plain.contains("████████"), plain);
+                assertFalse(plain.contains("<click"), plain);
+                assertFalse(plain.contains("{player}"), plain);
+            }
+            assertEquals(messages.prompt(AuthStatus.AUTHENTICATED), messages.welcome(AuthStatus.AUTHENTICATED, "Steve", null));
+        }
+    }
+
+    @Test
+    void registrationCardKeepsAnyPasswordInsideHoverOnly() throws IOException {
+        List<String> passwords = List.of(
+            "simple123", "it's", "a<b>c", "<red>x", "back\\slash", "tail\\", "q\"uote", "&aGreen", "{player}", "'>x");
+        for (String locale : List.of("ru", "en")) {
+            AuthMessages messages = AuthMessages.load(locale, MessageFormat.MINI_MESSAGE);
+            for (String password : passwords) {
+                Component component = MessageComponents.deserialize(
+                    messages.registered("Steve", password, null), MessageFormat.MINI_MESSAGE);
+                String plain = MessageComponents.serializePlain(component);
+                assertTrue(plain.contains("Steve"), plain);
+                assertFalse(plain.contains(password), password + " is visible: " + plain);
+                assertFalse(plain.contains("<hover"), plain);
+
+                List<String> hovered = new java.util.ArrayList<>();
+                collectHoverText(component, hovered);
+                assertTrue(hovered.stream().anyMatch(text -> text.contains(password)), password + " -> " + hovered);
+            }
+        }
+    }
+
+    private static void collectHoverText(Component component, List<String> result) {
+        var hover = component.hoverEvent();
+        if (hover != null && hover.value() instanceof Component value) {
+            result.add(MessageComponents.serializePlain(value));
+        }
+        component.children().forEach(child -> collectHoverText(child, result));
+    }
+
+    @Test
+    void ghastCardsFollowTheViewChosenByThePlayer() throws IOException {
+        AuthMessages messages = AuthMessages.load("ru", MessageFormat.MINI_MESSAGE);
+        java.util.UUID player = java.util.UUID.randomUUID();
+        for (String key : List.of("welcome.unregistered", "auth.wrong_password", "auth.passwords_mismatch",
+            "auth.password_format", "auth.locked", "reminder.urgent")) {
+            String full = plainText(messages.card(key, player, GhastCard.Mood.ERROR, Map.of("player", "Steve")));
+            assertTrue(full.contains("████████") && full.contains("Краткий вид"), full);
+            assertFalse(full.contains("<"), full);
+
+            messages.views().toggle(player);
+            String compact = plainText(messages.views().redraw(player));
+            assertFalse(compact.contains("█"), compact);
+            assertTrue(compact.contains("Полный вид"), compact);
+            messages.views().toggle(player);
+        }
+        messages.registered("Steve", "secret", player);
+        assertEquals(null, messages.views().redraw(player));
+    }
+
+    private static String plainText(String rendered) throws IOException {
+        return MessageComponents.serializePlain(MessageComponents.deserialize(rendered, MessageFormat.MINI_MESSAGE));
+    }
+
+    @Test
+    void passwordLengthCardNamesTheLimits() throws IOException {
+        AuthMessages messages = AuthMessages.load("ru", MessageFormat.MINI_MESSAGE);
+        String plain = plainText(messages.card("auth.password_format", null, GhastCard.Mood.URGENT,
+            Map.of("min", "6", "max", "64")));
+        assertTrue(plain.contains("от 6 до 64") && plain.contains("████████"), plain);
+    }
+
+    @Test
+    void linkCardNamesTheMessengerAndOpensItsChat() throws IOException {
+        for (String locale : List.of("ru", "en")) {
+            AuthMessages messages = AuthMessages.load(locale, MessageFormat.MINI_MESSAGE);
+            String raw = messages.card("link.code", null, GhastCard.Mood.IDLE, Map.of(
+                "code", "AB12CD", "service", "VK", "id", "vk", "url", "https://vk.me/pnserver",
+                "hint", "hint", "minutes", "5"));
+            assertTrue(raw.contains("https://vk.me/pnserver") && raw.contains("AB12CD"), raw);
+            assertTrue(plainText(raw).contains("VK"), raw);
+            assertFalse(raw.contains("Telegram") || raw.contains("{service}"), raw);
+            String status = messages.text("link.status_free", Map.of("service", "Discord", "id", "discord"));
+            assertTrue(status.contains("/link discord"), status);
+        }
+    }
+
+    @Test
+    void botTextsFollowEachMessengerMarkup() {
+        String html = "<b>{player}</b> <code>x</code> <tg-spoiler>p</tg-spoiler>";
+        assertEquals("**{player}** `x` ||p||", ru.privatenull.pnauth.verification.bot.Markup.MARKDOWN.convert(html));
+        assertEquals("{player} x p", ru.privatenull.pnauth.verification.bot.Markup.PLAIN.convert(html));
+        assertEquals("a\\*b\\_c", ru.privatenull.pnauth.verification.bot.Markup.MARKDOWN.escape("a*b_c"));
+        assertEquals("&lt;b&gt;", ru.privatenull.pnauth.verification.bot.Markup.HTML.escape("<b>"));
+    }
+
+    @Test
+    void ghastIsNeverStretchedByLongText() {
+        String tall = "1\n2\n3\n4\n5\n6\n7\n8\n9";
+        assertFalse(GhastCard.full(GhastStyle.DEFAULT, GhastCard.Mood.IDLE, tall, "view").contains("█"));
+        assertEquals(8, GhastCard.full(GhastStyle.DEFAULT, GhastCard.Mood.IDLE, "title", "view").trim().split("\n").length);
     }
 
     @Test
@@ -110,5 +221,49 @@ class AuthMessagesTest {
         assertEquals(MessageFormat.MINI_MESSAGE, MessageFormat.parse("mini-message"));
         assertEquals(MessageFormat.JSON, MessageFormat.parse("component"));
         assertEquals(MessageFormat.PLAIN, MessageFormat.parse("plain_text"));
+    }
+
+    @Test
+    void allLocalizedMessagesRenderCleanlyInMiniMessageWithoutLeakedMarkup() {
+        Map<String, String> placeholders = Map.ofEntries(
+            Map.entry("action", "Регистрация"),
+            Map.entry("seconds", "45"),
+            Map.entry("total", "60"),
+            Map.entry("time", "00:45"),
+            Map.entry("player", "Steve"),
+            Map.entry("server", "auth"),
+            Map.entry("count", "12"),
+            Map.entry("provider", "Telegram"),
+            Map.entry("reason", "cancelled"),
+            Map.entry("error", "Invalid password"),
+            Map.entry("secret", "JBSWY3DPEHPK3PXP"),
+            Map.entry("uri", "otpauth://totp/pnAuth:Steve?secret=JBSWY3DPEHPK3PXP"),
+            Map.entry("codes", "1111-2222"),
+            Map.entry("answer", "7"),
+            Map.entry("value", "7"),
+            Map.entry("message", "Server restart soon"),
+            Map.entry("section", "limbo")
+        );
+
+        for (String locale : List.of("ru", "en")) {
+            AuthMessagesYamlConfig config = AuthMessagesYamlConfig.forLocale(locale);
+            AuthMessages messages = config.toAuthMessages(MessageFormat.MINI_MESSAGE);
+            for (String key : config.toDecoratedFlatMap().keySet()) {
+                List<String> lines = "help".equals(key)
+                    ? messages.lines(key)
+                    : List.of(messages.text(key, placeholders));
+                for (String rendered : lines) {
+                    Component component = MessageComponents.deserialize(rendered, MessageFormat.MINI_MESSAGE);
+                    String plain = MessageComponents.serializePlain(component);
+                    assertFalse(plain.isBlank(), locale + ":" + key + " rendered blank");
+                    assertFalse(plain.contains("<color"), locale + ":" + key + " leaked color tag: " + plain);
+                    assertFalse(plain.contains("</color"), locale + ":" + key + " leaked closing color tag: " + plain);
+                    assertFalse(plain.contains("<gradient"), locale + ":" + key + " leaked gradient tag: " + plain);
+                    assertFalse(plain.contains("<click"), locale + ":" + key + " leaked click tag: " + plain);
+                    assertFalse(plain.contains("<hover"), locale + ":" + key + " leaked hover tag: " + plain);
+                    assertFalse(plain.contains("\\"), locale + ":" + key + " leaked backslash: " + plain);
+                }
+            }
+        }
     }
 }

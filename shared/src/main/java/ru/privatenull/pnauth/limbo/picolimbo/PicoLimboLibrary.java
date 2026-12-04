@@ -4,13 +4,16 @@ import com.sun.jna.Library;
 import com.sun.jna.Native;
 import com.sun.jna.Platform;
 import com.sun.jna.Pointer;
+import ru.privatenull.pnauth.config.settings.HttpSettings;
 import ru.privatenull.pnauth.config.settings.LimboSettings;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
-import java.net.URLConnection;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -18,6 +21,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
 import java.util.zip.ZipEntry;
@@ -55,13 +59,28 @@ final class PicoLimboLibrary {
         Path temporary = target.resolveSibling(target.getFileName().toString() + ".download");
         try {
             URI uri = validateDownloadUri(url);
-            URLConnection connection = uri.toURL().openConnection();
-            connection.setConnectTimeout(DOWNLOAD_CONNECT_TIMEOUT_MILLIS);
-            connection.setReadTimeout(DOWNLOAD_READ_TIMEOUT_MILLIS);
-            if (connection.getContentLengthLong() > MAX_DOWNLOAD_BYTES) {
+            HttpSettings http = HttpSettings.active();
+            Duration connect = http.proxyFor(HttpSettings.DOWNLOADS).isPresent()
+                ? Duration.ofMillis(Math.max(DOWNLOAD_CONNECT_TIMEOUT_MILLIS, http.connectTimeout().toMillis()))
+                : Duration.ofMillis(DOWNLOAD_CONNECT_TIMEOUT_MILLIS);
+            HttpClient client = http.client(HttpSettings.DOWNLOADS, null)
+                .connectTimeout(connect)
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .build();
+            HttpRequest request = HttpRequest.newBuilder(uri)
+                .timeout(Duration.ofMillis(Math.max(DOWNLOAD_READ_TIMEOUT_MILLIS, connect.toMillis() + 15_000L)))
+                .GET()
+                .build();
+            HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            if (response.statusCode() < 200 || response.statusCode() > 299) {
+                throw new IOException("PicoLimbo download returned HTTP " + response.statusCode());
+            }
+            long declared = response.headers().firstValueAsLong("Content-Length").orElse(-1L);
+            if (declared > MAX_DOWNLOAD_BYTES) {
+                response.body().close();
                 throw new IOException("PicoLimbo wrapper exceeds maximum download size");
             }
-            try (InputStream input = connection.getInputStream();
+            try (InputStream input = response.body();
                  OutputStream output = Files.newOutputStream(temporary)) {
                 byte[] buffer = new byte[8192];
                 long downloaded = 0L;
@@ -83,6 +102,9 @@ final class PicoLimboLibrary {
             } catch (AtomicMoveNotSupportedException ignored) {
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
             }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("PicoLimbo download interrupted", interrupted);
         } finally {
             Files.deleteIfExists(temporary);
         }

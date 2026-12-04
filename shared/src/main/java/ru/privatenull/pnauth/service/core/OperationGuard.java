@@ -135,6 +135,12 @@ public class OperationGuard {
         if (cancelledByListeners(request) != null) {
             return completed(request, AuthResult.OPERATION_DENIED);
         }
+        // Запрос уже ждёт ответа: повторный пароль не должен гасить его и слать новый.
+        if (state.activeChallenges.get(uniqueId) instanceof ManagedChallenge waiting && waiting.isPending()
+                && waiting.context.operation() == request.operation()
+                && waiting.expectedSession == state.sessions.get(uniqueId)) {
+            return completed(request, AuthResult.ADDITIONAL_VERIFICATION_REQUIRED);
+        }
         return state.async(prepare).thenCompose(prepared -> {
             if (prepared.result() != null) {
                 return completed(request, prepared.result());
@@ -172,7 +178,8 @@ public class OperationGuard {
                     context.uniqueId(),
                     context.username() != null ? context.username() : "",
                     context.operation(),
-                    result
+                    result,
+                    context.ip()
             ));
         }
         return result;

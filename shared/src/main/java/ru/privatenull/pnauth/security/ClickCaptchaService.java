@@ -1,17 +1,16 @@
 package ru.privatenull.pnauth.security;
 
+import ru.privatenull.pnauth.config.settings.CaptchaImageSettings;
 import ru.privatenull.pnauth.config.settings.CaptchaSettings;
 
 import java.security.SecureRandom;
 import java.time.Clock;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** One-time, player-bound click captcha. Command arguments contain random tokens, never the answer. */
+/** Одноразовая капча игрока: ответ только печатается, вариантов на выбор нет. */
 public class ClickCaptchaService {
     private final CaptchaSettings settings;
     private final Clock clock;
@@ -39,24 +38,86 @@ public class ClickCaptchaService {
         return state != null && state.verified();
     }
 
-    public Challenge issue(UUID playerId) {
-        int answer = 100 + random.nextInt(900);
-        List<Option> options = new ArrayList<>();
-        options.add(option(answer, true));
-        while (options.size() < 3) {
-            int value = 100 + random.nextInt(900);
-            String label = Integer.toString(value);
-            if (options.stream().noneMatch(existing -> existing.label().equals(label))) {
-                options.add(option(value, false));
-            }
-        }
-        Collections.shuffle(options, random);
-        State state = new State(answer, options, clock.millis() + settings.lifetime().toMillis(), 0, false);
-        states.put(playerId, state);
-        return new Challenge(Integer.toString(answer), List.copyOf(options));
+    /** Есть ли ещё действующая проверка, на которую игрок не ответил. */
+    public boolean pending(UUID playerId) {
+        State state = states.get(playerId);
+        return state != null && !state.verified() && clock.millis() <= state.expiresAt();
     }
 
-    public Result verify(UUID playerId, String token) {
+    /** Картинка на карту: ответ только печатается. */
+    public Challenge issueImage(UUID playerId) {
+        CaptchaImageSettings image = settings.image();
+        String type = pick(image.tasks());
+        String shown;
+        String answer;
+        if ("math".equals(type)) {
+            int left = 10 + random.nextInt(40);
+            int right = 2 + random.nextInt(8);
+            boolean minus = random.nextBoolean();
+            shown = left + (minus ? "-" : "+") + right;
+            answer = Integer.toString(minus ? left - right : left + right);
+        } else {
+            StringBuilder code = new StringBuilder();
+            for (int i = image.minLength() + random.nextInt(image.maxLength() - image.minLength() + 1); i > 0; i--) {
+                code.append(image.alphabet().charAt(random.nextInt(image.alphabet().length())));
+            }
+            shown = code.toString();
+            answer = shown;
+        }
+        store(playerId, answer);
+        return new Challenge("map_" + type, "map", answer, List.of(),
+            CaptchaImage.draw(shown, image.effects(), image.randomEffects(), random));
+    }
+
+    private void store(UUID playerId, String answer) {
+        states.put(playerId, new State(answer, clock.millis() + settings.lifetime().toMillis(), false));
+    }
+
+    /** Задание рисунком в чате. */
+    public Challenge issue(UUID playerId) {
+        String type = pick(settings.types());
+        String shown;
+        String answer;
+        switch (type) {
+            case "code" -> {
+                answer = Integer.toString(1000 + random.nextInt(9000));
+                shown = answer;
+            }
+            case "sequence" -> {
+                int step = 1 + random.nextInt(9);
+                int start = random.nextInt(20);
+                if (random.nextBoolean()) {
+                    start += 3 * step;
+                    step = -step;
+                }
+                answer = Integer.toString(start + 3 * step);
+                shown = start + " " + (start + step) + " " + (start + 2 * step);
+            }
+            default -> {
+                int total = 2 + random.nextInt(8);
+                StringBuilder example = new StringBuilder().append(total);
+                for (int i = 1 + random.nextInt(2); i > 0; i--) {
+                    int value = 1 + random.nextInt(8);
+                    // Промежуточный итог не уходит ниже нуля.
+                    boolean minus = total >= value && random.nextBoolean();
+                    total += minus ? -value : value;
+                    example.append(minus ? '-' : '+').append(value);
+                }
+                answer = Integer.toString(total);
+                shown = example.toString();
+            }
+        }
+        String style = pick(settings.styles());
+        store(playerId, answer);
+        return new Challenge(type, style, answer, CaptchaArt.draw(shown, style, random), null);
+    }
+
+    private String pick(List<String> values) {
+        return values.get(random.nextInt(values.size()));
+    }
+
+    /** Напечатанный ответ; регистр не важен. */
+    public Result answer(UUID playerId, String typed) {
         while (true) {
             State state = states.get(playerId);
             if (state == null || state.verified()) {
@@ -68,25 +129,14 @@ public class ClickCaptchaService {
                 }
                 continue;
             }
-            Option selected = state.options().stream()
-                    .filter(option -> option.token().equals(token))
-                    .findFirst()
-                    .orElse(null);
-            if (selected != null && selected.correct()) {
+            if (state.answer().equalsIgnoreCase(typed.trim())) {
                 if (states.replace(playerId, state, state.asVerified())) {
                     return Result.SUCCESS;
                 }
                 continue;
             }
-            int attempts = state.attempts() + 1;
-            if (attempts >= settings.maxAttempts()) {
-                if (states.remove(playerId, state)) {
-                    return Result.LOCKED;
-                }
-                continue;
-            }
-            State next = new State(state.answer(), state.options(), state.expiresAt(), attempts, false);
-            if (states.replace(playerId, state, next)) {
+            // Неверный ответ сжигает задание. Сколько ошибок прощается, считает CaptchaGuard.
+            if (states.remove(playerId, state)) {
                 return Result.INVALID;
             }
         }
@@ -100,26 +150,18 @@ public class ClickCaptchaService {
         states.clear();
     }
 
-    private Option option(int label, boolean correct) {
-        return new Option(Integer.toString(label), UUID.randomUUID().toString().replace("-", ""), correct);
-    }
-
-    public record Challenge(String answer, List<Option> options) {
-    }
-
-    public record Option(String label, String token, boolean correct) {
+    public record Challenge(String type, String style, String answer, List<String> art, byte[] image) {
     }
 
     public enum Result {
         SUCCESS,
         INVALID,
-        EXPIRED,
-        LOCKED
+        EXPIRED
     }
 
-    private record State(int answer, List<Option> options, long expiresAt, int attempts, boolean verified) {
+    private record State(String answer, long expiresAt, boolean verified) {
         State asVerified() {
-            return new State(answer, List.of(), Long.MAX_VALUE, attempts, true);
+            return new State("", Long.MAX_VALUE, true);
         }
     }
 }

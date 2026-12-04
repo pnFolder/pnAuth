@@ -11,7 +11,11 @@ public record LimboSettings(
     int port,
     boolean autoDownload,
     String downloadBaseUrl,
-    String downloadSha256
+    String downloadSha256,
+    LimboWorld world,
+    LimboForwarding forwarding,
+    boolean customToml,
+    LimboProcess process
 ) {
     public static final String OFFICIAL_DOWNLOAD_BASE_URL =
         "https://github.com/Quozul/PicoLimbo/releases/download/v1.13.2%2Bmc26.2/";
@@ -20,11 +24,20 @@ public record LimboSettings(
 
     private static final Pattern SHA256_PATTERN = Pattern.compile("(?i)[a-f0-9]{64}");
 
+    public LimboSettings(String provider, boolean enabled, String serverName, String host, int port,
+                         boolean autoDownload, String downloadBaseUrl, String downloadSha256) {
+        this(provider, enabled, serverName, host, port, autoDownload, downloadBaseUrl, downloadSha256,
+            LimboWorld.defaults(), LimboForwarding.auto(), false, LimboProcess.defaults());
+    }
+
     public LimboSettings {
+        process = process == null ? LimboProcess.defaults() : process;
+        world = world == null ? LimboWorld.defaults() : world;
+        forwarding = forwarding == null ? LimboForwarding.auto() : forwarding;
         if (provider == null || provider.isBlank()
             || serverName == null || serverName.isBlank()
             || host == null || host.isBlank()
-            || port < 1 || port > 65_535
+            || port < 0 || port > 65_535
             || downloadBaseUrl == null || downloadBaseUrl.isBlank()
             || downloadSha256 == null || !SHA256_PATTERN.matcher(downloadSha256).matches()) {
             throw new IllegalArgumentException("Invalid limbo settings");

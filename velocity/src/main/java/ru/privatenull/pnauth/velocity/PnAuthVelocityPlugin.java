@@ -12,6 +12,7 @@ import net.kyori.adventure.text.Component;
 import org.pnfolder.pnlibrary.velocity.bootstrap.PnLibraryBootstrap;
 import org.slf4j.Logger;
 import ru.privatenull.pnauth.api.PnAuthAccess;
+import ru.privatenull.pnauth.config.settings.HttpSettings;
 import ru.privatenull.pnauth.integration.PnLibraryRuntime;
 
 import java.nio.file.Path;
@@ -28,6 +29,10 @@ import java.util.Map;
     }
 )
 public class PnAuthVelocityPlugin {
+    static {
+        HttpSettings.ensureProxyTunnelingAllowed();
+    }
+
     private final ProxyServer proxy;
     private final Logger logger;
     private final Path dataDirectory;
@@ -61,7 +66,9 @@ public class PnAuthVelocityPlugin {
         PnAuthAccess.attach(created);
         created.observeApi(connected::bindApi);
         created.onProxyInitialization();
-        connected.enabled("Velocity");
+        if (created.isActive()) {
+            connected.enabled("Velocity");
+        }
     }
 
     private PnLibraryRuntime connectPnLibrary() {

@@ -20,6 +20,11 @@ public class PicoLimboConfigStore {
         .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
     private static final Pattern FORWARDING_KEY_PATTERN = Pattern.compile("(?i)forwarding\\.(method|secret)\\s*=.*");
     private static final Pattern ROOT_BIND_PATTERN = Pattern.compile("(?m)^\\s*bind\\s*=.*(?:\\R|$)");
+    private static final Pattern SECTION_HEADER_PATTERN = Pattern.compile("^\\[[^\\]]+\\]$");
+    private static final Pattern BOSS_BAR_DEFINED_PATTERN = Pattern.compile("(?i)^(\\[boss_bar\\]|boss_bar\\s*[=.])");
+    private static final Pattern TITLE_DEFINED_PATTERN = Pattern.compile("(?i)^(\\[title\\]|title\\s*[=.])");
+    private static final Pattern WELCOME_DEFINED_PATTERN = Pattern.compile("(?i)^welcome_message\\s*=");
+    private static final Pattern ACTION_BAR_DEFINED_PATTERN = Pattern.compile("(?i)^action_bar\\s*=");
 
     public PicoLimboConfig load(Path file) throws IOException {
         if (Files.notExists(file)) {
@@ -65,14 +70,97 @@ public class PicoLimboConfigStore {
         while (!retained.isEmpty() && retained.get(retained.size() - 1).isBlank()) {
             retained.remove(retained.size() - 1);
         }
-        retained.add("");
-        retained.add("forwarding.method = 'NONE'");
-        retained.add("forwarding.secret = ''");
-        retained.add("");
+        int insertAt = firstSectionIndex(retained);
+        while (insertAt > 0 && retained.get(insertAt - 1).isBlank()) {
+            retained.remove(insertAt - 1);
+            insertAt--;
+        }
+        while (insertAt < retained.size() && retained.get(insertAt).isBlank()) {
+            retained.remove(insertAt);
+        }
+
+        boolean inRoot = true;
+        boolean hasBossBar = false;
+        boolean hasTitle = false;
+        boolean hasWelcome = false;
+        boolean hasActionBar = false;
+        boolean hasBoundaries = false;
+        for (String line : retained) {
+            String trimmed = line.trim();
+            if (SECTION_HEADER_PATTERN.matcher(trimmed).matches()) {
+                inRoot = false;
+            }
+            if (BOSS_BAR_DEFINED_PATTERN.matcher(trimmed).find()) {
+                hasBossBar = true;
+            }
+            if (!trimmed.startsWith("#") && trimmed.contains("boundaries")) {
+                hasBoundaries = true;
+            }
+            if (TITLE_DEFINED_PATTERN.matcher(trimmed).find()) {
+                hasTitle = true;
+            }
+            if (inRoot && WELCOME_DEFINED_PATTERN.matcher(trimmed).find()) {
+                hasWelcome = true;
+            }
+            if (inRoot && ACTION_BAR_DEFINED_PATTERN.matcher(trimmed).find()) {
+                hasActionBar = true;
+            }
+        }
+        List<String> appended = new ArrayList<>();
+        if (!hasWelcome) {
+            appended.add("welcome_message = ''");
+        }
+        if (!hasActionBar) {
+            appended.add("action_bar = ''");
+        }
+        if (!hasBossBar) {
+            appended.add("boss_bar.enabled = false");
+        }
+        if (!hasTitle) {
+            appended.add("title.enabled = false");
+        }
+        // PicoLimbo сам пишет игроку «You have reached the bottom of the world» — возвращаем на место молча.
+        if (insertAt > 0) {
+            appended.add("");
+        }
+        appended.add("forwarding.method = 'NONE'");
+        appended.add("forwarding.secret = ''");
+        if (insertAt < retained.size() || !retained.isEmpty()) {
+            appended.add("");
+        }
+        retained.addAll(insertAt, appended);
+        if (!hasBoundaries) {
+            silenceBoundaries(retained);
+        }
         String updated = String.join(System.lineSeparator(), retained);
         if (!updated.equals(source)) {
             writeAtomically(file, updated);
         }
+    }
+
+    /** TOML не даёт объявить таблицу дважды, поэтому пишем в том виде, в каком в файле уже задан world. */
+    private static void silenceBoundaries(List<String> lines) {
+        List<String> keys = List.of("enabled = true", "min_y = -64", "teleport_message = ''");
+        int world = lines.stream().map(String::trim).toList().indexOf("[world]");
+        if (world >= 0) {
+            lines.addAll(world + 1, keys.stream().map(key -> "boundaries." + key).toList());
+        } else {
+            // Своя таблица в конце: она уживается и с world.spawn_position выше, и с [world], дописанным ниже.
+            if (!lines.isEmpty() && !lines.get(lines.size() - 1).isBlank()) {
+                lines.add("");
+            }
+            lines.add("[world.boundaries]");
+            lines.addAll(keys);
+        }
+    }
+
+    private static int firstSectionIndex(List<String> lines) {
+        for (int i = 0; i < lines.size(); i++) {
+            if (SECTION_HEADER_PATTERN.matcher(lines.get(i).trim()).matches()) {
+                return i;
+            }
+        }
+        return lines.size();
     }
 
     private static String synchronizeBind(String source, String host, int port) {

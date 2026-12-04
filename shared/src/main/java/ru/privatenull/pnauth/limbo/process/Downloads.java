@@ -1,0 +1,91 @@
+package ru.privatenull.pnauth.limbo.process;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import ru.privatenull.pnauth.config.settings.HttpSettings;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.HexFormat;
+
+/** Скачивание файлов встроенных серверов: только HTTPS и только с проверкой SHA-256. */
+public final class Downloads {
+    private Downloads() {
+    }
+
+    public static JsonNode json(String url) throws IOException {
+        try (InputStream body = open(url)) {
+            return new ObjectMapper().readTree(body);
+        }
+    }
+
+    /** Ничего не качает, если файл уже есть и его сумма совпадает. */
+    public static void file(String url, String sha256, Path target) throws IOException {
+        if (Files.isRegularFile(target) && sha256(target).equalsIgnoreCase(sha256)) {
+            return;
+        }
+        Files.createDirectories(target.toAbsolutePath().getParent());
+        Path temporary = target.resolveSibling(target.getFileName() + ".download");
+        try {
+            try (InputStream body = open(url)) {
+                Files.copy(body, temporary, StandardCopyOption.REPLACE_EXISTING);
+            }
+            if (!sha256(temporary).equalsIgnoreCase(sha256)) {
+                throw new IOException("Контрольная сумма не совпала: " + url);
+            }
+            Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    private static InputStream open(String url) throws IOException {
+        URI uri = URI.create(url);
+        if (!"https".equalsIgnoreCase(uri.getScheme())) {
+            throw new IOException("Скачивание только по https: " + url);
+        }
+        HttpClient client = HttpSettings.active().client(HttpSettings.DOWNLOADS, null)
+            .connectTimeout(Duration.ofSeconds(20))
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
+        HttpRequest request = HttpRequest.newBuilder(uri)
+            .timeout(Duration.ofMinutes(5))
+            .header("User-Agent", "pnAuth")
+            .GET()
+            .build();
+        try {
+            HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            if (response.statusCode() != 200) {
+                response.body().close();
+                throw new IOException("HTTP " + response.statusCode() + ": " + url);
+            }
+            return response.body();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Скачивание прервано: " + url, interrupted);
+        }
+    }
+
+    private static String sha256(Path file) throws IOException {
+        try (InputStream input = Files.newInputStream(file)) {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[65_536];
+            for (int read = input.read(buffer); read != -1; read = input.read(buffer)) {
+                digest.update(buffer, 0, read);
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+}

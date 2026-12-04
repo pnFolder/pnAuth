@@ -211,6 +211,63 @@ public class JdbcAuthRepository implements AuthRepository {
     }
 
     @Override
+    public List<AuthRecord> findByIp(String ip) {
+        List<AuthRecord> records = new ArrayList<>();
+        try (Connection connection = open();
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT uuid, username, real_name, algorithm, salt, password_hash, iterations, registered_at, "
+                             + "last_login_at, premium, registered_ip, last_ip, totp_secret, dialog_preference "
+                             + "FROM pnauth_users WHERE registered_ip = ? OR last_ip = ? ORDER BY username"
+             )) {
+            statement.setString(1, ip);
+            statement.setString(2, ip);
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    records.add(read(result));
+                }
+            }
+            return records;
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Could not find auth accounts by IP", exception);
+        }
+    }
+
+    @Override
+    public Map<UUID, List<String>> findAllRecoveryCodes() {
+        Map<UUID, List<String>> codes = new LinkedHashMap<>();
+        try (Connection connection = open();
+             PreparedStatement statement = connection.prepareStatement("SELECT uuid, code_hash FROM pnauth_recovery_codes");
+             ResultSet result = statement.executeQuery()) {
+            while (result.next()) {
+                codes.computeIfAbsent(UUID.fromString(result.getString(1)), ignored -> new ArrayList<>())
+                        .add(result.getString(2));
+            }
+            return codes;
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Could not read recovery codes", exception);
+        }
+    }
+
+    @Override
+    public List<AddonRow> findAllAddonData() {
+        List<AddonRow> rows = new ArrayList<>();
+        try (Connection connection = open();
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT namespace, owner_key, data_key, value_text, expires_at, updated_at FROM pnauth_addon_data");
+             ResultSet result = statement.executeQuery()) {
+            while (result.next()) {
+                long expires = result.getLong(5);
+                Long expiresAt = result.wasNull() ? null : expires;
+                rows.add(new AddonRow(result.getString(1), result.getString(2), result.getString(3),
+                        result.getString(4), expiresAt, result.getLong(6)));
+            }
+            return rows;
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Could not read addon data", exception);
+        }
+    }
+
+    @Override
     public List<AuthRecord> findAll() {
         List<AuthRecord> records = new ArrayList<>();
         try (Connection connection = open();
@@ -460,6 +517,84 @@ public class JdbcAuthRepository implements AuthRepository {
             statement.setString(2, owner);
             statement.setString(3, key);
             return statement.executeUpdate() > 0;
+        }
+    }
+
+    @Override
+    public String claimAddonData(String namespace, String owner, String key, String value, long expiresAt, long nowMillis) {
+        String normalizedNamespace = AddonDataKeys.requireNamespace(namespace);
+        String normalizedOwner = AddonDataKeys.requireOwner(owner);
+        String normalizedKey = AddonDataKeys.requireKey(key);
+        // Каждый шаг — один оператор: база сама не даст двум узлам взять одну запись.
+        String takeSql = "UPDATE pnauth_addon_data SET value_text = ?, expires_at = ?, updated_at = ? "
+                + "WHERE namespace = ? AND owner_key = ? AND data_key = ? "
+                + "AND (value_text = ? OR (expires_at IS NOT NULL AND expires_at <= ?))";
+        String insertSql = "INSERT INTO pnauth_addon_data "
+                + "(namespace, owner_key, data_key, value_text, expires_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)";
+        String holderSql = "SELECT value_text FROM pnauth_addon_data WHERE namespace = ? AND owner_key = ? AND data_key = ? "
+                + "AND (expires_at IS NULL OR expires_at > ?)";
+        try (Connection connection = open()) {
+            for (int attempt = 0; attempt < 5; attempt++) {
+                try (PreparedStatement take = connection.prepareStatement(takeSql)) {
+                    take.setString(1, value);
+                    take.setLong(2, expiresAt);
+                    take.setLong(3, nowMillis);
+                    take.setString(4, normalizedNamespace);
+                    take.setString(5, normalizedOwner);
+                    take.setString(6, normalizedKey);
+                    take.setString(7, value);
+                    take.setLong(8, nowMillis);
+                    if (take.executeUpdate() > 0) {
+                        return value;
+                    }
+                }
+                try (PreparedStatement insert = connection.prepareStatement(insertSql)) {
+                    insert.setString(1, normalizedNamespace);
+                    insert.setString(2, normalizedOwner);
+                    insert.setString(3, normalizedKey);
+                    insert.setString(4, value);
+                    insert.setLong(5, expiresAt);
+                    insert.setLong(6, nowMillis);
+                    insert.executeUpdate();
+                    return value;
+                } catch (SQLException insertFailure) {
+                    if (!isConstraintViolation(insertFailure)) {
+                        throw insertFailure;
+                    }
+                }
+                try (PreparedStatement holder = connection.prepareStatement(holderSql)) {
+                    holder.setString(1, normalizedNamespace);
+                    holder.setString(2, normalizedOwner);
+                    holder.setString(3, normalizedKey);
+                    holder.setLong(4, nowMillis);
+                    try (ResultSet result = holder.executeQuery()) {
+                        if (result.next()) {
+                            return result.getString(1);
+                        }
+                    }
+                }
+                // Запись погасла или удалилась между шагами: пробуем снова.
+            }
+            throw new IllegalStateException("Could not claim addon data: the row keeps changing");
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Could not claim addon data", exception);
+        }
+    }
+
+    @Override
+    public boolean releaseAddonData(String namespace, String owner, String key, String value, long nowMillis) {
+        String sql = "DELETE FROM pnauth_addon_data WHERE namespace = ? AND owner_key = ? AND data_key = ? AND value_text = ?";
+        String normalizedNamespace = AddonDataKeys.requireNamespace(namespace);
+        String normalizedOwner = AddonDataKeys.requireOwner(owner);
+        String normalizedKey = AddonDataKeys.requireKey(key);
+        try (Connection connection = open(); PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, normalizedNamespace);
+            statement.setString(2, normalizedOwner);
+            statement.setString(3, normalizedKey);
+            statement.setString(4, value);
+            return statement.executeUpdate() > 0;
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Could not release addon data", exception);
         }
     }
 

@@ -54,22 +54,38 @@ public class Authenticator {
         if (stored == null) {
             throw new IllegalArgumentException("Session has no account");
         }
-        state.failedAttempts.remove(session.attemptKey(uniqueId));
+        // Заморозить могли, пока ждали подтверждения, и на другом прокси.
+        if (cause != UserAuthenticatedEvent.Cause.ADMIN && state.protection.frozen(stored.uniqueId())) {
+            return AuthResult.LOCKED_OUT;
+        }
+        state.failedAttempts.reset(session.attemptKey(uniqueId));
         AuthRecord identity = Objects.equals(stored.uniqueId(), uniqueId) ? stored : reassignIdentity(stored, uniqueId);
         long now = state.clock.millis();
         state.repository.updateLastLogin(uniqueId, now);
         if (session.ip() != null) {
             state.repository.updateLastIp(uniqueId, session.ip());
         }
+        var authority = state.credentialAuthority;
+        if (authority != null) {
+            authority.recordLogin(uniqueId, session.ip()).exceptionally(error -> {
+                System.getLogger("pnAuth").log(System.Logger.Level.WARNING, "Hub не запомнил вход", error);
+                return null;
+            });
+        }
         AuthRecord record = identity.withLogin(now, session.ip());
         state.replaceSession(uniqueId, session, session.with(record, AuthStatus.AUTHENTICATED));
+        state.rejoin.authenticated(uniqueId);
         state.events.callEvent(new UserAuthenticatedEvent(uniqueId, record.realName(), cause));
         return AuthResult.SUCCESS;
     }
 
     /** Привязывает аккаунт к новому UUID игрока, например при смене лицензионного режима. */
     public AuthRecord reassignIdentity(AuthRecord record, UUID uniqueId) {
-        if (!state.repository.reassignUniqueId(record.uniqueId(), uniqueId)) {
+        var authority = state.credentialAuthority;
+        boolean moved = authority != null
+            ? Credentials.await(authority.reassign(uniqueId, record.username()))
+            : state.repository.reassignUniqueId(record.uniqueId(), uniqueId);
+        if (!moved) {
             throw new IllegalStateException("Could not bind account to the current player UUID");
         }
         return record.withUniqueId(uniqueId);
@@ -91,7 +107,7 @@ public class Authenticator {
     }
 
     private boolean penalize(AuthAttempts attempts, UUID attemptKey, Session session) {
-        if (!attempts.fail(attemptKey)) {
+        if (!attempts.fail(attemptKey, session.ip())) {
             return false;
         }
         if (state.features.banOnFailedLogin()) {

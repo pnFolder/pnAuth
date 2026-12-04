@@ -7,6 +7,7 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.pnfolder.pnlibrary.bukkit.bootstrap.PnLibraryBootstrap;
 import ru.privatenull.pnauth.api.PnAuthAccess;
+import ru.privatenull.pnauth.config.settings.HttpSettings;
 import ru.privatenull.pnauth.dependency.PacketEventsBootstrap;
 import ru.privatenull.pnauth.integration.PnLibraryRuntime;
 
@@ -16,6 +17,10 @@ import java.util.logging.Level;
 /** Paper/Folia bootstrap. All reusable behavior remains in the shared module. */
 @SuppressWarnings("deprecation")
 public class PnAuthPaperPlugin extends JavaPlugin {
+    static {
+        HttpSettings.ensureProxyTunnelingAllowed();
+    }
+
     private PnAuthPaperRuntime runtime;
     private boolean dependencyReady;
     private boolean pnLibraryReady;
@@ -72,7 +77,9 @@ public class PnAuthPaperPlugin extends JavaPlugin {
         PnAuthAccess.attach(created);
         created.observeApi(connected::bindApi);
         created.onEnable();
-        connected.enabled("Paper");
+        if (created.isActive()) {
+            connected.enabled("Paper");
+        }
     }
 
     private PnLibraryRuntime connectPnLibrary() {

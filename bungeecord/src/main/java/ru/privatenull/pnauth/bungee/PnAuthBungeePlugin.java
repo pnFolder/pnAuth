@@ -3,6 +3,7 @@ package ru.privatenull.pnauth.bungee;
 import net.md_5.bungee.api.plugin.Plugin;
 import org.pnfolder.pnlibrary.bungee.bootstrap.PnLibraryBootstrap;
 import ru.privatenull.pnauth.api.PnAuthAccess;
+import ru.privatenull.pnauth.config.settings.HttpSettings;
 import ru.privatenull.pnauth.integration.PnLibraryRuntime;
 
 import java.util.Map;
@@ -10,6 +11,10 @@ import java.util.logging.Level;
 
 @SuppressWarnings("deprecation")
 public class PnAuthBungeePlugin extends Plugin {
+    static {
+        HttpSettings.ensureProxyTunnelingAllowed();
+    }
+
     private PnAuthBungeeRuntime runtime;
     private boolean pnLibraryReady;
     private PnLibraryRuntime pnLibrary;
@@ -42,7 +47,9 @@ public class PnAuthBungeePlugin extends Plugin {
         runtime.library(connected.context());
         runtime.observeApi(connected::bindApi);
         runtime.onEnable();
-        connected.enabled("BungeeCord");
+        if (runtime.isActive()) {
+            connected.enabled("BungeeCord");
+        }
     }
 
     private PnLibraryRuntime connectPnLibrary() {

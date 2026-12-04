@@ -16,6 +16,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ru.privatenull.pnauth.cluster.ClusterEvent;
 import ru.privatenull.pnauth.config.settings.ClusterSettings;
+import ru.privatenull.pnauth.config.settings.HttpSettings;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -60,12 +61,13 @@ public class HubApiClient implements AutoCloseable {
     public HubApiClient(ClusterSettings.Hub settings, Executor background) {
         this.settings = settings;
         this.background = background;
-        HttpClient.Builder builder = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofMillis(settings.connectTimeoutMillis()));
-        if (background != null) {
-            builder.executor(background);
-        }
-        this.client = builder.build();
+        HttpSettings http = HttpSettings.active();
+        long timeoutMillis = http.proxyFor(HttpSettings.HUB).isPresent()
+            ? Math.max(settings.connectTimeoutMillis(), http.connectTimeout().toMillis())
+            : settings.connectTimeoutMillis();
+        this.client = http.client(HttpSettings.HUB, background)
+            .connectTimeout(Duration.ofMillis(timeoutMillis))
+            .build();
     }
 
     public CompletableFuture<HubCredentialResult> lookup(UUID uniqueId, String username) {
@@ -140,6 +142,32 @@ public class HubApiClient implements AutoCloseable {
 
     public CompletableFuture<HubCredentialResult> unregister(UUID uniqueId, String password) {
         return post("/api/v1/account/unregister", Map.of("uniqueId", uniqueId.toString(), "password", password));
+    }
+
+    public CompletableFuture<ru.privatenull.pnauth.hub.client.wire.HubAccounts> accounts(String by, String value) {
+        return post("/api/v1/admin/accounts", Map.of("by", by, "value", value),
+            ru.privatenull.pnauth.hub.client.wire.HubAccounts.class);
+    }
+
+    public CompletableFuture<Map<?, ?>> backup(String action, String file) {
+        return post("/api/v1/admin/backup", Map.of("action", action, "file", file), Map.class,
+                Duration.ofMinutes(10))
+            .thenApply(result -> (Map<?, ?>) result);
+    }
+
+    public CompletableFuture<Void> recordLogin(UUID uniqueId, String ip) {
+        return post("/api/v1/account/record-login",
+                Map.of("uniqueId", uniqueId.toString(), "ip", ip != null ? ip : ""))
+            .thenApply(result -> null);
+    }
+
+    public CompletableFuture<HubCredentialResult> reassign(UUID uniqueId, String username) {
+        return post("/api/v1/account/reassign", Map.of("uniqueId", uniqueId.toString(), "username", username));
+    }
+
+    public CompletableFuture<Void> forgetSession(UUID uniqueId) {
+        return post("/api/v1/account/forget-session", Map.of("uniqueId", uniqueId.toString(), "username", ""))
+            .thenApply(result -> null);
     }
 
     public CompletableFuture<HubCredentialResult> adminUnregister(String username) {
@@ -238,6 +266,21 @@ public class HubApiClient implements AutoCloseable {
         ).thenApply(result -> result.deleted);
     }
 
+    /** Занимает запись одним действием; возвращает того, кто её держит. */
+    public CompletableFuture<String> claim(java.util.Map<String, String> request) {
+        return post("/api/v1/addon/claim", request, java.util.Map.class).thenApply(result -> (String) result.get("holder"));
+    }
+
+    public CompletableFuture<Void> release(java.util.Map<String, String> request) {
+        return post("/api/v1/addon/release", request, java.util.Map.class).thenApply(result -> null);
+    }
+
+    /** Настройки и тексты этого прокси. */
+    public CompletableFuture<ru.privatenull.pnauth.hub.client.wire.HubConfigBundle> config() {
+        return post("/api/v1/config", java.util.Map.of("proxy", settings.clientId()),
+            ru.privatenull.pnauth.hub.client.wire.HubConfigBundle.class);
+    }
+
     public CompletableFuture<HubEventBatch> pollEvents(long after) {
         return pollEvents(after, null);
     }
@@ -274,6 +317,11 @@ public class HubApiClient implements AutoCloseable {
     }
 
     private <T> CompletableFuture<T> post(String path, Object value, Class<T> responseType) {
+        return post(path, value, responseType,
+            Duration.ofMillis(Math.max((long) settings.connectTimeoutMillis(), 1000L) * 2L));
+    }
+
+    private <T> CompletableFuture<T> post(String path, Object value, Class<T> responseType, Duration timeout) {
         byte[] body;
         try {
             body = json.writeValueAsBytes(value);
@@ -282,7 +330,7 @@ public class HubApiClient implements AutoCloseable {
         }
         SignedRequest signed = signature("POST", path, body);
         HttpRequest request = HttpRequest.newBuilder(URI.create(settings.url() + path))
-                .timeout(Duration.ofMillis(Math.max((long) settings.connectTimeoutMillis(), 1000L) * 2L))
+                .timeout(timeout)
                 .header("Content-Type", "application/json")
                 .header("X-PnAuth-Client", settings.clientId())
                 .header("X-PnAuth-Timestamp", signed.timestamp())
