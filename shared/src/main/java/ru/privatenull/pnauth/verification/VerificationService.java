@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.List;
 
 /**
  * Strongly-typed, Paper-style verification service managing exclusive player bindings, providers,
@@ -34,7 +35,7 @@ public interface VerificationService {
     Set<AuthOperation> verifiedOperations();
 
     /** Все привязки игрока, по одной на способ подтверждения (Telegram, VK, Discord...). */
-    CompletableFuture<java.util.List<VerificationBinding>> bindings(UUID uniqueId);
+    CompletableFuture<List<VerificationBinding>> bindings(UUID uniqueId);
 
     /** Снимает привязку игрока к одному способу; {@code true}, если она была. */
     CompletableFuture<Boolean> unbind(UUID uniqueId, String providerId);

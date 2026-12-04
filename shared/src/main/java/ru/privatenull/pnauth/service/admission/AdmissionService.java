@@ -16,6 +16,8 @@ import ru.privatenull.pnauth.storage.AuthRecord;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.UUID;
+import java.util.function.Supplier;
 
 /** Решает, пускать ли игрока на сервер: задержка перезахода, баны IP, лимиты аккаунтов с одного IP, правила расширений. */
 public class AdmissionService {
@@ -60,7 +62,7 @@ public class AdmissionService {
 
     /** В режиме HUB задержки и баны — запросы по сети: поток прокси их ждать не должен. */
     private CompletableFuture<AdmissionDecision> onWorker(
-            java.util.function.Supplier<CompletableFuture<AdmissionDecision>> check) {
+            Supplier<CompletableFuture<AdmissionDecision>> check) {
         return state.addonDataAuthority == null ? check.get()
             : state.async(check::get).thenCompose(result -> result);
     }
@@ -178,7 +180,7 @@ public class AdmissionService {
         if (authority == null) {
             return state.repository.findByUsername(name).orElse(null);
         }
-        java.util.UUID nobody = new java.util.UUID(0, 0);
+        UUID nobody = new UUID(0, 0);
         return Credentials.toRemoteRecord(Credentials.await(authority.lookup(nobody, name)), nobody, username,
             state.clock.millis());
     }

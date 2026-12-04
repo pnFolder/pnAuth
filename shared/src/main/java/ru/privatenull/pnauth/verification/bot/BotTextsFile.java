@@ -1,6 +1,7 @@
 package ru.privatenull.pnauth.verification.bot;
 
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
+import org.pnfolder.pnlibrary.api.config.ConfigLines;
 
 /** Файл {@code texts/telegram.yml}, {@code texts/vk.yml} или {@code texts/discord.yml}: тексты бота и кнопки. */
 @ConfigComment({
@@ -18,7 +19,7 @@ public class BotTextsFile {
         BotTextsFile file = new BotTextsFile();
         file.messages = BotTexts.forLocale(locale, markup);
         if (openHint != null) {
-            file.messages.openHint = org.pnfolder.pnlibrary.api.config.ConfigLines.of(openHint);
+            file.messages.openHint = ConfigLines.of(openHint);
         }
         file.buttons = BotButtons.forLocale(locale);
         return file;

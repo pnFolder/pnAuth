@@ -5,69 +5,91 @@ import org.pnfolder.pnlibrary.api.config.ConfigComment;
 import java.time.Duration;
 
 /** Файл {@code paper.yml}: только для pnAuth на Paper или Folia без прокси. */
-@ConfigComment("pnAuth на Paper/Folia без прокси: где игрок ждёт входа, куда идёт после и что ему нельзя до входа.")
+@ConfigComment({
+    "pnAuth на Paper/Folia без прокси: где игрок ждёт входа, куда идёт после и что ему нельзя до входа.",
+    "Связано: время на вход и что видит игрок — config.yml → login и interface.",
+    "Изменили файл — выполните /auth reload.",
+    "Время: 30s, 5m, 2h, 7d; ещё ms, w (недели), mo (месяцы), y (годы). Можно складывать: 1h30m.",
+})
 public class PaperFile {
     @ConfigComment("Перенести игрока сюда, пока он не вошёл.")
-    public Point waitingPoint = new Point();
+    public Point WAITING_POINT = new Point();
 
     @ConfigComment("Куда отправить после входа.")
-    public AfterLogin afterLogin = new AfterLogin();
+    public AfterLogin AFTER_LOGIN = new AfterLogin();
 
     @ConfigComment("Что запретить до входа.")
-    public Block block = new Block();
+    public Block BLOCK = new Block();
 
     public static class Point {
-        public boolean enabled = false;
+        @ConfigComment("Переносить в точку ожидания.")
+        public boolean ENABLED = false;
 
-        public String world = "world";
+        @ConfigComment("Мир.")
+        public String WORLD = "world";
 
-        public double x = 0.5;
+        @ConfigComment("Координата X.")
+        public double X = 0.5;
 
-        public double y = 100.0;
+        @ConfigComment("Высота.")
+        public double Y = 100.0;
 
-        public double z = 0.5;
+        @ConfigComment("Координата Z.")
+        public double Z = 0.5;
 
-        public float yaw = 0.0f;
+        @ConfigComment("Поворот головы влево-вправо.")
+        public float YAW = 0.0f;
 
-        public float pitch = 0.0f;
+        @ConfigComment("Наклон головы вверх-вниз.")
+        public float PITCH = 0.0f;
     }
 
     public static class AfterLogin {
         @ConfigComment("ORIGINAL — где зашёл, SPAWN — спавн мира, CUSTOM — координаты ниже, NONE — остаться на месте.")
-        public String destination = "ORIGINAL";
+        public String DESTINATION = "ORIGINAL";
 
         @ConfigComment("Через сколько после входа.")
-        public Duration delay = Duration.ofMillis(500);
+        public Duration DELAY = Duration.ofMillis(500);
 
         @ConfigComment("Мир для SPAWN и CUSTOM, координаты для CUSTOM.")
-        public String world = "world";
+        public String WORLD = "world";
 
-        public double x = 0.5;
+        @ConfigComment("Координата X.")
+        public double X = 0.5;
 
-        public double y = 100.0;
+        @ConfigComment("Высота.")
+        public double Y = 100.0;
 
-        public double z = 0.5;
+        @ConfigComment("Координата Z.")
+        public double Z = 0.5;
 
-        public float yaw = 0.0f;
+        @ConfigComment("Поворот головы влево-вправо.")
+        public float YAW = 0.0f;
 
-        public float pitch = 0.0f;
+        @ConfigComment("Наклон головы вверх-вниз.")
+        public float PITCH = 0.0f;
     }
 
     public static class Block {
-        public boolean movement = true;
+        @ConfigComment("Ходить.")
+        public boolean MOVEMENT = true;
 
-        public boolean chat = true;
+        @ConfigComment("Писать в чат.")
+        public boolean CHAT = true;
 
         @ConfigComment("Все команды, кроме команд входа.")
-        public boolean commands = true;
+        public boolean COMMANDS = true;
 
         @ConfigComment("Клики по блокам и сущностям.")
-        public boolean interaction = true;
+        public boolean INTERACTION = true;
 
-        public boolean breaking = true;
+        @ConfigComment("Ломать блоки.")
+        public boolean BREAKING = true;
 
-        public boolean placing = true;
+        @ConfigComment("Ставить блоки.")
+        public boolean PLACING = true;
 
-        public boolean inventory = true;
+        @ConfigComment("Открывать и менять инвентарь.")
+        public boolean INVENTORY = true;
     }
 }

@@ -28,6 +28,21 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BiFunction;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import org.pnfolder.pnlibrary.api.events.bus.EventScope;
+import ru.privatenull.pnauth.api.AuthResult;
+import ru.privatenull.pnauth.config.settings.LoginKicks;
+import ru.privatenull.pnauth.event.AuthEvents;
+import ru.privatenull.pnauth.event.AuthenticationAttemptEvent;
+import ru.privatenull.pnauth.event.VerificationResolvedEvent;
+import ru.privatenull.pnauth.event.VerificationStartedEvent;
+import ru.privatenull.pnauth.extension.AuthOperation;
+import ru.privatenull.pnauth.extension.AuthOperationContext;
+import ru.privatenull.pnauth.message.StepsStyle;
+import ru.privatenull.pnauth.verification.VerificationBinding;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -115,32 +130,32 @@ class AuthDeadlinesTest {
         AuthDeadlines deadlines = fixture.deadlines();
         try {
             deadlines.start(fixture.id, 0);
-            fixture.events.callEvent(new ru.privatenull.pnauth.event.AuthenticationAttemptEvent(fixture.id, "Steve",
-                ru.privatenull.pnauth.extension.AuthOperation.LOGIN, ru.privatenull.pnauth.api.AuthResult.INVALID_PASSWORD, "1.1.1.1"));
+            fixture.events.callEvent(new AuthenticationAttemptEvent(fixture.id, "Steve",
+                AuthOperation.LOGIN, AuthResult.INVALID_PASSWORD, "1.1.1.1"));
             assertEquals(0, fixture.disconnects, "one wrong password is not a reason to kick");
-            fixture.events.callEvent(new ru.privatenull.pnauth.event.AuthenticationAttemptEvent(fixture.id, "Steve",
-                ru.privatenull.pnauth.extension.AuthOperation.LOGIN, ru.privatenull.pnauth.api.AuthResult.LOCKED_OUT, "1.1.1.1"));
+            fixture.events.callEvent(new AuthenticationAttemptEvent(fixture.id, "Steve",
+                AuthOperation.LOGIN, AuthResult.LOCKED_OUT, "1.1.1.1"));
             assertEquals(1, fixture.disconnects);
 
-            fixture.events.callEvent(new ru.privatenull.pnauth.event.VerificationResolvedEvent(login(fixture.id), false,
+            fixture.events.callEvent(new VerificationResolvedEvent(login(fixture.id), false,
                 "Verification provider failed: offline"));
             assertEquals(1, fixture.disconnects, "a broken bot returns the player to the password");
-            fixture.events.callEvent(new ru.privatenull.pnauth.event.VerificationResolvedEvent(login(fixture.id), false,
+            fixture.events.callEvent(new VerificationResolvedEvent(login(fixture.id), false,
                 "Denied in Telegram"));
             assertEquals(2, fixture.disconnects);
-            fixture.events.callEvent(new ru.privatenull.pnauth.event.VerificationResolvedEvent(login(fixture.id), false,
+            fixture.events.callEvent(new VerificationResolvedEvent(login(fixture.id), false,
                 "Verification timed out"));
             assertEquals(3, fixture.disconnects);
 
-            deadlines.kicks(new ru.privatenull.pnauth.config.settings.LoginKicks(false, false, false, Duration.ZERO, Duration.ZERO));
-            fixture.events.callEvent(new ru.privatenull.pnauth.event.VerificationResolvedEvent(login(fixture.id), false,
+            deadlines.kicks(new LoginKicks(false, false, false, Duration.ZERO, Duration.ZERO));
+            fixture.events.callEvent(new VerificationResolvedEvent(login(fixture.id), false,
                 "Denied in Telegram"));
             assertEquals(3, fixture.disconnects, "kicks can be turned off");
 
             fixture.authenticated = true;
             deadlines.kicks(null);
-            fixture.events.callEvent(new ru.privatenull.pnauth.event.AuthenticationAttemptEvent(fixture.id, "Steve",
-                ru.privatenull.pnauth.extension.AuthOperation.CHANGE_PASSWORD, ru.privatenull.pnauth.api.AuthResult.LOCKED_OUT, "1.1.1.1"));
+            fixture.events.callEvent(new AuthenticationAttemptEvent(fixture.id, "Steve",
+                AuthOperation.CHANGE_PASSWORD, AuthResult.LOCKED_OUT, "1.1.1.1"));
             assertEquals(3, fixture.disconnects, "a player in the game is never kicked for a wrong old password");
         } finally {
             deadlines.close();
@@ -153,15 +168,15 @@ class AuthDeadlinesTest {
             Fixture fixture = new Fixture();
             AuthMessages messages = AuthMessages.load("en");
             messages.formats(messages.formats().withStepsStyle(messages.formats().steps().withWaiting(
-                new ru.privatenull.pnauth.message.StepsStyle.Waiting(true, false, "PURPLE", "PROGRESS", false, true,
+                new StepsStyle.Waiting(true, false, "PURPLE", "PROGRESS", false, true,
                     repeat, true, true))));
             try (AuthDeadlines deadlines = new AuthDeadlines(fixture.auth(), messages, FeatureSettings.defaults())) {
                 deadlines.start(fixture.id, 0);
                 int before = fixture.specs.size();
-                fixture.events.callEvent(new ru.privatenull.pnauth.event.VerificationStartedEvent(UUID.randomUUID(),
-                    fixture.id, "Steve", new ru.privatenull.pnauth.verification.VerificationBinding(fixture.id,
-                        "telegram", "1", java.util.Map.of(), java.time.Instant.now()),
-                    ru.privatenull.pnauth.extension.AuthOperation.LOGIN, java.time.Instant.now().plusSeconds(60)));
+                fixture.events.callEvent(new VerificationStartedEvent(UUID.randomUUID(),
+                    fixture.id, "Steve", new VerificationBinding(fixture.id,
+                        "telegram", "1", Map.of(), Instant.now()),
+                    AuthOperation.LOGIN, Instant.now().plusSeconds(60)));
                 assertEquals(1, fixture.chat);
                 fixture.run(before);
                 fixture.run(before);
@@ -170,13 +185,13 @@ class AuthDeadlinesTest {
         }
     }
 
-    private static ru.privatenull.pnauth.extension.AuthOperationContext login(UUID id) {
-        return new ru.privatenull.pnauth.extension.AuthOperationContext(
-            ru.privatenull.pnauth.extension.AuthOperation.LOGIN, id, "Steve", "1.1.1.1", java.util.Map.of());
+    private static AuthOperationContext login(UUID id) {
+        return new AuthOperationContext(
+            AuthOperation.LOGIN, id, "Steve", "1.1.1.1", Map.of());
     }
 
     private static final class Fixture {
-        final org.pnfolder.pnlibrary.api.events.bus.EventScope events = ru.privatenull.pnauth.event.AuthEvents.authEvents();
+        final EventScope events = AuthEvents.authEvents();
         private boolean immediate;
         private int rejectAt;
         final UUID id = UUID.randomUUID();
@@ -189,7 +204,7 @@ class AuthDeadlinesTest {
         final List<TaskSpec> specs = new ArrayList<>();
         final List<Boolean> cancelled = new ArrayList<>();
         private final NoopPlayerDisplay display = new NoopPlayerDisplay() {
-            private final java.util.Map<String, BossBarHandle> recordedBars = new java.util.HashMap<>();
+            private final Map<String, BossBarHandle> recordedBars = new HashMap<>();
 
             @Override
             public BossBarHandle bossBar(UUID playerId, String displayId, BossBarOptions options) {
@@ -213,8 +228,8 @@ class AuthDeadlinesTest {
             }
 
             @Override
-            public java.util.Optional<BossBarHandle> findBossBar(UUID playerId, String displayId) {
-                return java.util.Optional.ofNullable(recordedBars.get(playerId + ":" + displayId));
+            public Optional<BossBarHandle> findBossBar(UUID playerId, String displayId) {
+                return Optional.ofNullable(recordedBars.get(playerId + ":" + displayId));
             }
 
             @Override

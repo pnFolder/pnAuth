@@ -6,6 +6,8 @@ import ru.privatenull.pnauth.verification.bot.BotTexts;
 import ru.privatenull.pnauth.verification.bot.BotTextsFile;
 import ru.privatenull.pnauth.verification.bot.ChatBot;
 import ru.privatenull.pnauth.verification.bot.Markup;
+import java.time.Duration;
+import ru.privatenull.pnauth.verification.bot.Banners;
 
 /** Настройки бота из {@code messengers.yml → telegram} вместе с текстами из {@code texts/telegram.yml}. */
 public class TelegramConfig {
@@ -24,7 +26,7 @@ public class TelegramConfig {
     /** Карточки с таблицей (Rich Messages). */
     public boolean rich;
     /** Картинки над сообщениями. */
-    public ru.privatenull.pnauth.verification.bot.Banners banners = ru.privatenull.pnauth.verification.bot.Banners.NONE;
+    public Banners banners = Banners.NONE;
     public BotTexts texts = BotTexts.forLocale("ru", Markup.HTML);
     public BotButtons buttons = new BotButtons();
 
@@ -35,18 +37,18 @@ public class TelegramConfig {
 
     /** Настройки по умолчанию и встроенные тексты на языке {@code locale}. */
     public static TelegramConfig forLocale(String locale) {
-        return of(new MessengersFile().telegram, defaultTexts(locale));
+        return of(new MessengersFile().TELEGRAM, defaultTexts(locale));
     }
 
     public static TelegramConfig of(MessengersFile.Bot settings, BotTextsFile texts) {
         TelegramConfig config = new TelegramConfig();
         MessengersFile.Bot value = settings != null ? settings : new MessengersFile.Bot();
-        config.enabled = value.enabled;
-        config.token = value.token == null ? null : value.token.replaceAll("\\s", "");
-        config.apiUrl = value.apiUrl;
-        config.maxAccountsPerChat = value.maxAccounts;
-        config.linkCodeMinutes = minutes(value.codeLifetime);
-        config.loginTimeoutSeconds = seconds(value.loginTimeout);
+        config.enabled = value.ENABLED;
+        config.token = value.TOKEN == null ? null : value.TOKEN.replaceAll("\\s", "");
+        config.apiUrl = value.API_URL;
+        config.maxAccountsPerChat = value.MAX_ACCOUNTS;
+        config.linkCodeMinutes = minutes(value.CODE_LIFETIME);
+        config.loginTimeoutSeconds = seconds(value.LOGIN_TIMEOUT);
         BotTextsFile file = texts != null ? texts : new BotTextsFile();
         config.texts = file.messages != null ? file.messages : BotTexts.forLocale("ru", Markup.HTML);
         config.buttons = file.buttons != null ? file.buttons : new BotButtons();
@@ -54,10 +56,10 @@ public class TelegramConfig {
     }
 
     public TelegramConfig miniApp(MessengersFile.MiniApp app) {
-        if (app != null && app.enabled) {
-            appUrl = app.publicUrl == null ? "" : app.publicUrl.trim();
-            appHost = app.host;
-            appPort = app.port;
+        if (app != null && app.ENABLED) {
+            appUrl = app.PUBLIC_URL == null ? "" : app.PUBLIC_URL.trim();
+            appHost = app.HOST;
+            appPort = app.PORT;
         }
         return this;
     }
@@ -72,16 +74,16 @@ public class TelegramConfig {
         return this;
     }
 
-    public TelegramConfig banners(ru.privatenull.pnauth.verification.bot.Banners value) {
+    public TelegramConfig banners(Banners value) {
         this.banners = value;
         return this;
     }
 
-    private static int minutes(java.time.Duration value) {
+    private static int minutes(Duration value) {
         return value == null ? 5 : (int) Math.max(1, (value.toSeconds() + 59) / 60);
     }
 
-    private static int seconds(java.time.Duration value) {
+    private static int seconds(Duration value) {
         return value == null ? 120 : (int) Math.min(Integer.MAX_VALUE, value.toSeconds());
     }
 

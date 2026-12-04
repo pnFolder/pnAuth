@@ -44,6 +44,9 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.net.URLEncoder;
+import ru.privatenull.pnauth.hub.client.wire.HubAccounts;
+import ru.privatenull.pnauth.hub.client.wire.HubConfigBundle;
 
 /** Подписанный HTTPS-клиент Hub. Credential-ответы принципиально не содержат password hash. */
 public class HubApiClient implements AutoCloseable {
@@ -144,9 +147,9 @@ public class HubApiClient implements AutoCloseable {
         return post("/api/v1/account/unregister", Map.of("uniqueId", uniqueId.toString(), "password", password));
     }
 
-    public CompletableFuture<ru.privatenull.pnauth.hub.client.wire.HubAccounts> accounts(String by, String value) {
+    public CompletableFuture<HubAccounts> accounts(String by, String value) {
         return post("/api/v1/admin/accounts", Map.of("by", by, "value", value),
-            ru.privatenull.pnauth.hub.client.wire.HubAccounts.class);
+            HubAccounts.class);
     }
 
     public CompletableFuture<Map<?, ?>> backup(String action, String file) {
@@ -267,18 +270,18 @@ public class HubApiClient implements AutoCloseable {
     }
 
     /** Занимает запись одним действием; возвращает того, кто её держит. */
-    public CompletableFuture<String> claim(java.util.Map<String, String> request) {
-        return post("/api/v1/addon/claim", request, java.util.Map.class).thenApply(result -> (String) result.get("holder"));
+    public CompletableFuture<String> claim(Map<String, String> request) {
+        return post("/api/v1/addon/claim", request, Map.class).thenApply(result -> (String) result.get("holder"));
     }
 
-    public CompletableFuture<Void> release(java.util.Map<String, String> request) {
-        return post("/api/v1/addon/release", request, java.util.Map.class).thenApply(result -> null);
+    public CompletableFuture<Void> release(Map<String, String> request) {
+        return post("/api/v1/addon/release", request, Map.class).thenApply(result -> null);
     }
 
     /** Настройки и тексты этого прокси. */
-    public CompletableFuture<ru.privatenull.pnauth.hub.client.wire.HubConfigBundle> config() {
-        return post("/api/v1/config", java.util.Map.of("proxy", settings.clientId()),
-            ru.privatenull.pnauth.hub.client.wire.HubConfigBundle.class);
+    public CompletableFuture<HubConfigBundle> config() {
+        return post("/api/v1/config", Map.of("proxy", settings.clientId()),
+            HubConfigBundle.class);
     }
 
     public CompletableFuture<HubEventBatch> pollEvents(long after) {
@@ -290,7 +293,7 @@ public class HubApiClient implements AutoCloseable {
         SignedRequest signed = signature("GET", path, new byte[0]);
         String query = "after=" + after;
         if (nodeId != null && !nodeId.isBlank()) {
-            query += "&node=" + java.net.URLEncoder.encode(nodeId, StandardCharsets.UTF_8);
+            query += "&node=" + URLEncoder.encode(nodeId, StandardCharsets.UTF_8);
         }
         HttpRequest request = HttpRequest.newBuilder(URI.create(settings.url() + path + "?" + query))
                 .timeout(Duration.ofSeconds(30))

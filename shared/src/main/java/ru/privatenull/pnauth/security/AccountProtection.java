@@ -6,6 +6,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
+import ru.privatenull.pnauth.security.authority.AddonDataAuthority;
 
 /**
  * Защита аккаунта, которой управляет сам игрок из бота: заморозка (никто не войдёт, даже с паролем),
@@ -41,9 +49,9 @@ public final class AccountProtection {
 
     /** Где лежат отметки: общая база или Hub. */
     private interface Store {
-        java.util.Optional<String> findAddonData(String namespace, String owner, String key, long now);
+        Optional<String> findAddonData(String namespace, String owner, String key, long now);
 
-        java.util.Map<String, String> findAddonEntries(String namespace, String owner, long now);
+        Map<String, String> findAddonEntries(String namespace, String owner, long now);
 
         void putAddonData(String namespace, String owner, String key, String value, Long expiresAt, long now);
 
@@ -51,11 +59,11 @@ public final class AccountProtection {
     }
 
     private volatile Store store;
-    private volatile java.util.function.Consumer<UUID> sessionEnd = player -> {
+    private volatile Consumer<UUID> sessionEnd = player -> {
     };
 
     /** Что ещё забыть при заморозке: сессию, которая лежит в Hub. */
-    public void onFreeze(java.util.function.Consumer<UUID> action) {
+    public void onFreeze(Consumer<UUID> action) {
         this.sessionEnd = action;
     }
 
@@ -63,12 +71,12 @@ public final class AccountProtection {
         this.repository = repository;
         this.store = new Store() {
             @Override
-            public java.util.Optional<String> findAddonData(String namespace, String owner, String key, long now) {
+            public Optional<String> findAddonData(String namespace, String owner, String key, long now) {
                 return repository.findAddonData(namespace, owner, key, now);
             }
 
             @Override
-            public java.util.Map<String, String> findAddonEntries(String namespace, String owner, long now) {
+            public Map<String, String> findAddonEntries(String namespace, String owner, long now) {
                 return repository.findAddonEntries(namespace, owner, now);
             }
 
@@ -86,15 +94,15 @@ public final class AccountProtection {
     }
 
     /** Режим HUB: заморозка и запомненные места общие с ботом, который работает в Hub. */
-    public void use(ru.privatenull.pnauth.security.authority.AddonDataAuthority hub) {
+    public void use(AddonDataAuthority hub) {
         this.store = new Store() {
             @Override
-            public java.util.Optional<String> findAddonData(String namespace, String owner, String key, long now) {
+            public Optional<String> findAddonData(String namespace, String owner, String key, long now) {
                 return await(hub.get(namespace, owner, key));
             }
 
             @Override
-            public java.util.Map<String, String> findAddonEntries(String namespace, String owner, long now) {
+            public Map<String, String> findAddonEntries(String namespace, String owner, long now) {
                 return await(hub.entries(namespace, owner));
             }
 
@@ -111,13 +119,13 @@ public final class AccountProtection {
         };
     }
 
-    private static <T> T await(java.util.concurrent.CompletionStage<T> stage) {
+    private static <T> T await(CompletionStage<T> stage) {
         try {
-            return stage.toCompletableFuture().get(3, java.util.concurrent.TimeUnit.SECONDS);
+            return stage.toCompletableFuture().get(3, TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(interrupted);
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException failure) {
+        } catch (ExecutionException | TimeoutException failure) {
             throw new IllegalStateException("pnAuth Hub is unavailable", failure);
         }
     }

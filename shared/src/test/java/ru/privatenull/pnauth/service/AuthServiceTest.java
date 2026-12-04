@@ -52,6 +52,20 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.nio.file.Path;
+import java.time.ZoneId;
+import java.util.Set;
+import java.util.concurrent.CompletionStage;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.io.TempDir;
+import org.pnfolder.pnlibrary.api.plugin.PluginId;
+import org.pnfolder.pnlibrary.core.events.EventDispatcher;
+import ru.privatenull.pnauth.api.AccessBlocks;
+import ru.privatenull.pnauth.config.settings.MultiAccountSettings;
+import ru.privatenull.pnauth.config.settings.RejoinSettings;
+import ru.privatenull.pnauth.config.settings.SessionRules;
+import ru.privatenull.pnauth.security.authority.AddonDataAuthority;
+import ru.privatenull.pnauth.storage.JdbcAuthRepository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -312,11 +326,11 @@ class AuthServiceTest {
     }
 
     @Test
-    void frozenAccountCannotLogInEvenWithTheRightPassword(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
-        try (var repository = new ru.privatenull.pnauth.storage.JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("f.db"), "", "");
-             AuthService frozen = new AuthService(repository, ru.privatenull.pnauth.config.settings.AuthSettings.defaults(),
-                 new org.pnfolder.pnlibrary.core.events.EventDispatcher((listener, event, error) -> {
-                 }).scope(org.pnfolder.pnlibrary.api.plugin.PluginId.of("pnauth-freeze-test")))) {
+    void frozenAccountCannotLogInEvenWithTheRightPassword(@TempDir Path dir) {
+        try (var repository = new JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("f.db"), "", "");
+             AuthService frozen = new AuthService(repository, AuthSettings.defaults(),
+                 new EventDispatcher((listener, event, error) -> {
+                 }).scope(PluginId.of("pnauth-freeze-test")))) {
             UUID player = UUID.randomUUID();
             frozen.onJoin(player, "Frozen").join();
             frozen.register(player, "Frozen", "correct-horse-9", "correct-horse-9").join();
@@ -506,7 +520,7 @@ class AuthServiceTest {
             repository,
             new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
             new TotpService(repository, new byte[32]),
-            limitSettings.withMultiAccounts(new ru.privatenull.pnauth.config.settings.MultiAccountSettings(false, true, 2)),
+            limitSettings.withMultiAccounts(new MultiAccountSettings(false, true, 2)),
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
             authEvents(),
             new DefaultAuthExtensionRegistry()
@@ -520,7 +534,7 @@ class AuthServiceTest {
             new FeatureSettings(
                 defaults.premiumEnabled(), defaults.restoreSessionOnSameIp(), defaults.sessionLifetime(), defaults.authTimeout(),
                 defaults.reminderInterval(), defaults.banOnFailedLogin(), defaults.banDuration(),
-                defaults.maxOnlineAccountsPerIp(), 2, java.util.Set.of("198.51.100.0/24"),
+                defaults.maxOnlineAccountsPerIp(), 2, Set.of("198.51.100.0/24"),
                 defaults.totpEnabled(), defaults.totpMaxAttempts(), defaults.totpLockoutDuration(),
                 defaults.totpSetupLifetime(), defaults.totpIssuer(), defaults.recoveryCodesAmount(),
                 defaults.repeatPasswordWhenRegister(), defaults.dialogs(), defaults.captcha(),
@@ -546,12 +560,12 @@ class AuthServiceTest {
         }
 
         @Override
-        public java.time.ZoneId getZone() {
+        public ZoneId getZone() {
             return ZoneOffset.UTC;
         }
 
         @Override
-        public Clock withZone(java.time.ZoneId zone) {
+        public Clock withZone(ZoneId zone) {
             return this;
         }
 
@@ -589,12 +603,12 @@ class AuthServiceTest {
             assertEquals(List.of("Steve"), lower.accounts());
             assertTrue(names.checkAdmission("Steve", "203.0.113.7", 0).join().allowed());
         }
-        assertTrue(FeatureSettings.defaults().withSessionRules(new ru.privatenull.pnauth.config.settings.SessionRules(
-            java.util.Set.of("127.0.0.0/8"), Duration.ZERO)).sessionAllowedFrom("203.0.113.7"));
-        assertFalse(FeatureSettings.defaults().withSessionRules(new ru.privatenull.pnauth.config.settings.SessionRules(
-            java.util.Set.of("127.0.0.0/8"), Duration.ofSeconds(90))).sessionAllowedFrom("127.0.0.2"));
+        assertTrue(FeatureSettings.defaults().withSessionRules(new SessionRules(
+            Set.of("127.0.0.0/8"), Duration.ZERO)).sessionAllowedFrom("203.0.113.7"));
+        assertFalse(FeatureSettings.defaults().withSessionRules(new SessionRules(
+            Set.of("127.0.0.0/8"), Duration.ofSeconds(90))).sessionAllowedFrom("127.0.0.2"));
         assertEquals(Duration.ofSeconds(90), FeatureSettings.defaults().withSessionRules(
-            new ru.privatenull.pnauth.config.settings.SessionRules(java.util.Set.of(), Duration.ofSeconds(90))).authTimeout(true));
+            new SessionRules(Set.of(), Duration.ofSeconds(90))).authTimeout(true));
     }
 
     @Test
@@ -603,7 +617,7 @@ class AuthServiceTest {
         try (AuthService rejoin = new AuthService(
             repository,
             new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000)
-                .withRejoin(ru.privatenull.pnauth.config.settings.RejoinSettings.ofSeconds(5, 0)),
+                .withRejoin(RejoinSettings.ofSeconds(5, 0)),
             new TotpService(repository, new byte[32]),
             FeatureSettings.defaults(),
             clock,
@@ -645,7 +659,7 @@ class AuthServiceTest {
                 rejoin.login(player, "wrong").join();
             }
             rejoin.onQuit(player);
-            ru.privatenull.pnauth.api.AccessBlocks blocks = rejoin.blocks("Player").join();
+            AccessBlocks blocks = rejoin.blocks("Player").join();
             assertTrue(blocks.lockoutSeconds() > 0 && blocks.banSeconds() > 0 && blocks.rejoinSeconds() == 5, blocks.toString());
             assertEquals(blocks.banSeconds(), rejoin.blocks("203.0.113.6").join().banSeconds());
             assertTrue(rejoin.unlock("Player").join().any());
@@ -840,14 +854,14 @@ class AuthServiceTest {
     void addonStorageDelegationAndClusterValidation() {
         UUID playerId = UUID.randomUUID();
         Map<String, String> backing = new HashMap<>();
-        service.installAddonDataAuthority(new ru.privatenull.pnauth.security.authority.AddonDataAuthority() {
+        service.installAddonDataAuthority(new AddonDataAuthority() {
             @Override
-            public java.util.concurrent.CompletionStage<Optional<String>> get(String namespace, String owner, String key) {
+            public CompletionStage<Optional<String>> get(String namespace, String owner, String key) {
                 return CompletableFuture.completedFuture(Optional.ofNullable(backing.get(namespace + ":" + owner + ":" + key)));
             }
 
             @Override
-            public java.util.concurrent.CompletionStage<Map<String, String>> entries(String namespace, String owner) {
+            public CompletionStage<Map<String, String>> entries(String namespace, String owner) {
                 Map<String, String> filtered = new HashMap<>();
                 String prefix = namespace + ":" + owner + ":";
                 backing.forEach((k, v) -> {
@@ -859,13 +873,13 @@ class AuthServiceTest {
             }
 
             @Override
-            public java.util.concurrent.CompletionStage<Void> put(String namespace, String owner, String key, String value, Duration ttl) {
+            public CompletionStage<Void> put(String namespace, String owner, String key, String value, Duration ttl) {
                 backing.put(namespace + ":" + owner + ":" + key, value);
                 return CompletableFuture.completedFuture(null);
             }
 
             @Override
-            public java.util.concurrent.CompletionStage<Boolean> delete(String namespace, String owner, String key) {
+            public CompletionStage<Boolean> delete(String namespace, String owner, String key) {
                 return CompletableFuture.completedFuture(backing.remove(namespace + ":" + owner + ":" + key) != null);
             }
         });
@@ -890,7 +904,7 @@ class AuthServiceTest {
                 published
         );
 
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+        Assertions.assertThrows(IllegalArgumentException.class, () ->
                 service.publishClusterEvent("2fa:approved", playerId, Map.of("botToken", "forbidden")));
     }
 

@@ -1,0 +1,67 @@
+package ru.privatenull.pnauth.command;
+
+import static ru.privatenull.pnauth.command.CommandSupport.normalize;
+import java.util.ArrayList;
+import java.util.List;
+import ru.privatenull.pnauth.storage.AuthBackupService;
+
+/** Подсказки по Tab. */
+final class CommandSuggestions {
+    private static final List<String> ADMIN_SUBCOMMANDS = List.of(
+        "info", "ip", "alerts", "security", "figures", "unlink", "unlock", "freeze", "unfreeze", "limbo", "config",
+        "backup", "reload", "unregister", "changepassword", "forcelogin", "forceregister", "forcepremium", "broadcast", "migrate");
+
+    private final LinkCommand links;
+    private final ServerAdminCommands server;
+
+    CommandSuggestions(LinkCommand links, ServerAdminCommands server) {
+        this.links = links;
+        this.server = server;
+    }
+
+    List<String> suggest(String command, List<String> arguments) {
+        String normalized = normalize(command);
+        if (("auth".equals(normalized) || "pnauth".equals(normalized)) && arguments.isEmpty()) {
+            return ADMIN_SUBCOMMANDS;
+        }
+        if ("link".equals(normalized) && arguments.size() <= 2) {
+            String prefix = arguments.isEmpty() ? "" : normalize(arguments.get(arguments.size() - 1));
+            List<String> options = new ArrayList<>();
+            if (arguments.size() <= 1) {
+                options.addAll(links.bots().keySet());
+                options.add("accept");
+                options.add("deny");
+                options.add("remove");
+            } else if ("remove".equals(normalize(arguments.get(0))) || "unlink".equals(normalize(arguments.get(0)))) {
+                options.addAll(links.bots().keySet());
+            }
+            return options.stream().filter(entry -> entry.startsWith(prefix)).toList();
+        }
+        if (("auth".equals(normalized) || "pnauth".equals(normalized)) && arguments.size() == 2
+            && "backup".equals(normalize(arguments.get(0)))) {
+            String prefix = normalize(arguments.get(1));
+            return List.of("list", "restore").stream().filter(entry -> entry.startsWith(prefix)).toList();
+        }
+        if (("auth".equals(normalized) || "pnauth".equals(normalized)) && arguments.size() == 3
+            && "backup".equals(normalize(arguments.get(0))) && "restore".equals(normalize(arguments.get(1)))) {
+            AuthBackupService service = server.backups();
+            if (service == null) {
+                return List.of();
+            }
+            String prefix = arguments.get(2);
+            try {
+                return service.list().join().stream().map(AuthBackupService.Backup::name)
+                    .filter(name -> name.startsWith(prefix)).limit(20).toList();
+            } catch (RuntimeException failure) {
+                return List.of();
+            }
+        }
+        if ("auth".equals(normalized) || "pnauth".equals(normalized)) {
+            String prefix = arguments.isEmpty() ? "" : normalize(arguments.get(arguments.size() - 1));
+            return ADMIN_SUBCOMMANDS.stream()
+                .filter(entry -> entry.startsWith(prefix))
+                .toList();
+        }
+        return List.of();
+    }
+}

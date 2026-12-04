@@ -1,7 +1,6 @@
 package ru.privatenull.pnauth.config.files;
 
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
-import org.pnfolder.pnlibrary.api.config.ConfigKey;
 import ru.privatenull.pnauth.message.GhastStyle;
 import ru.privatenull.pnauth.message.MessageFormat;
 
@@ -16,52 +15,53 @@ import java.util.Map;
     "pnAuth: главные настройки.",
     "Остальное лежит рядом: database.yml, servers.yml, commands.yml, security.yml, login-methods.yml,",
     "messengers.yml, network.yml, limbo.yml. Тексты для игроков — в папке texts/.",
-    "Время пишется так: 30s, 5m, 1h, 700ms.",
+    "Связано: сами тексты — texts/; число попыток и блокировки — security.yml → attempts.",
+    "Изменили файл — выполните /auth reload.",
+    "Время: 30s, 5m, 2h, 7d; ещё ms, w (недели), mo (месяцы), y (годы). Можно складывать: 1h30m.",
 })
 public class MainFile {
     @ConfigComment("Язык текстов, которые pnAuth создаёт в texts/: ru или en.")
-    public String locale = "ru";
+    public String LOCALE = "ru";
 
     @ConfigComment({
         "Как написаны тексты в texts/: MINI_MESSAGE (<red>, <bold>), LEGACY (&c), JSON или PLAIN.",
         "Встроенные тексты написаны в MINI_MESSAGE.",
     })
-    public MessageFormat textFormat = MessageFormat.MINI_MESSAGE;
+    public MessageFormat TEXT_FORMAT = MessageFormat.MINI_MESSAGE;
 
     @ConfigComment("Вход: сколько времени даётся и как вводить пароль.")
-    public Login login = new Login();
+    public Login LOGIN = new Login();
 
     @ConfigComment("Что нельзя делать, пока игрок не вошёл.")
-    public BeforeLogin beforeLogin = new BeforeLogin();
+    public BeforeLogin BEFORE_LOGIN = new BeforeLogin();
 
     @ConfigComment("Как выглядит экран входа.")
-    @ConfigKey("interface")
-    public Interface ui = new Interface();
+    public Interface INTERFACE = new Interface();
 
     @ConfigComment("Как показывать даты, длительности и списки в текстах.")
-    public Formats formats = new Formats();
+    public Formats FORMATS = new Formats();
 
     @ConfigComment("Журналы регистраций, входов и смен пароля.")
-    public Logs logs = new Logs();
+    public Logs LOGS = new Logs();
 
     public static class Login {
         @ConfigComment("Сколько времени даётся на вход. Не успел — кик.")
-        public Duration timeout = Duration.ofMinutes(3);
+        public Duration TIMEOUT = Duration.ofMinutes(3);
 
         @ConfigComment("Сколько времени даётся новичку на регистрацию. 0s — столько же, сколько timeout.")
-        public Duration registerTimeout = Duration.ZERO;
+        public Duration REGISTER_TIMEOUT = Duration.ZERO;
 
         @ConfigComment("Как часто напоминать, что нужно войти. 0s — не напоминать.")
-        public Duration remindEvery = Duration.ofSeconds(10);
+        public Duration REMIND_EVERY = Duration.ofSeconds(10);
 
         @ConfigComment("true — пароль и код 2FA можно просто написать в чат, его никто не увидит. false — только /login и /register.")
-        public boolean passwordInChat = true;
+        public boolean PASSWORD_IN_CHAT = true;
 
         @ConfigComment("Кто-то подбирает пароль: история, предупреждение при входе и в мессенджер. /pnauth security.")
-        public PasswordAlerts passwordAlerts = new PasswordAlerts();
+        public PasswordAlerts PASSWORD_ALERTS = new PasswordAlerts();
 
         @ConfigComment("Когда выгонять с сервера, не дожидаясь конца времени на вход.")
-        public Kick kick = new Kick();
+        public Kick KICK = new Kick();
     }
 
     public static class Kick {
@@ -69,47 +69,47 @@ public class MainFile {
             "Пароль или код 2FA ввели неверно больше security.yml → attempts.max раз.",
             "Пока идёт блокировка (attempts.lockout), этот ник не пускает на сервер.",
         })
-        public boolean onLockout = true;
+        public boolean ON_LOCKOUT = true;
 
         @ConfigComment("Вход отклонили кнопкой «Не я» в мессенджере.")
-        public boolean onDenied = true;
+        public boolean ON_DENIED = true;
 
         @ConfigComment("Вход не подтвердили в мессенджере вовремя. false — вернуть к вводу пароля.")
-        public boolean onExpired = true;
+        public boolean ON_EXPIRED = true;
     }
 
     public static class PasswordAlerts {
         @ConfigComment("Вести историю неудачных попыток.")
-        public boolean enabled = true;
+        public boolean ENABLED = true;
 
         @ConfigComment("С какого числа неудачных попыток предупреждать. Отказ «Не я» в мессенджере виден всегда.")
-        public int notifyFrom = 3;
+        public int NOTIFY_FROM = 3;
 
         @ConfigComment("Писать в привязанный мессенджер, пока идёт подбор.")
-        public boolean messenger = true;
+        public boolean MESSENGER = true;
 
         @ConfigComment("Показывать предупреждение после входа, пока игрок не ответит «Это был я» или не сменит пароль.")
-        public boolean onJoin = true;
+        public boolean ON_JOIN = true;
 
         @ConfigComment("Сколько записей истории хранить на игрока. 1–100.")
-        public int keep = 20;
+        public int KEEP = 20;
 
         @ConfigComment("Не чаще этого писать в мессенджер.")
-        public Duration repeatEvery = Duration.ofMinutes(10);
+        public Duration REPEAT_EVERY = Duration.ofMinutes(10);
 
         @ConfigComment("Попытки с одного IP за это время складываются в одну строку истории. 0s — каждая отдельно.")
-        public Duration mergeWithin = Duration.ofMinutes(30);
+        public Duration MERGE_WITHIN = Duration.ofMinutes(30);
     }
 
     public static class BeforeLogin {
         @ConfigComment("Запретить чат.")
-        public boolean blockChat = true;
+        public boolean BLOCK_CHAT = true;
 
         @ConfigComment("Запретить ходить в стороны (на прокси). Вверх-вниз и поворот головы можно.")
-        public boolean blockMovement = true;
+        public boolean BLOCK_MOVEMENT = true;
 
         @ConfigComment("Команды, которые можно писать до входа, без слеша. Алиасы команд входа добавляются сами.")
-        public List<String> allowedCommands = List.of(
+        public List<String> ALLOWED_COMMANDS = List.of(
             "auth", "pnauth", "register", "reg", "login", "l", "logout",
             "changepassword", "changepass", "totp", "2fa", "status"
         );
@@ -117,228 +117,228 @@ public class MainFile {
 
     public static class Interface {
         @ConfigComment("Окно входа с полем для пароля (клиенты 1.21.6 и новее).")
-        public Dialogs dialogs = new Dialogs();
+        public Dialogs DIALOGS = new Dialogs();
 
         @ConfigComment("Вход этапами: здесь поведение, а весь вид (цвета, строки, боссбар, надписи) — steps в texts/login.yml.")
-        public Steps steps = new Steps();
+        public Steps STEPS = new Steps();
 
         @ConfigComment({
             "Ожидание подтверждения входа в мессенджере: вместо таймера входа. Надписи — verification и",
             "screen.verification в texts/. enabled: false — обычный таймер входа и короткая подсказка.",
         })
-        public Waiting waiting = new Waiting();
+        public Waiting WAITING = new Waiting();
 
         @ConfigComment("Сколько самое меньшее держать «Проверяем пароль», чтобы надпись успели увидеть. 0s — сколько идёт проверка.")
-        public Duration checkingTime = Duration.ofSeconds(1);
+        public Duration CHECKING_TIME = Duration.ofSeconds(1);
 
         @ConfigComment("Сколько показывать приветствие до перехода на сервер. 0s — переводить сразу.")
-        public Duration welcomeTime = Duration.ofMillis(2500);
+        public Duration WELCOME_TIME = Duration.ofMillis(2500);
 
         @ConfigComment("Сколько крупная надпись об ошибке стоит на экране после окна входа. 0s — не показывать.")
-        public Duration errorTime = Duration.ofSeconds(1);
+        public Duration ERROR_TIME = Duration.ofSeconds(1);
 
         @ConfigComment("За сколько крупная надпись плавно гаснет.")
-        public Duration fadeTime = Duration.ofMillis(500);
+        public Duration FADE_TIME = Duration.ofMillis(500);
 
         @ConfigComment("Сколько переливается приветствие после входа.")
-        public Duration animationTime = Duration.ofSeconds(5);
+        public Duration ANIMATION_TIME = Duration.ofSeconds(5);
 
         @ConfigComment("Подсказка крупным текстом по центру экрана.")
-        public boolean title = false;
+        public boolean TITLE = false;
 
         @ConfigComment("Подсказка над хотбаром.")
-        public boolean actionbar = false;
+        public boolean ACTIONBAR = false;
 
         @ConfigComment("Полоса сверху, когда вход этапами выключен. Для этапов — interface.steps.bossbar.")
-        public BossBar bossbar = new BossBar();
+        public BossBar BOSSBAR = new BossBar();
 
         @ConfigComment({
             "Гаст из блоков рядом с карточками в чате. Где он есть, решает строка [ghast] в texts/:",
             "[ghast] idle | success | error | urgent. Нет строки — нет гаста.",
         })
-        public Ghast ghast = new Ghast();
+        public Ghast GHAST = new Ghast();
     }
 
     public static class Steps {
         @ConfigComment("Столбик этапов в чате. false — прежняя карточка.")
-        public boolean enabled = true;
+        public boolean ENABLED = true;
 
         @ConfigComment({
             "Фигура слева: random — новая на каждый вход, player — своя у каждого ника, daily — меняется каждый день,",
             "season — по времени года, id (ghast, cat) или список через запятую. Все фигуры: /pnauth figures.",
         })
-        public String figure = "random";
+        public String FIGURE = "random";
 
         @ConfigComment("Пустые строки перед карточкой, чтобы прежняя уезжала вверх. 0–100.")
-        public int chatGap = 10;
+        public int CHAT_GAP = 10;
 
         @ConfigComment("Как часто присылать карточку заново, чтобы не гасла в чате. 0s — не присылать.")
-        public Duration repeatEvery = Duration.ofSeconds(8);
+        public Duration REPEAT_EVERY = Duration.ofSeconds(8);
 
         @ConfigComment("Сколько ошибка держится в карточке, боссбаре и на экране. 0s — как repeat-every.")
-        public Duration afterError = Duration.ofSeconds(3);
+        public Duration AFTER_ERROR = Duration.ofSeconds(3);
 
         @ConfigComment("Когда остаётся столько времени, часы и глаза фигуры становятся оранжевыми.")
-        public Duration hurryAt = Duration.ofSeconds(15);
+        public Duration HURRY_AT = Duration.ofSeconds(15);
 
         @ConfigComment("Полоса сверху с этапами и временем. Что на ней написано — steps.bar в texts/login.yml.")
-        public StepBar bossbar = new StepBar();
+        public StepBar BOSSBAR = new StepBar();
 
         @ConfigComment("Крупная надпись с текущим действием по центру экрана.")
-        public boolean screenTitle = true;
+        public boolean SCREEN_TITLE = true;
 
     }
 
     public static class Waiting {
         @ConfigComment("Показывать отдельный экран ожидания.")
-        public boolean enabled = true;
+        public boolean ENABLED = true;
 
         @ConfigComment("Полоса сверху с названием мессенджера и временем.")
-        public boolean bossbar = true;
+        public boolean BOSSBAR = true;
 
         @ConfigComment("Цвет: PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE.")
-        public String color = "PURPLE";
+        public String COLOR = "PURPLE";
 
         @ConfigComment("Деления: PROGRESS, NOTCHED_6, NOTCHED_10, NOTCHED_12, NOTCHED_20.")
-        public String overlay = "PROGRESS";
+        public String OVERLAY = "PROGRESS";
 
         @ConfigComment("Крупная надпись по центру экрана.")
-        public boolean title = true;
+        public boolean TITLE = true;
 
         @ConfigComment("Карточка в чате.")
-        public boolean chat = true;
+        public boolean CHAT = true;
 
         @ConfigComment("Как часто присылать карточку заново, пока ждём ответ, чтобы не уезжала из чата. 0s — только один раз.")
-        public Duration repeatEvery = Duration.ofSeconds(8);
+        public Duration REPEAT_EVERY = Duration.ofSeconds(8);
 
         @ConfigComment("Строка-подсказка под этапом («бот прислал вам кнопку»).")
-        public boolean showHint = true;
+        public boolean SHOW_HINT = true;
 
         @ConfigComment("Строка с временем на ответ.")
-        public boolean showTime = true;
+        public boolean SHOW_TIME = true;
     }
 
     public static class StepBar {
         @ConfigComment("Показывать полосу.")
-        public boolean enabled = true;
+        public boolean ENABLED = true;
 
         @ConfigComment("Цвет: PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE.")
-        public String color = "BLUE";
+        public String COLOR = "BLUE";
 
         @ConfigComment("Деления: PROGRESS, NOTCHED_6, NOTCHED_10, NOTCHED_12, NOTCHED_20.")
-        public String overlay = "PROGRESS";
+        public String OVERLAY = "PROGRESS";
 
         @ConfigComment("Желтеть и краснеть, когда время кончается.")
-        public boolean dynamicColor = true;
+        public boolean DYNAMIC_COLOR = true;
 
         @ConfigComment("true — полоса растёт, пока идёт время; false — убывает.")
-        public boolean fill = true;
+        public boolean FILL = true;
 
         @ConfigComment("Цвет, пока показывается ошибка.")
-        public String errorColor = "RED";
+        public String ERROR_COLOR = "RED";
     }
 
     public static class Dialogs {
         @ConfigComment("Показывать окно входа.")
-        public boolean enabled = true;
+        public boolean ENABLED = true;
 
         @ConfigComment("Если окно показать нельзя, входить командами.")
-        public boolean fallbackToCommands = true;
+        public boolean FALLBACK_TO_COMMANDS = true;
 
         @ConfigComment("Игрок может сам выключить окно для себя.")
-        public boolean allowPlayerPreference = true;
+        public boolean ALLOW_PLAYER_PREFERENCE = true;
 
         @ConfigComment("С какой версии протокола клиента показывать окно. 771 — 1.21.6.")
-        public int minClientProtocol = 771;
+        public int MIN_CLIENT_PROTOCOL = 771;
 
         @ConfigComment("После неверного пароля: true — сразу открыть окно снова, false — написать ошибку в чат с кнопкой.")
-        public boolean reopenOnFailure = false;
+        public boolean REOPEN_ON_FAILURE = false;
     }
 
     public static class BossBar {
         @ConfigComment("Показывать полосу.")
-        public boolean enabled = false;
+        public boolean ENABLED = false;
 
         @ConfigComment("Цвет: PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE.")
-        public String color = "GREEN";
+        public String COLOR = "GREEN";
 
         @ConfigComment("Деления: PROGRESS, NOTCHED_6, NOTCHED_10, NOTCHED_12, NOTCHED_20.")
-        public String overlay = "PROGRESS";
+        public String OVERLAY = "PROGRESS";
 
         @ConfigComment("Желтеть и краснеть, когда время кончается.")
-        public boolean dynamicColor = true;
+        public boolean DYNAMIC_COLOR = true;
     }
 
     public static class Ghast {
         @ConfigComment("false — гаста нет нигде.")
-        public boolean enabled = true;
+        public boolean ENABLED = true;
 
         @ConfigComment("Рисунок по строкам: X — тело, e — глаза и рот, точка — пусто.")
-        public List<String> shape = new ArrayList<>(GhastStyle.DEFAULT.shape());
+        public List<String> SHAPE = new ArrayList<>(GhastStyle.DEFAULT.shape());
 
         @ConfigComment("Цвета тела сверху вниз.")
-        public List<String> bodyColors = new ArrayList<>(GhastStyle.DEFAULT.body());
+        public List<String> BODY_COLORS = new ArrayList<>(GhastStyle.DEFAULT.body());
 
         @ConfigComment("Цвет пустых клеток.")
-        public String emptyColor = GhastStyle.DEFAULT.empty();
+        public String EMPTY_COLOR = GhastStyle.DEFAULT.empty();
 
         @ConfigComment("Цвет глаз и рта для каждого настроения.")
-        public Map<String, String> faceColors = new LinkedHashMap<>(Map.of(
+        public Map<String, String> FACE_COLORS = new LinkedHashMap<>(Map.of(
             "idle", "#55555C", "success", "#67E8F9", "error", "#E5484D", "urgent", "#F0A020"));
     }
 
     public static class Formats {
         @ConfigComment("Даты: в /pnauth info, в списке копий базы, у ботов.")
-        public DateFormat date = new DateFormat();
+        public DateFormat DATE = new DateFormat();
 
         @ConfigComment("Длительности ({duration}): SHORT — 5м 9с, MEDIUM — 5 мин 9 сек, FULL — 5 минут 9 секунд, CLOCK — 05:09.")
-        public String duration = "MEDIUM";
+        public String DURATION = "MEDIUM";
 
         @ConfigComment("Списки ников: «Steve, Alex и Bob».")
-        public ListFormat list = new ListFormat();
+        public ListFormat LIST = new ListFormat();
     }
 
     public static class DateFormat {
         @ConfigComment("Шаблон Java DateTimeFormatter: dd.MM.yyyy HH:mm, yyyy-MM-dd HH:mm:ss, d MMMM yyyy.")
-        public String pattern = "dd.MM.yyyy HH:mm";
+        public String PATTERN = "dd.MM.yyyy HH:mm";
 
         @ConfigComment("Язык месяцев и дней, например ru-RU. Пусто — как locale.")
-        public String locale = "";
+        public String LOCALE = "";
 
         @ConfigComment("Часовой пояс, например Europe/Moscow. Пусто — как у машины.")
-        public String zone = "";
+        public String ZONE = "";
     }
 
     public static class ListFormat {
         @ConfigComment("Между элементами. Пусто — «, ».")
-        public String separator = "";
+        public String SEPARATOR = "";
 
         @ConfigComment("Перед последним. Пусто — « и » (« and » для en).")
-        public String lastSeparator = "";
+        public String LAST_SEPARATOR = "";
     }
 
     public static class Logs {
         @ConfigComment("Папка журналов внутри папки pnAuth.")
-        public String folder = "logs";
+        public String FOLDER = "logs";
 
         @ConfigComment("Файл больше этого размера (МБ) сжимается в .gz, начинается новый.")
-        public int rotateSizeMb = 50;
+        public int ROTATE_SIZE_MB = 50;
 
         @ConfigComment("Регистрации: registrations.log.")
-        public LogPart registrations = new LogPart();
+        public LogPart REGISTRATIONS = new LogPart();
 
         @ConfigComment("Входы любым способом: logins.log.")
-        public LogPart logins = new LogPart();
+        public LogPart LOGINS = new LogPart();
 
         @ConfigComment("Смены пароля игроком и админом: password-changes.log.")
-        public LogPart passwordChanges = new LogPart();
+        public LogPart PASSWORD_CHANGES = new LogPart();
     }
 
     public static class LogPart {
         @ConfigComment("Писать в файл.")
-        public boolean file = true;
+        public boolean FILE = true;
 
         @ConfigComment("Писать в консоль.")
-        public boolean console = false;
+        public boolean CONSOLE = false;
     }
 }

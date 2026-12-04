@@ -40,6 +40,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.io.IOException;
+import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -173,7 +175,7 @@ class VkBotTest {
         return server;
     }
 
-    private void respond(HttpExchange exchange, ObjectNode reply) throws java.io.IOException {
+    private void respond(HttpExchange exchange, ObjectNode reply) throws IOException {
         byte[] bytes = reply.toString().getBytes(StandardCharsets.UTF_8);
         exchange.sendResponseHeaders(200, bytes.length);
         try (OutputStream out = exchange.getResponseBody()) {
@@ -236,7 +238,7 @@ class VkBotTest {
         };
     }
 
-    private static void waitFor(java.util.function.BooleanSupplier condition) throws InterruptedException {
+    private static void waitFor(BooleanSupplier condition) throws InterruptedException {
         for (int i = 0; i < 100; i++) {
             try {
                 if (condition.getAsBoolean()) {

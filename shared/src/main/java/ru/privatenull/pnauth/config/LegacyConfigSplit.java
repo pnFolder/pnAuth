@@ -17,6 +17,11 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.util.LinkedHashSet;
+import org.yaml.snakeyaml.nodes.Tag;
+import org.yaml.snakeyaml.representer.Representer;
+import ru.privatenull.pnauth.command.UiCommand;
 
 /**
  * Раскладывает секции старого единого {@code config.yml} по отдельным файлам из {@link ConfigLayout}.
@@ -120,8 +125,8 @@ final class LegacyConfigSplit {
             return;
         }
         String text = Files.readString(file);
-        String updated = text.replace("/pnauthui ", "/" + ru.privatenull.pnauth.command.UiCommand.NAME + " ")
-            .replace("/authmenu ", "/" + ru.privatenull.pnauth.command.UiCommand.NAME + " ");
+        String updated = text.replace("/pnauthui ", "/" + UiCommand.NAME + " ")
+            .replace("/authmenu ", "/" + UiCommand.NAME + " ");
         if (!updated.equals(text)) {
             atomicWrite(file, updated);
         }
@@ -140,12 +145,12 @@ final class LegacyConfigSplit {
         if (!hasLegacy || root.containsKey("services")) {
             return;
         }
-        java.util.Set<String> enabled = new java.util.LinkedHashSet<>();
+        Set<String> enabled = new LinkedHashSet<>();
         Object rawFor = root.remove("proxy-for");
         if (rawFor instanceof List<?> list) {
             for (Object item : list) {
                 if (item != null && !String.valueOf(item).isBlank()) {
-                    enabled.add(String.valueOf(item).trim().toLowerCase(java.util.Locale.ROOT));
+                    enabled.add(String.valueOf(item).trim().toLowerCase(Locale.ROOT));
                 }
             }
         } else {
@@ -156,7 +161,7 @@ final class LegacyConfigSplit {
         if (rawOverrides instanceof Map<?, ?> map) {
             for (Map.Entry<?, ?> entry : map.entrySet()) {
                 if (entry.getKey() != null) {
-                    String key = String.valueOf(entry.getKey()).trim().toLowerCase(java.util.Locale.ROOT);
+                    String key = String.valueOf(entry.getKey()).trim().toLowerCase(Locale.ROOT);
                     String val = entry.getValue() != null ? String.valueOf(entry.getValue()).trim() : "";
                     overrides.put(key, val.isEmpty() || "none".equalsIgnoreCase(val) || "direct".equalsIgnoreCase(val) ? "false" : val);
                 }
@@ -246,7 +251,7 @@ final class LegacyConfigSplit {
         options.setWidth(Integer.MAX_VALUE);
         options.setSplitLines(false);
         // Блоком | пишутся только многострочные тексты; кавычки SnakeYAML ставит сам и только где без них нельзя.
-        org.yaml.snakeyaml.representer.Representer representer = new org.yaml.snakeyaml.representer.Representer(options) {
+        Representer representer = new Representer(options) {
             {
                 this.representers.put(String.class, data -> {
                     String value = (String) data;
@@ -254,7 +259,7 @@ final class LegacyConfigSplit {
                     if (value.contains("\n")) {
                         style = DumperOptions.ScalarStyle.LITERAL;
                     }
-                    return representScalar(org.yaml.snakeyaml.nodes.Tag.STR, value, style);
+                    return representScalar(Tag.STR, value, style);
                 });
             }
         };
@@ -267,7 +272,7 @@ final class LegacyConfigSplit {
             Files.writeString(temporary, text);
             try {
                 Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+            } catch (AtomicMoveNotSupportedException unsupported) {
                 Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
             }
         } finally {

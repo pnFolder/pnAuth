@@ -24,6 +24,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Мини-приложение Telegram: одна страница и один адрес {@code /api}. Само HTTPS не делает: перед ним ставят
@@ -46,7 +47,7 @@ final class MiniApp implements AutoCloseable {
     });
 
     MiniApp(String host, int port, String token, PnLogger logger,
-            BiFunction<String, Map<String, String>, java.util.concurrent.CompletableFuture<Map<String, Object>>> api)
+            BiFunction<String, Map<String, String>, CompletableFuture<Map<String, Object>>> api)
         throws IOException {
         byte[] page;
         try (InputStream stream = MiniApp.class.getResourceAsStream("/pnauth-miniapp.html")) {

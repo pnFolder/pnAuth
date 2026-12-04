@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.io.IOException;
 
 /**
  * VK-бот pnAuth: Bots Long Poll API сообщества и callback-кнопки. Логика привязки и меню — в {@link ChatBot}.
@@ -126,7 +127,7 @@ public final class VkBot extends ChatBot {
         }
         if (!leads()) {
             waited = true;
-            CompletableFuture.delayedExecutor(2, java.util.concurrent.TimeUnit.SECONDS).execute(this::poll);
+            CompletableFuture.delayedExecutor(2, TimeUnit.SECONDS).execute(this::poll);
             return;
         }
         if (waited) {
@@ -215,7 +216,7 @@ public final class VkBot extends ChatBot {
     private JsonNode readJson(String text) {
         try {
             return vk.json().readTree(text);
-        } catch (java.io.IOException ignored) {
+        } catch (IOException ignored) {
             return vk.json().createObjectNode();
         }
     }

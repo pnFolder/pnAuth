@@ -58,6 +58,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Supplier;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import ru.privatenull.pnauth.api.AccessBlocks;
+import ru.privatenull.pnauth.security.AccountProtection;
+import ru.privatenull.pnauth.security.SharedLimits;
+import ru.privatenull.pnauth.storage.AccountDirectory;
+import ru.privatenull.pnauth.storage.AddonStore;
+import ru.privatenull.pnauth.storage.AuthRecord;
 
 /**
  * Реализация {@link AuthApi}: собирает части сервиса и передаёт им вызовы.
@@ -189,7 +197,8 @@ public class AuthService implements AuthApi {
             AuthSettings settings,
             EventScope events
     ) {
-        this(repository, settings, new TotpService(repository, Credentials.randomKey()), FeatureSettings.defaults(), Clock.systemUTC(), events, new DefaultAuthExtensionRegistry(), null);
+        this(repository, settings, new TotpService(repository, Credentials.randomKey()),
+            FeatureSettings.defaults(), Clock.systemUTC(), events, new DefaultAuthExtensionRegistry(), null);
     }
 
     public AuthService(
@@ -198,7 +207,8 @@ public class AuthService implements AuthApi {
             Clock clock,
             EventScope events
     ) {
-        this(repository, settings, new TotpService(repository, Credentials.randomKey()), FeatureSettings.defaults(), clock, events, new DefaultAuthExtensionRegistry(), null);
+        this(repository, settings, new TotpService(repository, Credentials.randomKey()),
+            FeatureSettings.defaults(), clock, events, new DefaultAuthExtensionRegistry(), null);
     }
 
     public AuthService(
@@ -242,7 +252,7 @@ public class AuthService implements AuthApi {
     }
 
     /** Заморозка и запомненные места аккаунтов. */
-    public ru.privatenull.pnauth.security.AccountProtection protection() {
+    public AccountProtection protection() {
         return state.protection;
     }
 
@@ -326,12 +336,12 @@ public class AuthService implements AuthApi {
     }
 
     @Override
-    public CompletableFuture<ru.privatenull.pnauth.api.AccessBlocks> blocks(String nameOrIp) {
+    public CompletableFuture<AccessBlocks> blocks(String nameOrIp) {
         return admission.blocks(nameOrIp, false);
     }
 
     @Override
-    public CompletableFuture<ru.privatenull.pnauth.api.AccessBlocks> unlock(String nameOrIp) {
+    public CompletableFuture<AccessBlocks> unlock(String nameOrIp) {
         return admission.blocks(nameOrIp, true);
     }
 
@@ -418,7 +428,7 @@ public class AuthService implements AuthApi {
 
     /** Ставит окружение активного адаптера сервера. */
     /** Подключает источник признаков клиента для проверки при входе без пароля. */
-    public void installClientInfo(java.util.function.Function<UUID, java.util.Map<String, String>> source) {
+    public void installClientInfo(Function<UUID, Map<String, String>> source) {
         state.clientInfo = source;
     }
 
@@ -456,30 +466,30 @@ public class AuthService implements AuthApi {
     }
 
     /** Аккаунты всей сети: для команд администратора и уведомлений. */
-    public ru.privatenull.pnauth.storage.AccountDirectory directory() {
+    public AccountDirectory directory() {
         var central = state.centralAccountAuthority;
         if (central == null) {
             return state.repository;
         }
         var shared = sharedData();
-        return new ru.privatenull.pnauth.storage.AccountDirectory() {
-            private java.util.List<ru.privatenull.pnauth.storage.AuthRecord> ask(String by, String value) {
+        return new AccountDirectory() {
+            private List<AuthRecord> ask(String by, String value) {
                 return central.accounts(by, value).toCompletableFuture()
-                    .orTimeout(5, java.util.concurrent.TimeUnit.SECONDS).join();
+                    .orTimeout(5, TimeUnit.SECONDS).join();
             }
 
             @Override
-            public Optional<ru.privatenull.pnauth.storage.AuthRecord> findByUniqueId(UUID uniqueId) {
+            public Optional<AuthRecord> findByUniqueId(UUID uniqueId) {
                 return ask("uuid", uniqueId.toString()).stream().findFirst();
             }
 
             @Override
-            public Optional<ru.privatenull.pnauth.storage.AuthRecord> findByUsername(String username) {
+            public Optional<AuthRecord> findByUsername(String username) {
                 return ask("name", username).stream().findFirst();
             }
 
             @Override
-            public java.util.List<ru.privatenull.pnauth.storage.AuthRecord> findByIp(String ip) {
+            public List<AuthRecord> findByIp(String ip) {
                 return ask("ip", ip);
             }
 
@@ -502,36 +512,36 @@ public class AuthService implements AuthApi {
     }
 
     /** Записи, которые должны видеть все прокси и боты. В режиме HUB вызовы ждут ответа: не из игрового потока. */
-    public ru.privatenull.pnauth.storage.AddonStore sharedData() {
+    public AddonStore sharedData() {
         var hub = state.addonDataAuthority;
         if (hub == null) {
             return state.repository;
         }
-        return new ru.privatenull.pnauth.storage.AddonStore() {
+        return new AddonStore() {
             @Override
             public Optional<String> findAddonData(String namespace, String owner, String key, long now) {
                 return hub.get(namespace, owner, key).toCompletableFuture()
-                    .orTimeout(3, java.util.concurrent.TimeUnit.SECONDS).join();
+                    .orTimeout(3, TimeUnit.SECONDS).join();
             }
 
             @Override
             public void putAddonData(String namespace, String owner, String key, String value, Long expiresAt,
                                      long now) {
                 hub.put(namespace, owner, key, value,
-                        expiresAt == null ? null : java.time.Duration.ofMillis(Math.max(1, expiresAt - now)))
-                    .toCompletableFuture().orTimeout(3, java.util.concurrent.TimeUnit.SECONDS).join();
+                        expiresAt == null ? null : Duration.ofMillis(Math.max(1, expiresAt - now)))
+                    .toCompletableFuture().orTimeout(3, TimeUnit.SECONDS).join();
             }
 
             @Override
             public boolean deleteAddonData(String namespace, String owner, String key) {
                 return hub.delete(namespace, owner, key).toCompletableFuture()
-                    .orTimeout(3, java.util.concurrent.TimeUnit.SECONDS).join();
+                    .orTimeout(3, TimeUnit.SECONDS).join();
             }
         };
     }
 
     /** Блокировки, общие для всех прокси. */
-    public ru.privatenull.pnauth.security.SharedLimits limits() {
+    public SharedLimits limits() {
         return state.limits;
     }
 

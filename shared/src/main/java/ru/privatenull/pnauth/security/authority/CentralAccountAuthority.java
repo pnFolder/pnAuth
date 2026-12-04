@@ -4,11 +4,14 @@ import ru.privatenull.pnauth.api.AdmissionDecision;
 
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import ru.privatenull.pnauth.storage.AuthRecord;
 
 public interface CentralAccountAuthority {
     /** Аккаунты без паролей и секретов; {@code by} — uuid, name или ip. */
-    default CompletionStage<java.util.List<ru.privatenull.pnauth.storage.AuthRecord>> accounts(String by, String value) {
-        return java.util.concurrent.CompletableFuture.completedFuture(java.util.List.of());
+    default CompletionStage<List<AuthRecord>> accounts(String by, String value) {
+        return CompletableFuture.completedFuture(List.of());
     }
 
     CompletionStage<CredentialDecision> unregister(UUID uniqueId, String password);

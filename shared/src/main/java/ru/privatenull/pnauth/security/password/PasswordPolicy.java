@@ -13,6 +13,10 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Set;
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import ru.privatenull.pnauth.config.settings.HttpSettings;
 
 /**
  * Проверяет пароль, который выбрал игрок, по {@link PasswordRules}. Длину проверяет {@code AuthSettings}.
@@ -35,7 +39,7 @@ public final class PasswordPolicy {
         "vfrcbv", "gfhjkm", "ghbdtn", "rfhfylfi", "qwertyu", "1234567890q", "987654321q", "loveyou", "lovely"
     );
 
-    private record ClientKey(ru.privatenull.pnauth.config.settings.HttpSettings settings, java.time.Duration connectTimeout) {
+    private record ClientKey(HttpSettings settings, Duration connectTimeout) {
     }
 
     private static volatile ClientKey clientKey;
@@ -148,7 +152,7 @@ public final class PasswordPolicy {
     }
 
     /** Результаты проверки утечек: SHA-1 пароля → сколько раз он встречался. Ответ сайта не меняется часто. */
-    private static final java.util.Map<String, Long> LEAKS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, Long> LEAKS = new ConcurrentHashMap<>();
 
     /** Сколько раз пароль встречался в утечках; -1, если сайт не ответил. */
     private static long leakCount(PasswordRules rules, String url, String hash) {
@@ -156,7 +160,7 @@ public final class PasswordPolicy {
         String suffix = hash.substring(5);
         try {
             HttpClient httpClient = client(rules);
-            java.time.Duration requestTimeout = httpClient.connectTimeout().orElse(rules.leakCheckTimeout());
+            Duration requestTimeout = httpClient.connectTimeout().orElse(rules.leakCheckTimeout());
             if (requestTimeout.compareTo(rules.leakCheckTimeout()) < 0) {
                 requestTimeout = rules.leakCheckTimeout();
             }
@@ -195,8 +199,8 @@ public final class PasswordPolicy {
     }
 
     private static HttpClient client(PasswordRules rules) {
-        ru.privatenull.pnauth.config.settings.HttpSettings http = ru.privatenull.pnauth.config.settings.HttpSettings.active();
-        java.time.Duration connectTimeout = http.proxyFor(ru.privatenull.pnauth.config.settings.HttpSettings.LEAK_CHECK).isPresent()
+        HttpSettings http = HttpSettings.active();
+        Duration connectTimeout = http.proxyFor(HttpSettings.LEAK_CHECK).isPresent()
             && http.connectTimeout().compareTo(rules.leakCheckTimeout()) > 0
             ? http.connectTimeout()
             : rules.leakCheckTimeout();
@@ -208,7 +212,7 @@ public final class PasswordPolicy {
         synchronized (PasswordPolicy.class) {
             current = client;
             if (current == null || !expected.equals(clientKey)) {
-                current = http.client(ru.privatenull.pnauth.config.settings.HttpSettings.LEAK_CHECK, null)
+                current = http.client(HttpSettings.LEAK_CHECK, null)
                     .connectTimeout(connectTimeout)
                     .build();
                 clientKey = expected;

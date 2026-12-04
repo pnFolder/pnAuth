@@ -43,6 +43,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
+import ru.privatenull.pnauth.display.model.BossBarOverlay;
+import ru.privatenull.pnauth.message.Messages;
 
 public class AuthDeadlines implements AutoCloseable {
     public static final String AUTH_BOSS_BAR_ID = "auth-timer";
@@ -107,7 +112,7 @@ public class AuthDeadlines implements AutoCloseable {
     private volatile LoginKicks kicks = LoginKicks.DEFAULTS;
     private volatile BiConsumer<UUID, Component> fallbackKick;
     /** Какой мессенджер подтверждает вход игрока: для текста кика. */
-    private final Map<UUID, String> services = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, String> services = new ConcurrentHashMap<>();
 
     /** Когда выгонять до входа: {@code config.yml → login.kick}. */
     public AuthDeadlines kicks(LoginKicks value) {
@@ -129,7 +134,7 @@ public class AuthDeadlines implements AutoCloseable {
             return;
         }
         Duration lockout = event.operation() == AuthOperation.TOTP_VERIFY ? kicks.totpLockout() : kicks.lockout();
-        kick(id, messages.text("kick.locked", Map.of(
+        kick(id, Messages.KICK.LOCKED.text(Map.of(
             "duration", messages.formats().duration(lockout),
             "seconds", Long.toString(lockout.toSeconds()))));
     }
@@ -169,7 +174,7 @@ public class AuthDeadlines implements AutoCloseable {
                 return;
             }
             String service = serviceName(auth, event.binding().providerId());
-            long total = Math.max(1L, Duration.between(java.time.Instant.now(), event.expiresAt()).toSeconds());
+            long total = Math.max(1L, Duration.between(Instant.now(), event.expiresAt()).toSeconds());
             long until = System.nanoTime() + Duration.ofSeconds(total).toNanos();
             cancel(id);
             ScreenAnimation.stop(id);
@@ -182,8 +187,8 @@ public class AuthDeadlines implements AutoCloseable {
                 environment.getDisplay().bossBar(id, AUTH_BOSS_BAR_ID, new BossBarOptions(
                     waitingText(service, total), 1F,
                     named(BossBarColor.class, style.color(), BossBarColor.PURPLE),
-                    named(ru.privatenull.pnauth.display.model.BossBarOverlay.class, style.overlay(),
-                        ru.privatenull.pnauth.display.model.BossBarOverlay.PROGRESS),
+                    named(BossBarOverlay.class, style.overlay(),
+                        BossBarOverlay.PROGRESS),
                     false, false, false, Duration.ZERO));
             }
             waitingTitle(id, style, service);
@@ -227,11 +232,11 @@ public class AuthDeadlines implements AutoCloseable {
         waiting.saidAt = System.nanoTime();
         String card = messages.steps().waiting(playerName(id), id, waiting.service, clock);
         say(id, card != null ? card
-            : messages.text("verification.still_waiting", Map.of("service", waiting.service)));
+            : Messages.VERIFICATION.STILL_WAITING.text(Map.of("service", waiting.service)));
     }
 
     private String waitingText(String service, long left) {
-        return messages.text("verification.bar", Map.of("service", service, "time", formatClock(left)));
+        return Messages.VERIFICATION.BAR.text(Map.of("service", service, "time", formatClock(left)));
     }
 
     private void waitingTitle(UUID id, StepsStyle.Waiting style, String service) {
@@ -265,8 +270,7 @@ public class AuthDeadlines implements AutoCloseable {
         }
         if ((denied && kicks.onDenied() || expired && kicks.onExpired())
                 && isPlayerOnline(id) && !auth.isAuthenticated(id)) {
-            kick(id, messages.text(denied ? "kick.denied" : "kick.expired",
-                Map.of("service", service != null ? service : "—")));
+            kick(id, (denied ? Messages.KICK.DENIED : Messages.KICK.EXPIRED).text(Map.of("service", service != null ? service : "—")));
             return;
         }
         synchronized (lock) {
@@ -283,8 +287,7 @@ public class AuthDeadlines implements AutoCloseable {
             if (card != null) {
                 say(id, card);
             }
-            say(id, messages.text(expired ? "verification.expired" : "verification.rejected",
-                Map.of("service", waiting.service)));
+            say(id, (expired ? Messages.VERIFICATION.EXPIRED : Messages.VERIFICATION.REJECTED).text(Map.of("service", waiting.service)));
         }
     }
 
@@ -439,15 +442,15 @@ public class AuthDeadlines implements AutoCloseable {
     }
 
     private AuthBossBarSettings stepBar() {
-        ru.privatenull.pnauth.message.StepsStyle.Bar bar = messages.steps().barStyle();
+        StepsStyle.Bar bar = messages.steps().barStyle();
         return new AuthBossBarSettings(bar.enabled(), named(BossBarColor.class, bar.color(), BossBarColor.BLUE),
-            named(ru.privatenull.pnauth.display.model.BossBarOverlay.class, bar.overlay(),
-                ru.privatenull.pnauth.display.model.BossBarOverlay.PROGRESS), bar.dynamicColor());
+            named(BossBarOverlay.class, bar.overlay(),
+                BossBarOverlay.PROGRESS), bar.dynamicColor());
     }
 
     private static <E extends Enum<E>> E named(Class<E> type, String name, E fallback) {
         try {
-            return name == null ? fallback : Enum.valueOf(type, name.trim().toUpperCase(java.util.Locale.ROOT));
+            return name == null ? fallback : Enum.valueOf(type, name.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException unknown) {
             return fallback;
         }
@@ -508,15 +511,12 @@ public class AuthDeadlines implements AutoCloseable {
         String actionKey = auth.status(id) == AuthStatus.UNREGISTERED
             ? "display.bossbar-register"
             : "display.bossbar-login";
-        return messages.text(
-            "display.bossbar",
-            Map.of(
+        return Messages.DISPLAY.BOSSBAR.text(Map.of(
                 "action", messages.text(actionKey),
                 "seconds", Long.toString(remainingSeconds),
                 "total", Long.toString(totalSeconds),
                 "time", formatClock(remainingSeconds)
-            )
-        );
+            ));
     }
 
     private static String formatClock(long totalSeconds) {
@@ -550,13 +550,13 @@ public class AuthDeadlines implements AutoCloseable {
                 ? messages.steps().chat(auth.status(id), playerName(id), id)
                 : null;
             String text = column != null ? column : urgent
-                ? messages.card("reminder.urgent", id, GhastCard.Mood.URGENT, Map.of())
+                ? Messages.REMINDER.URGENT.card(id, GhastCard.Mood.URGENT, Map.of())
                 : (messages.steps().enabled() || messages.views().showsCard(id) ? null : messages.text(key));
             if (text != null) {
                 sendChat(id, proxyPlayer, MessageComponents.deserialize(text, messages.format()));
             }
             if (settings.actionBarEnabled()) {
-                environment.getDisplay().actionBar(id, "auth-reminder", ActionBarOptions.once(messages.text("display.actionbar")));
+                environment.getDisplay().actionBar(id, "auth-reminder", ActionBarOptions.once(Messages.DISPLAY.ACTIONBAR.text()));
             }
             if (settings.titleEnabled() && !messages.steps().onScreen(id)) {
                 waitingScreen(id);
@@ -600,7 +600,7 @@ public class AuthDeadlines implements AutoCloseable {
                     NetworkProxy proxy = environment.getProxy();
                     NetworkPlayer player = proxy != null ? proxy.player(id) : null;
                     if (player != null) {
-                        player.disconnect(MessageComponents.deserialize(messages.text("kick.timeout"), messages.format()));
+                        player.disconnect(MessageComponents.deserialize(Messages.KICK.TIMEOUT.text(), messages.format()));
                     } else if (fallbackTimeout != null) {
                         fallbackTimeout.accept(id);
                     }

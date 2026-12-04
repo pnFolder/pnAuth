@@ -21,6 +21,8 @@ import java.util.concurrent.Executor;
 
 import ru.privatenull.pnauth.verification.bot.Banners;
 import ru.privatenull.pnauth.verification.bot.ChatBot.Button;
+import java.io.IOException;
+import ru.privatenull.pnauth.config.settings.HttpSettings;
 
 /** Несколько методов Telegram Bot API поверх HttpClient, без сторонних библиотек. */
 final class TelegramApi {
@@ -37,7 +39,7 @@ final class TelegramApi {
 
     TelegramApi(String apiUrl, String token, Executor executor) {
         this.base = apiUrl.replaceAll("/+$", "") + "/bot" + token + "/";
-        this.client = ru.privatenull.pnauth.config.settings.HttpSettings.active().client(ru.privatenull.pnauth.config.settings.HttpSettings.TELEGRAM, executor).build();
+        this.client = HttpSettings.active().client(HttpSettings.TELEGRAM, executor).build();
     }
 
     ObjectNode body() {
@@ -60,7 +62,7 @@ final class TelegramApi {
                     throw new IllegalStateException("Telegram " + method + ": " + node.path("description").asText(response.body()));
                 }
                 return node.path("result");
-            } catch (java.io.IOException error) {
+            } catch (IOException error) {
                 throw new IllegalStateException("Telegram " + method + ": bad response", error);
             }
         });

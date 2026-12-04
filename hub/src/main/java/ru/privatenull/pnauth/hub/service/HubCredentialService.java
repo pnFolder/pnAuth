@@ -39,6 +39,10 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import ru.privatenull.pnauth.security.AccountProtection;
 
 public class HubCredentialService {
     private static final long ADDON_PRUNE_INTERVAL_MILLIS = 60_000L;
@@ -225,8 +229,8 @@ public class HubCredentialService {
     }
 
     private boolean frozen(AuthRecord record) {
-        return repository.findAddonData(ru.privatenull.pnauth.security.AccountProtection.NAMESPACE,
-                record.uniqueId().toString(), ru.privatenull.pnauth.security.AccountProtection.FROZEN,
+        return repository.findAddonData(AccountProtection.NAMESPACE,
+                record.uniqueId().toString(), AccountProtection.FROZEN,
                 clock.millis()).isPresent();
     }
 
@@ -431,10 +435,10 @@ public class HubCredentialService {
         AuthRecord record = repository.findByUsername(safeLower(request.username)).orElse(null);
         if (record == null && !request.excluded) {
             int days = features.multiAccounts().recentDays();
-            java.util.List<AuthRecord> recent = recentFrom(request.ip, days);
+            List<AuthRecord> recent = recentFrom(request.ip, days);
             long registered = days == 0 ? repository.countRegisteredIp(request.ip) : recent.size();
             if (registered >= request.maxRegistered) {
-                java.util.List<String> names = !features.multiAccounts().showAccountNames() ? java.util.List.of()
+                List<String> names = !features.multiAccounts().showAccountNames() ? List.of()
                         : recent.stream().map(other -> other.realName() != null && !other.realName().isBlank()
                                 ? other.realName() : other.username()).toList();
                 return new AdmissionResult(false, false, "REGISTERED_IP_LIMIT", names, 0);
@@ -442,7 +446,7 @@ public class HubCredentialService {
         }
         if (record != null && settings.names().originalCase() && record.realName() != null
                 && !record.realName().isBlank() && !record.realName().equals(request.username)) {
-            return new AdmissionResult(false, false, "WRONG_NAME_CASE", java.util.List.of(record.realName()), 0);
+            return new AdmissionResult(false, false, "WRONG_NAME_CASE", List.of(record.realName()), 0);
         }
         // Заморозку ставят из бота в Hub: прокси о ней узнаёт здесь, в том числе для входа без пароля.
         if (record != null && frozen(record)) {
@@ -452,12 +456,12 @@ public class HubCredentialService {
                 passwordAttempts.lockedSecondsFrom(record.uniqueId(), request.ip),
                 codeAttempts.lockedSecondsFrom(record.uniqueId(), request.ip));
         if (locked > 0) {
-            return new AdmissionResult(false, false, "LOCKED_OUT", java.util.List.of(), locked);
+            return new AdmissionResult(false, false, "LOCKED_OUT", List.of(), locked);
         }
         return new AdmissionResult(true, record != null && record.premium() && features.premiumEnabled(), "ALLOWED");
     }
 
-    private java.util.List<AuthRecord> recentFrom(String ip, int days) {
+    private List<AuthRecord> recentFrom(String ip, int days) {
         long since = days == 0 ? Long.MIN_VALUE : clock.millis() - days * 86_400_000L;
         return repository.findByIp(ip).stream()
                 .filter(other -> ip != null && ip.equals(other.registeredIp()))
@@ -467,17 +471,17 @@ public class HubCredentialService {
     }
 
     /** Аккаунты для команд администратора на прокси: хеши паролей и секреты 2FA не отдаются. */
-    public java.util.Map<String, Object> accounts(java.util.Map<?, ?> request) {
+    public Map<String, Object> accounts(Map<?, ?> request) {
         String by = String.valueOf(request.get("by"));
         String value = String.valueOf(request.get("value"));
-        java.util.List<AuthRecord> found = switch (by) {
+        List<AuthRecord> found = switch (by) {
             case "uuid" -> repository.findByUniqueId(UUID.fromString(value)).stream().toList();
             case "name" -> repository.findByUsername(safeLower(value)).stream().toList();
             case "ip" -> repository.findByIp(value);
-            default -> java.util.List.of();
+            default -> List.of();
         };
-        return java.util.Map.of("accounts", found.stream().map(record -> {
-            java.util.Map<String, Object> account = new java.util.LinkedHashMap<>();
+        return Map.of("accounts", found.stream().map(record -> {
+            Map<String, Object> account = new LinkedHashMap<>();
             account.put("uniqueId", record.uniqueId().toString());
             account.put("username", record.username());
             account.put("realName", record.realName());
@@ -492,18 +496,18 @@ public class HubCredentialService {
         }).toList());
     }
 
-    public java.util.Map<String, String> addonClaim(java.util.Map<?, ?> request) {
+    public Map<String, String> addonClaim(Map<?, ?> request) {
         long now = clock.millis();
         long ttl = Long.parseLong(String.valueOf(request.get("ttl")));
-        return java.util.Map.of("holder", repository.claimAddonData(String.valueOf(request.get("namespace")),
+        return Map.of("holder", repository.claimAddonData(String.valueOf(request.get("namespace")),
             String.valueOf(request.get("owner")), String.valueOf(request.get("key")),
             String.valueOf(request.get("value")), now + ttl, now));
     }
 
-    public java.util.Map<String, String> addonRelease(java.util.Map<?, ?> request) {
+    public Map<String, String> addonRelease(Map<?, ?> request) {
         repository.releaseAddonData(String.valueOf(request.get("namespace")), String.valueOf(request.get("owner")),
             String.valueOf(request.get("key")), String.valueOf(request.get("value")), clock.millis());
-        return java.util.Map.of();
+        return Map.of();
     }
 
     public AddonValueResult addonGet(AddonKeyRequest request) {

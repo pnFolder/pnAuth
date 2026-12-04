@@ -19,8 +19,10 @@ import ru.privatenull.pnauth.hub.http.HubHttpServer;
 import ru.privatenull.pnauth.hub.service.HubEventBroker;
 import ru.privatenull.pnauth.hub.client.wire.HubEventWire;
 import ru.privatenull.pnauth.message.AuthMessages;
+import ru.privatenull.pnauth.message.Messages;
 import ru.privatenull.pnauth.message.ViewPreferences;
-import ru.privatenull.pnauth.platform.PnAuthBootstrap;
+import ru.privatenull.pnauth.platform.BackupSchedule;
+import ru.privatenull.pnauth.platform.BotStartup;
 import ru.privatenull.pnauth.security.totp.TotpService;
 import ru.privatenull.pnauth.service.AuthService;
 import ru.privatenull.pnauth.storage.AuthMigrationService;
@@ -41,6 +43,15 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
+import ru.privatenull.pnauth.config.settings.AuthSettings;
+import ru.privatenull.pnauth.config.settings.FeatureSettings;
+import ru.privatenull.pnauth.event.ClusterMessageEvent;
+import ru.privatenull.pnauth.flow.LoginHistory;
+import ru.privatenull.pnauth.storage.AuthBackupService;
 
 /**
  * Боты внутри Hub. Настройки и тексты те же, что у плагина, и лежат в папке {@code pnauth/} рядом с hub.yml.
@@ -52,7 +63,7 @@ public final class HubBots implements AutoCloseable {
     private final AuthConfig config;
     private final PnAuthConfiguration configuration;
     private final PnLogger logger;
-    private final ru.privatenull.pnauth.storage.AuthBackupService backups;
+    private final AuthBackupService backups;
     private final AutoCloseable backupTask;
     private final AuthService auth;
     private final AuthClusterCoordinator coordinator;
@@ -90,6 +101,7 @@ public final class HubBots implements AutoCloseable {
         this.auth = new AuthService(repository, config.security(), totp, config.features(), events,
             new DefaultAuthExtensionRegistry(), executor);
         AuthMessages messages = AuthMessagesYamlConfig.compose(config.locale(), config.texts(), config.messageFormat());
+        Messages.use(messages);
         messages.views(new ViewPreferences(repository));
         messages.formats(config.formats());
         auth.installMessages(messages);
@@ -99,10 +111,10 @@ public final class HubBots implements AutoCloseable {
             new AuthMigrationService(repository, auth::migrationWork), config.features(), config.security())
             .commands(config.commands());
         // Без этого боты не находят аккаунты по нику; заодно отсюда копии базы.
-        this.backups = new ru.privatenull.pnauth.storage.AuthBackupService(repository,
+        this.backups = new AuthBackupService(repository,
             folder.resolve(config.backup().folder()), Clock.systemUTC(), executor);
         commands.admin(repository, backups, executor);
-        this.backupTask = PnAuthBootstrap.scheduleBackups(backups, config.backup(), executor, logger);
+        this.backupTask = BackupSchedule.start(backups, config.backup(), executor, logger);
         BotNetwork network = new BotNetwork(repository, "hub", (target, playerId, payload) ->
             auth.publishClusterEvent(BotNetwork.CHANNEL, target, playerId, payload), Clock.systemUTC());
         this.players = new GamePlayers() {
@@ -127,22 +139,22 @@ public final class HubBots implements AutoCloseable {
                 return node.isPresent();
             }
         };
-        this.bots = PnAuthBootstrap.createBots(folder, scope, config, auth, messages, commands, players, logger,
+        this.bots = BotStartup.createBots(folder, scope, config, auth, messages, commands, players, logger,
             executor);
         // Игрок на прокси: туда уходит «привязка ждёт», оттуда приходят «подтвердить», «отменить», «отвязать».
         bots.forEach(bot -> bot.pendingListener((playerId, account) -> network.playerNode(playerId)
             .ifPresent(node -> network.forward(node, bot.id(), "pending", playerId, Map.of("account", account)))));
-        bots.forEach(bot -> bot.securityAcknowledge(id -> ru.privatenull.pnauth.flow.LoginHistory
+        bots.forEach(bot -> bot.securityAcknowledge(id -> LoginHistory
             .acknowledge(repository, id, System.currentTimeMillis())));
-        events.subscribe(ru.privatenull.pnauth.event.ClusterMessageEvent.class, event -> {
+        events.subscribe(ClusterMessageEvent.class, event -> {
             if (BotNetwork.CHANNEL.equals(event.channel()) && "hub".equals(event.targetNode())) {
                 executor.execute(() -> fromProxy(event.playerId(), event.payload()));
             }
         });
         bots.forEach(ChatBot::start);
-        executor.scheduleWithFixedDelay(() -> announce(repository), 0, 10, java.util.concurrent.TimeUnit.SECONDS);
+        executor.scheduleWithFixedDelay(() -> announce(repository), 0, 10, TimeUnit.SECONDS);
         logger.info("Боты Hub: " + (bots.isEmpty() ? "не настроены, см. " + folder.resolve("messengers.yml")
-            : bots.stream().map(ChatBot::displayName).collect(java.util.stream.Collectors.joining(", "))));
+            : bots.stream().map(ChatBot::displayName).collect(Collectors.joining(", "))));
     }
 
     /** Описывает запущенных ботов, чтобы прокси показали их в /link. Запись гаснет, если Hub выключен. */
@@ -203,19 +215,19 @@ public final class HubBots implements AutoCloseable {
         };
     }
 
-    public ru.privatenull.pnauth.storage.AuthBackupService backups() {
+    public AuthBackupService backups() {
         return backups;
     }
 
     /** Раз в 30 секунд перечитывает файлы: прокси получают правки сами, Hub не должен отставать от них. */
-    public void watchSecurity(java.util.function.BiConsumer<ru.privatenull.pnauth.config.settings.AuthSettings,
-        ru.privatenull.pnauth.config.settings.FeatureSettings> apply) {
-        var last = new java.util.concurrent.atomic.AtomicReference<>(
-            java.util.List.of(config.security(), config.features()));
+    public void watchSecurity(BiConsumer<AuthSettings,
+        FeatureSettings> apply) {
+        var last = new AtomicReference<>(
+            List.of(config.security(), config.features()));
         executor.scheduleWithFixedDelay(() -> {
             try {
                 AuthConfig fresh = configuration.reload();
-                var now = java.util.List.of(fresh.security(), fresh.features());
+                var now = List.of(fresh.security(), fresh.features());
                 if (!now.equals(last.getAndSet(now))) {
                     apply.accept(fresh.security(), fresh.features());
                     logger.info("Hub: правила паролей и входа перечитаны");
@@ -223,7 +235,7 @@ public final class HubBots implements AutoCloseable {
             } catch (Exception broken) {
                 logger.warning("Hub: настройки не перечитаны, действуют прежние: " + broken.getMessage());
             }
-        }, 30, 30, java.util.concurrent.TimeUnit.SECONDS);
+        }, 30, 30, TimeUnit.SECONDS);
     }
 
     /** Настройки из {@code pnauth/}: по ним Hub проверяет пароли. */

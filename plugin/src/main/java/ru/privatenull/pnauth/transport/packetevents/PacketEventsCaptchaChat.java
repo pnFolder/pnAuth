@@ -9,6 +9,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCh
 
 import java.util.UUID;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 
 /** Забирает сообщение чата, если оно оказалось ответом на капчу; дальше пакет не идёт. */
 public final class PacketEventsCaptchaChat implements AutoCloseable {
@@ -19,7 +20,7 @@ public final class PacketEventsCaptchaChat implements AutoCloseable {
     }
 
     /** @param muted кому чат запрещён: сообщение не уходит дальше (команды старых клиентов не трогаются) */
-    public PacketEventsCaptchaChat(BiPredicate<UUID, String> answer, java.util.function.Predicate<UUID> muted) {
+    public PacketEventsCaptchaChat(BiPredicate<UUID, String> answer, Predicate<UUID> muted) {
         this.listener = PacketEvents.getAPI().getEventManager().registerListener(new PacketListenerAbstract() {
             @Override
             public void onPacketReceive(PacketReceiveEvent event) {

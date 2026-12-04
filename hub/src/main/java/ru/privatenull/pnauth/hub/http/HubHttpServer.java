@@ -34,6 +34,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
+import ru.privatenull.pnauth.storage.AuthBackupService;
 
 public class HubHttpServer implements AutoCloseable {
     private static final int PER_PLAYER = 30;
@@ -101,7 +107,7 @@ public class HubHttpServer implements AutoCloseable {
     }
 
     /** {@code /pnauth backup} с прокси. */
-    public void serveBackups(ru.privatenull.pnauth.storage.AuthBackupService backups) {
+    public void serveBackups(AuthBackupService backups) {
         server.createContext("/api/v1/admin/backup", exchange -> secured(exchange, Map.class, request -> {
             String action = String.valueOf(request.get("action"));
             return switch (action) {
@@ -113,17 +119,17 @@ public class HubHttpServer implements AutoCloseable {
         }));
     }
 
-    private static Map<String, Object> describe(ru.privatenull.pnauth.storage.AuthBackupService.Backup backup) {
+    private static Map<String, Object> describe(AuthBackupService.Backup backup) {
         return Map.of("name", backup.name(), "createdAt", backup.createdAt().toEpochMilli(), "size", backup.size(),
             "accounts", backup.accounts());
     }
 
-    private static Map<String, Object> restore(ru.privatenull.pnauth.storage.AuthBackupService backups, String file) {
+    private static Map<String, Object> restore(AuthBackupService backups, String file) {
         try {
             var restored = backups.restore(file).join();
             return Map.of("status", "SUCCESS", "accounts", restored.accounts(), "skipped", restored.skipped(),
                 "addonRows", restored.addonRows());
-        } catch (java.util.concurrent.CompletionException failure) {
+        } catch (CompletionException failure) {
             if (failure.getCause() instanceof IllegalArgumentException) {
                 return Map.of("status", "NOT_FOUND");
             }
@@ -134,7 +140,7 @@ public class HubHttpServer implements AutoCloseable {
     /** Раздаёт прокси настройки: по имени клиента — набор файлов. */
     public void serveConfig(Function<String, ?> files) {
         server.createContext("/api/v1/config",
-            exchange -> securedFor(exchange, java.util.Map.class, (client, request) -> files.apply(client)));
+            exchange -> securedFor(exchange, Map.class, (client, request) -> files.apply(client)));
     }
 
     public void start() {
@@ -197,7 +203,7 @@ public class HubHttpServer implements AutoCloseable {
     }
 
     private <T, R> void securedFor(HttpExchange exchange, Class<T> type,
-                                   java.util.function.BiFunction<String, T, R> action) {
+                                   BiFunction<String, T, R> action) {
         try {
             if (!"POST".equals(exchange.getRequestMethod())) {
                 respond(exchange, 405, Map.of("error", "method_not_allowed"));
@@ -322,7 +328,7 @@ public class HubHttpServer implements AutoCloseable {
         for (String param : rawQuery.split("&")) {
             String[] pair = param.split("=", 2);
             if (pair.length == 2 && name.equals(pair[0])) {
-                return java.net.URLDecoder.decode(pair[1], java.nio.charset.StandardCharsets.UTF_8);
+                return URLDecoder.decode(pair[1], StandardCharsets.UTF_8);
             }
         }
         return null;
@@ -335,7 +341,7 @@ public class HubHttpServer implements AutoCloseable {
         executor.shutdownNow();
         try {
             // Начатый запрос не должен писать в базу, которую уже закрывают.
-            executor.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS);
+            executor.awaitTermination(2, TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }

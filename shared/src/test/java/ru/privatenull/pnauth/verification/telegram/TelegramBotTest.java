@@ -37,6 +37,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import ru.privatenull.pnauth.api.AdmissionDecision;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -165,7 +167,7 @@ class TelegramBotTest {
                 button(CHAT, "FZ:" + playerId);
                 waitFor(() -> lastText().contains("заморожен"));
                 assertTrue(service.protection().places(playerId).isEmpty());
-                assertEquals(ru.privatenull.pnauth.api.AdmissionDecision.Reason.FROZEN,
+                assertEquals(AdmissionDecision.Reason.FROZEN,
                     service.checkAdmission("Alex", "1.2.3.4", 0).join().reason());
                 button(CHAT + 1, "uf:" + playerId);
                 Thread.sleep(300);
@@ -290,7 +292,7 @@ class TelegramBotTest {
         return sent.isEmpty() ? "" : sent.get(sent.size() - 1).path("reply_markup").toString();
     }
 
-    private static void waitFor(java.util.function.BooleanSupplier condition) throws InterruptedException {
+    private static void waitFor(BooleanSupplier condition) throws InterruptedException {
         for (int i = 0; i < 100; i++) {
             try {
                 if (condition.getAsBoolean()) {

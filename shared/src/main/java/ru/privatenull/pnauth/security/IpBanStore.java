@@ -4,13 +4,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
 
 public class IpBanStore {
     private final Clock clock;
     private final Map<String, Long> bans = new ConcurrentHashMap<>();
 
     private SharedLimits shared;
-    private final java.util.Set<String> published = ConcurrentHashMap.newKeySet();
+    private final Set<String> published = ConcurrentHashMap.newKeySet();
 
     /** Делает баны общими для всех прокси. */
     public IpBanStore share(SharedLimits limits) {

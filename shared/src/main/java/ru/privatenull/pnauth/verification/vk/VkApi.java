@@ -19,6 +19,8 @@ import java.util.Map;
 import java.util.StringJoiner;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.io.IOException;
+import ru.privatenull.pnauth.config.settings.HttpSettings;
 
 /** Несколько методов VK API и Bots Long Poll поверх HttpClient, без сторонних библиотек. */
 final class VkApi {
@@ -32,7 +34,7 @@ final class VkApi {
         this.base = apiUrl.replaceAll("/+$", "") + "/";
         this.token = token;
         this.version = version;
-        this.client = ru.privatenull.pnauth.config.settings.HttpSettings.active().client(ru.privatenull.pnauth.config.settings.HttpSettings.VK, executor).build();
+        this.client = HttpSettings.active().client(HttpSettings.VK, executor).build();
     }
 
     ObjectMapper json() {
@@ -116,7 +118,7 @@ final class VkApi {
     private JsonNode read(String body, String method) {
         try {
             return json.readTree(body);
-        } catch (java.io.IOException error) {
+        } catch (IOException error) {
             throw new IllegalStateException("VK " + method + ": bad response", error);
         }
     }

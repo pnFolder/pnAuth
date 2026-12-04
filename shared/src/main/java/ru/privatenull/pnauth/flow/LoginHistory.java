@@ -28,6 +28,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
+import java.util.Locale;
+import ru.privatenull.pnauth.message.Messages;
 
 /**
  * Кто пытался войти в аккаунт: неверные пароли, неверные коды и отказы «Не я» в мессенджере.
@@ -237,7 +239,7 @@ public final class LoginHistory implements AutoCloseable {
         unseen.forEach(entry -> ips.add(entry.ip()));
         String shown = ips.size() <= 3 ? String.join(", ", ips)
             : String.join(", ", new ArrayList<>(ips).subList(0, 3)) + " +" + (ips.size() - 3);
-        String text = messages.text(messages.views().revealsSecurity(playerId) ? "security.alert" : "security.alert_hidden", Map.of(
+        String text = (messages.views().revealsSecurity(playerId) ? Messages.SECURITY.ALERT : Messages.SECURITY.ALERT_HIDDEN).text(Map.of(
             "count", Integer.toString(unseen.stream().mapToInt(Entry::count).sum()),
             "date", messages.formats().date(unseen.get(0).last()),
             "ip", shown));
@@ -247,21 +249,21 @@ public final class LoginHistory implements AutoCloseable {
     /** Строки для {@code /pnauth security}. */
     public static List<String> describe(List<Entry> entries, AuthMessages messages, boolean reveal) {
         if (entries.isEmpty()) {
-            return List.of(messages.text("security.empty"));
+            return List.of(Messages.SECURITY.EMPTY.text());
         }
         List<String> lines = new ArrayList<>();
-        lines.add(messages.text("security.header"));
+        lines.add(Messages.SECURITY.HEADER.text());
         for (Entry entry : entries.subList(0, Math.min(10, entries.size()))) {
             lines.add(messages.text((entry.seen() ? "security.line_seen" : "security.line") + (reveal ? "" : "_hidden"), Map.of(
                 "date", messages.formats().date(entry.last()),
                 "ip", entry.ip(),
                 "count", Integer.toString(entry.count()),
-                "what", messages.text("security." + entry.kind().name().toLowerCase(java.util.Locale.ROOT)))));
+                "what", messages.text("security." + entry.kind().name().toLowerCase(Locale.ROOT)))));
         }
         if (entries.stream().anyMatch(entry -> !entry.seen())) {
-            lines.add(messages.text("security.actions"));
+            lines.add(Messages.SECURITY.ACTIONS.text());
         }
-        lines.add(messages.text(reveal ? "security.conceal" : "security.reveal"));
+        lines.add((reveal ? Messages.SECURITY.CONCEAL : Messages.SECURITY.REVEAL).text());
         return lines;
     }
 

@@ -40,6 +40,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.nio.file.Files;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -170,8 +171,8 @@ class HubAddonIntegrationTest {
             }
             assertTrue(disabled.get());
             assertTrue(addonDirRef.get().endsWith(Path.of("addons", "twofa")));
-            assertTrue(java.nio.file.Files.exists(addonDirRef.get().resolve("config.yml")));
-            assertTrue(java.nio.file.Files.readString(addonDirRef.get().resolve("config.yml")).contains("bot-username"));
+            assertTrue(Files.exists(addonDirRef.get().resolve("config.yml")));
+            assertTrue(Files.readString(addonDirRef.get().resolve("config.yml")).contains("bot-username"));
         }
     }
 

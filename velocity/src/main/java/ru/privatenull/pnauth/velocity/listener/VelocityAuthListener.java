@@ -33,6 +33,10 @@ import ru.privatenull.pnauth.velocity.request.VelocityPreLoginRequest;
 import ru.privatenull.pnauth.velocity.request.VelocityServerRequest;
 
 import java.util.UUID;
+import com.velocitypowered.api.event.command.PlayerAvailableCommandsEvent;
+import ru.privatenull.pnauth.command.UiCommand;
+import ru.privatenull.pnauth.transport.packetevents.PacketEventsCaptchaChat;
+import ru.privatenull.pnauth.transport.packetevents.PacketEventsCaptchaMap;
 
 /**
  * Единый слушатель событий Velocity: прокси-поток входа, таймауты и платформенные диалоги.
@@ -72,13 +76,13 @@ public class VelocityAuthListener implements AutoCloseable {
             platform,
             new AuthUiMessages(messages)
         );
-        this.ui.mapView(new ru.privatenull.pnauth.transport.packetevents.PacketEventsCaptchaMap(
+        this.ui.mapView(new PacketEventsCaptchaMap(
             id -> proxy.getPlayer(id).orElse(null), true, platform.getModule().getLogger()));
         // Velocity отключает клиента, если отменить подписанное сообщение событием, поэтому ловим пакет.
         this.ui.connection(
             id -> proxy.getPlayer(id).map(player -> player.getRemoteAddress().getAddress().getHostAddress()).orElse(null),
             null);
-        this.ui.chatCapture(new ru.privatenull.pnauth.transport.packetevents.PacketEventsCaptchaChat(ui::answerFromChat,
+        this.ui.chatCapture(new PacketEventsCaptchaChat(ui::answerFromChat,
             id -> !flow.chatAllowed(id)));
         for (Player player : proxy.getAllPlayers()) {
             onlineIps.track(player.getUniqueId(), player.getRemoteAddress());
@@ -137,9 +141,9 @@ public class VelocityAuthListener implements AutoCloseable {
     }
 
     @Subscribe
-    public void onAvailableCommands(com.velocitypowered.api.event.command.PlayerAvailableCommandsEvent event) {
+    public void onAvailableCommands(PlayerAvailableCommandsEvent event) {
         event.getRootNode().getChildren()
-            .removeIf(node -> ru.privatenull.pnauth.command.UiCommand.NAME.equals(node.getName()));
+            .removeIf(node -> UiCommand.NAME.equals(node.getName()));
     }
 
     @Subscribe
@@ -147,7 +151,7 @@ public class VelocityAuthListener implements AutoCloseable {
         if (!(event.getCommandSource() instanceof Player player)) {
             return;
         }
-        if (ru.privatenull.pnauth.command.UiCommand.matches(event.getCommand())) {
+        if (UiCommand.matches(event.getCommand())) {
             return;
         }
         if (CommandRoots.isPasswordAuthenticationCommand(event.getCommand())

@@ -30,6 +30,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Predicate;
+import ru.privatenull.pnauth.command.CommandRoots;
+import ru.privatenull.pnauth.message.Messages;
 
 /**
  * Единая точка координации прокси-потока: pre-login, выбор начального сервера,
@@ -74,7 +76,7 @@ public final class ProxyAuthFlow {
         return auth.checkAdmission(request.getUsername(), request.getIp(), request.getOnlineFromIp())
             .handleAsync((decision, error) -> {
                 if (error != null) {
-                    request.deny(messages.text("access.database"));
+                    request.deny(Messages.ACCESS.DATABASE.text());
                 } else if (!decision.allowed()) {
                     request.deny(denialText(decision, request.getUsername()));
                 } else {
@@ -108,7 +110,7 @@ public final class ProxyAuthFlow {
             .handle((status, error) -> {
                 if (error != null) {
                     request.useServer(null);
-                    request.disconnect(messages.text("access.database"));
+                    request.disconnect(Messages.ACCESS.DATABASE.text());
                 } else if (auth.isAuthenticated(request.getUniqueId())) {
                     String backend = selectBackendServer(request.getVirtualHost());
                     request.useServer(backend != null ? backend : selectAuthServer());
@@ -133,7 +135,7 @@ public final class ProxyAuthFlow {
 
     public void command(CommandRequest request) {
         if (!allowCommand(request.getUniqueId(), request.getCommandLine())) {
-            request.deny(messages.text("access.blocked"));
+            request.deny(Messages.ACCESS.BLOCKED.text());
         }
     }
 
@@ -142,7 +144,7 @@ public final class ProxyAuthFlow {
             ? allowCommand(request.getUniqueId(), request.getMessage())
             : allowChat(request.getUniqueId());
         if (!allowed) {
-            request.deny(messages.text("access.blocked"));
+            request.deny(Messages.ACCESS.BLOCKED.text());
         }
     }
 
@@ -159,7 +161,7 @@ public final class ProxyAuthFlow {
             LinkRequirements requirements = links;
             if (requirements != null && !proxySettings.isAuthServer(serverName)
                 && !requirements.mayEnter(request.getUniqueId(), serverName)) {
-                request.deny(messages.text("link.required_server", Map.of("server", serverName)));
+                request.deny(Messages.LINK.REQUIRED_SERVER.text(Map.of("server", serverName)));
             }
             return;
         }
@@ -289,7 +291,7 @@ public final class ProxyAuthFlow {
             return false;
         }
         return auth.isAuthenticated(uniqueId) || accessSettings.unauthenticatedCommands().contains(root)
-            || ru.privatenull.pnauth.command.CommandRoots.CAPTCHA.equals(root);
+            || CommandRoots.CAPTCHA.equals(root);
     }
 
     private boolean allowChat(UUID uniqueId) {
@@ -315,37 +317,32 @@ public final class ProxyAuthFlow {
     }
 
     private String authServerMissingMessage() {
-        return messages.text(
-            "access.auth_server_missing",
-            Map.of("server", String.join(", ", proxySettings.authServers()))
-        );
+        return Messages.ACCESS.AUTH_SERVER_MISSING.text(Map.of("server", String.join(", ", proxySettings.authServers())));
     }
 
     /** Отказ по лимиту регистраций называет аккаунты с этого IP, чтобы игрок зашёл в свой. */
     /** Текст отказа для игрока. */
     public String denialText(AdmissionDecision decision, String username) {
         if (decision.reason() == AdmissionDecision.Reason.INVALID_NAME) {
-            return messages.text("access.invalid_name", Map.of("name", username != null ? username : ""));
+            return Messages.ACCESS.INVALID_NAME.text(Map.of("name", username != null ? username : ""));
         }
         if (decision.reason() == AdmissionDecision.Reason.WRONG_NAME_CASE && !decision.accounts().isEmpty()) {
-            return messages.text("access.wrong_name_case",
-                Map.of("name", username != null ? username : "", "correct_name", decision.accounts().get(0)));
+            return Messages.ACCESS.WRONG_NAME_CASE.text(Map.of("name", username != null ? username : "", "correct_name", decision.accounts().get(0)));
         }
         return denialText(decision);
     }
 
     private String denialText(AdmissionDecision decision) {
         if (decision.reason() == AdmissionDecision.Reason.REGISTERED_IP_LIMIT && !decision.accounts().isEmpty()) {
-            return messages.text("access.ip_registered_limit_accounts",
-                Map.of("accounts", MultiAccountAlerts.names(decision.accounts(), messages.formats())));
+            return Messages.ACCESS.IP_REGISTERED_LIMIT_ACCOUNTS.text(Map.of("accounts", MultiAccountAlerts.names(decision.accounts(), messages.formats())));
         }
         if (decision.reason() == AdmissionDecision.Reason.LOCKED_OUT) {
             long seconds = Math.max(1, decision.waitSeconds());
-            return messages.text("access.locked", Map.of("seconds", Long.toString(seconds),
+            return Messages.ACCESS.LOCKED.text(Map.of("seconds", Long.toString(seconds),
                 "duration", messages.formats().duration(seconds)));
         }
         if (decision.reason() == AdmissionDecision.Reason.REJOIN_DELAY) {
-            return messages.text("access.rejoin_delay", Map.of("seconds", Long.toString(Math.max(1, decision.waitSeconds()))));
+            return Messages.ACCESS.REJOIN_DELAY.text(Map.of("seconds", Long.toString(Math.max(1, decision.waitSeconds()))));
         }
         return messages.text(denialKey(decision.reason()));
     }

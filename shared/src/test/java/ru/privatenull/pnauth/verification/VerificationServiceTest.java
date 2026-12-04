@@ -32,6 +32,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import ru.privatenull.pnauth.event.UserAuthenticatedEvent;
+import ru.privatenull.pnauth.event.VerificationStartedEvent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -61,10 +63,10 @@ class VerificationServiceTest {
             CountDownLatch completedLatch = new CountDownLatch(1);
             CountDownLatch authenticatedLatch = new CountDownLatch(1);
 
-            service.events().subscribe(ru.privatenull.pnauth.event.VerificationStartedEvent.class, event ->
+            service.events().subscribe(VerificationStartedEvent.class, event ->
                     startedProviders.add(event.binding().providerId()));
-            service.events().subscribe(ru.privatenull.pnauth.event.UserAuthenticatedEvent.class, event -> {
-                if (event.cause() == ru.privatenull.pnauth.event.UserAuthenticatedEvent.Cause.PASSWORD) {
+            service.events().subscribe(UserAuthenticatedEvent.class, event -> {
+                if (event.cause() == UserAuthenticatedEvent.Cause.PASSWORD) {
                     authenticatedLatch.countDown();
                 }
             });

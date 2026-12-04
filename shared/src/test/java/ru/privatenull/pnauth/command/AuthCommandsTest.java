@@ -26,6 +26,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.nio.file.Files;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Predicate;
+import ru.privatenull.pnauth.api.AccessBlocks;
+import ru.privatenull.pnauth.api.AuthResult;
+import ru.privatenull.pnauth.config.ConfigLayout;
+import ru.privatenull.pnauth.config.settings.CommandSettings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -154,7 +163,7 @@ class AuthCommandsTest {
         AuthMessages messages = AuthMessages.load("en");
         AuthCommandService service = new AuthCommandService(api, messages);
         service.configFolder(dir);
-        java.nio.file.Files.writeString(dir.resolve("config.yml"), "locale: en\n");
+        Files.writeString(dir.resolve("config.yml"), "locale: en\n");
 
         assertEquals(List.of(messages.text("no-permission")), run(service, permission -> false, "config"));
         List<String> lines = run(service, permission -> true, "config");
@@ -162,11 +171,11 @@ class AuthCommandsTest {
         assertTrue(all.contains("config.yml") && all.contains("texts/login.yml") && all.contains("texts/discord.yml") && all.contains("limbo.yml"), all);
         assertTrue(!all.contains("paper.yml"), "paper.yml не показывается, пока его нет");
         assertEquals(messages.text("admin.files.line", Map.of("file", "config.yml",
-                "description", ru.privatenull.pnauth.config.ConfigLayout.FILES.get(0).description())), lines.get(1));
+                "description", ConfigLayout.FILES.get(0).description())), lines.get(1));
         assertTrue(lines.get(2).equals(messages.text("admin.files.missing", Map.of("file", "database.yml",
-                "description", ru.privatenull.pnauth.config.ConfigLayout.FILES.get(1).description()))), lines.get(2));
+                "description", ConfigLayout.FILES.get(1).description()))), lines.get(2));
 
-        java.nio.file.Files.writeString(dir.resolve("paper.yml"), "");
+        Files.writeString(dir.resolve("paper.yml"), "");
         assertTrue(String.join(" | ", run(service, permission -> true, "config")).contains("paper.yml"));
     }
 
@@ -176,9 +185,9 @@ class AuthCommandsTest {
                 AuthApi.class.getClassLoader(),
                 new Class<?>[]{AuthApi.class},
                 (proxy, method, args) -> "unlock".equals(method.getName())
-                    ? java.util.concurrent.CompletableFuture.completedFuture("Steve".equals(args[0])
-                        ? new ru.privatenull.pnauth.api.AccessBlocks(4, 0, 30)
-                        : ru.privatenull.pnauth.api.AccessBlocks.NONE)
+                    ? CompletableFuture.completedFuture("Steve".equals(args[0])
+                        ? new AccessBlocks(4, 0, 30)
+                        : AccessBlocks.NONE)
                     : null
         );
         AuthMessages messages = AuthMessages.load("en");
@@ -187,7 +196,7 @@ class AuthCommandsTest {
         assertEquals(List.of(messages.text("no-permission")), run(service, permission -> false, "unlock", "Steve"));
         String lifted = run(service, permission -> true, "unlock", "Steve").get(0);
         assertTrue(lifted.contains("rejoin 4 s") && lifted.contains("IP 30 s") && !lifted.contains("login"), lifted);
-        assertEquals(List.of(messages.text("admin.unlock.nothing", java.util.Map.of("target", "Alex"))),
+        assertEquals(List.of(messages.text("admin.unlock.nothing", Map.of("target", "Alex"))),
                 run(service, permission -> true, "unlock", "Alex"));
     }
 
@@ -196,19 +205,19 @@ class AuthCommandsTest {
         AuthApi api = (AuthApi) Proxy.newProxyInstance(
                 AuthApi.class.getClassLoader(),
                 new Class<?>[]{AuthApi.class},
-                (proxy, method, args) -> java.util.concurrent.CompletionStage.class.isAssignableFrom(method.getReturnType())
-                    ? java.util.concurrent.CompletableFuture.completedFuture(ru.privatenull.pnauth.api.AuthResult.SUCCESS)
+                (proxy, method, args) -> CompletionStage.class.isAssignableFrom(method.getReturnType())
+                    ? CompletableFuture.completedFuture(AuthResult.SUCCESS)
                     : method.getReturnType() == boolean.class ? Boolean.FALSE : null
         );
         AuthMessages messages = AuthMessages.load("en");
-        Map<String, ru.privatenull.pnauth.config.settings.CommandSettings.Command> commands = new LinkedHashMap<>();
-        commands.put("logout", new ru.privatenull.pnauth.config.settings.CommandSettings.Command(true, List.of("leave"),
-            java.time.Duration.ofSeconds(10), ""));
-        commands.put("unregister", new ru.privatenull.pnauth.config.settings.CommandSettings.Command(true, List.of(),
-            java.time.Duration.ZERO, "server.unregister"));
-        commands.put("status", new ru.privatenull.pnauth.config.settings.CommandSettings.Command(false, List.of(),
-            java.time.Duration.ZERO, ""));
-        ru.privatenull.pnauth.config.settings.CommandSettings settings = new ru.privatenull.pnauth.config.settings.CommandSettings(
+        Map<String, CommandSettings.Command> commands = new LinkedHashMap<>();
+        commands.put("logout", new CommandSettings.Command(true, List.of("leave"),
+            Duration.ofSeconds(10), ""));
+        commands.put("unregister", new CommandSettings.Command(true, List.of(),
+            Duration.ZERO, "server.unregister"));
+        commands.put("status", new CommandSettings.Command(false, List.of(),
+            Duration.ZERO, ""));
+        CommandSettings settings = new CommandSettings(
             commands, Map.of("bye", "logout", "login", "status", "web", "server web"));
         AuthCommandService service = new AuthCommandService(api, messages).commands(settings);
 
@@ -233,7 +242,7 @@ class AuthCommandsTest {
                 .toCompletableFuture().get();
     }
 
-    private static List<String> run(AuthCommandService service, java.util.function.Predicate<String> permissions,
+    private static List<String> run(AuthCommandService service, Predicate<String> permissions,
                                     String... args) throws Exception {
         return service.execute(new AuthCommandRequest(null, "CONSOLE", "pnauth", List.of(args), permissions))
                 .toCompletableFuture().get();

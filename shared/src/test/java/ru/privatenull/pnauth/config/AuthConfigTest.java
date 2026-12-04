@@ -29,12 +29,12 @@ class AuthConfigTest extends ConfigTestSupport {
         for (String invalid : List.of("locale: [broken", "locale: unknown-locale\n")) {
             Files.writeString(file, invalid);
             assertThrows(IOException.class, config::reload);
-            assertEquals("ru", config.document().getValue().locale);
+            assertEquals("ru", config.document().getValue().LOCALE);
             assertEquals(invalid, Files.readString(file));
         }
         Files.writeString(file, "locale: en\n");
         assertEquals("en", config.reload().locale());
-        assertEquals("en", config.document().getValue().locale);
+        assertEquals("en", config.document().getValue().LOCALE);
     }
 
     @Test
@@ -48,7 +48,7 @@ class AuthConfigTest extends ConfigTestSupport {
         config.load();
         Files.writeString(file, "locale: en\n");
         assertThrows(IOException.class, config::reload);
-        assertEquals("ru", config.document().getValue().locale);
+        assertEquals("ru", config.document().getValue().LOCALE);
     }
 
     @Test

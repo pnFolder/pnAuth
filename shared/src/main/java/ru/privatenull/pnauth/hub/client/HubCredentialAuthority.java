@@ -15,6 +15,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
+import java.util.List;
+import ru.privatenull.pnauth.api.AuthResult;
+import ru.privatenull.pnauth.api.DialogPreference;
+import ru.privatenull.pnauth.extension.AuthOperationRejectedException;
+import ru.privatenull.pnauth.service.core.Credentials;
+import ru.privatenull.pnauth.storage.AuthRecord;
 
 public class HubCredentialAuthority implements
         CredentialAuthority,
@@ -59,12 +65,12 @@ public class HubCredentialAuthority implements
             TotpSetup setup = value.setup();
             if (setup == null) {
                 var refusal = switch (value.status) {
-                    case "INVALID_CREDENTIALS" -> ru.privatenull.pnauth.api.AuthResult.INVALID_PASSWORD;
-                    case "LOCKED_OUT" -> ru.privatenull.pnauth.api.AuthResult.LOCKED_OUT;
-                    case "TOTP_ALREADY_ENABLED" -> ru.privatenull.pnauth.api.AuthResult.TOTP_ALREADY_ENABLED;
-                    default -> ru.privatenull.pnauth.api.AuthResult.OPERATION_DENIED;
+                    case "INVALID_CREDENTIALS" -> AuthResult.INVALID_PASSWORD;
+                    case "LOCKED_OUT" -> AuthResult.LOCKED_OUT;
+                    case "TOTP_ALREADY_ENABLED" -> AuthResult.TOTP_ALREADY_ENABLED;
+                    default -> AuthResult.OPERATION_DENIED;
                 };
-                throw new ru.privatenull.pnauth.extension.AuthOperationRejectedException(refusal,
+                throw new AuthOperationRejectedException(refusal,
                     "Hub refused TOTP setup: " + value.status);
             }
             return setup;
@@ -198,14 +204,14 @@ public class HubCredentialAuthority implements
     }
 
     @Override
-    public CompletionStage<java.util.List<ru.privatenull.pnauth.storage.AuthRecord>> accounts(String by, String value) {
-        return client.accounts(by, value).thenApply(found -> found.accounts == null ? java.util.List.of()
-            : found.accounts.stream().map(account -> new ru.privatenull.pnauth.storage.AuthRecord(
+    public CompletionStage<List<AuthRecord>> accounts(String by, String value) {
+        return client.accounts(by, value).thenApply(found -> found.accounts == null ? List.of()
+            : found.accounts.stream().map(account -> new AuthRecord(
                 UUID.fromString(account.uniqueId), account.username, account.realName,
-                ru.privatenull.pnauth.service.core.Credentials.REMOTE_PASSWORD, account.registeredAt,
+                Credentials.REMOTE_PASSWORD, account.registeredAt,
                 account.lastLoginAt, account.premium, account.registeredIp, account.lastIp,
-                account.totpEnabled ? ru.privatenull.pnauth.service.core.Credentials.REMOTE_MARKER : null,
-                ru.privatenull.pnauth.api.DialogPreference.valueOf(account.dialogPreference))).toList());
+                account.totpEnabled ? Credentials.REMOTE_MARKER : null,
+                DialogPreference.valueOf(account.dialogPreference))).toList());
     }
 
     @Override
@@ -221,7 +227,7 @@ public class HubCredentialAuthority implements
     }
 
     @Override
-    public java.util.concurrent.CompletionStage<Void> forgetSession(UUID uniqueId) {
+    public CompletionStage<Void> forgetSession(UUID uniqueId) {
         return client.forgetSession(uniqueId);
     }
 

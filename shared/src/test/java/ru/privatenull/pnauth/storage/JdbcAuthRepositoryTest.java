@@ -6,6 +6,7 @@ import ru.privatenull.pnauth.api.DialogPreference;
 
 import java.nio.file.Path;
 import java.util.UUID;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -55,7 +56,7 @@ class JdbcAuthRepositoryTest {
             // Expired entry disappears from get and entries, and prune removes it
             assertTrue(repository.findAddonData("twofa", playerOwner, "pending_code", 5_000L).isEmpty());
             assertEquals(
-                    java.util.Map.of("provider", "VK", "telegram_id", "123456"),
+                    Map.of("provider", "VK", "telegram_id", "123456"),
                     repository.findAddonEntries("twofa", playerOwner, 5_000L)
             );
             repository.pruneExpiredAddonData(5_000L);

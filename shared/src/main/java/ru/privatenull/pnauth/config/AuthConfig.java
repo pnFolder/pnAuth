@@ -39,6 +39,36 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import ru.privatenull.pnauth.cluster.BotLeader;
+import ru.privatenull.pnauth.config.settings.BackupSettings;
+import ru.privatenull.pnauth.config.settings.CaptchaImageSettings;
+import ru.privatenull.pnauth.config.settings.CaptchaProtection;
+import ru.privatenull.pnauth.config.settings.ClientCheck;
+import ru.privatenull.pnauth.config.settings.CommandSettings;
+import ru.privatenull.pnauth.config.settings.HttpSettings;
+import ru.privatenull.pnauth.config.settings.JournalSettings;
+import ru.privatenull.pnauth.config.settings.LimboForwarding;
+import ru.privatenull.pnauth.config.settings.LimboProcess;
+import ru.privatenull.pnauth.config.settings.LimboWorld;
+import ru.privatenull.pnauth.config.settings.LinkSettings;
+import ru.privatenull.pnauth.config.settings.LoginKicks;
+import ru.privatenull.pnauth.config.settings.MultiAccountSettings;
+import ru.privatenull.pnauth.config.settings.PasswordRules;
+import ru.privatenull.pnauth.config.settings.RejoinSettings;
+import ru.privatenull.pnauth.config.settings.SecurityAlertSettings;
+import ru.privatenull.pnauth.config.settings.SessionRules;
+import ru.privatenull.pnauth.flow.OnlinePresence;
+import ru.privatenull.pnauth.flow.ScreenPacing;
+import ru.privatenull.pnauth.message.DisplayFormats;
+import ru.privatenull.pnauth.message.GhastStyle;
+import ru.privatenull.pnauth.message.StepsStyle;
+import ru.privatenull.pnauth.security.password.PasswordHasher;
 
 public record AuthConfig(
     String locale,
@@ -51,23 +81,23 @@ public record AuthConfig(
     PaperSettings paper,
     MessageFormat messageFormat,
     ClusterSettings cluster,
-    ru.privatenull.pnauth.config.settings.BackupSettings backup,
-    ru.privatenull.pnauth.message.DisplayFormats formats,
-    ru.privatenull.pnauth.config.settings.CommandSettings commands,
-    ru.privatenull.pnauth.config.settings.LinkSettings links,
-    ru.privatenull.pnauth.config.settings.JournalSettings journal,
+    BackupSettings backup,
+    DisplayFormats formats,
+    CommandSettings commands,
+    LinkSettings links,
+    JournalSettings journal,
     Map<String, Object> texts,
-    ru.privatenull.pnauth.config.settings.HttpSettings http,
-    ru.privatenull.pnauth.config.files.MessengersFile messengers,
-    ru.privatenull.pnauth.config.settings.SecurityAlertSettings securityAlerts,
+    HttpSettings http,
+    MessengersFile messengers,
+    SecurityAlertSettings securityAlerts,
     boolean singleSession,
-    ru.privatenull.pnauth.config.settings.LoginKicks loginKicks
+    LoginKicks loginKicks
 ) {
     /** Тексты из папки texts/: ключ в kebab-case → текст. Настройки ботов — {@link #messengers()}. */
     public AuthConfig {
-        texts = texts == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(texts));
-        messengers = messengers == null ? new ru.privatenull.pnauth.config.files.MessengersFile() : messengers;
-        loginKicks = loginKicks == null ? ru.privatenull.pnauth.config.settings.LoginKicks.DEFAULTS : loginKicks;
+        texts = texts == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(texts));
+        messengers = messengers == null ? new MessengersFile() : messengers;
+        loginKicks = loginKicks == null ? LoginKicks.DEFAULTS : loginKicks;
     }
 
     public record StorageConfig(String url, String username, String password) {
@@ -86,34 +116,34 @@ public record AuthConfig(
         LoginMethodsFile methods = or(yaml.methods, LoginMethodsFile::new);
         LimboFile limbo = or(yaml.limbo, LimboFile::new);
         PaperFile paper = or(yaml.paper, PaperFile::new);
-        MainFile.Login login = or(main.login, MainFile.Login::new);
-        MainFile.BeforeLogin beforeLogin = or(main.beforeLogin, MainFile.BeforeLogin::new);
-        MainFile.Interface ui = or(main.ui, MainFile.Interface::new);
-        MainFile.Dialogs dialogs = or(ui.dialogs, MainFile.Dialogs::new);
-        MainFile.BossBar bossbar = or(ui.bossbar, MainFile.BossBar::new);
-        SecurityFile.Password password = or(security.password, SecurityFile.Password::new);
-        SecurityFile.Leaks leaks = or(password.leaks, SecurityFile.Leaks::new);
-        SecurityFile.Attempts attempts = or(security.attempts, SecurityFile.Attempts::new);
-        SecurityFile.RejoinDelay rejoin = or(security.rejoinDelay, SecurityFile.RejoinDelay::new);
-        SecurityFile.Nickname nickname = or(security.nickname, SecurityFile.Nickname::new);
-        SecurityFile.AccountsPerIp accounts = or(security.accountsPerIp, SecurityFile.AccountsPerIp::new);
-        SecurityFile.Alerts alerts = or(accounts.alerts, SecurityFile.Alerts::new);
-        SecurityFile.Hashing hashing = or(security.hashing, SecurityFile.Hashing::new);
-        SecurityFile.Argon2 argon2 = or(hashing.argon2, SecurityFile.Argon2::new);
-        LoginMethodsFile.Session session = or(methods.session, LoginMethodsFile.Session::new);
-        LoginMethodsFile.Premium premium = or(methods.premium, LoginMethodsFile.Premium::new);
-        LoginMethodsFile.Totp totp = or(methods.totp, LoginMethodsFile.Totp::new);
-        LoginMethodsFile.Captcha captcha = or(methods.captcha, LoginMethodsFile.Captcha::new);
-        LoginMethodsFile.Protection protection = or(captcha.protection, LoginMethodsFile.Protection::new);
-        LoginMethodsFile.MapCaptcha mapCaptcha = or(captcha.map, LoginMethodsFile.MapCaptcha::new);
-        LoginMethodsFile.ChatCaptcha chatCaptcha = or(captcha.chat, LoginMethodsFile.ChatCaptcha::new);
-        PaperFile.Point waiting = or(paper.waitingPoint, PaperFile.Point::new);
-        PaperFile.AfterLogin afterLogin = or(paper.afterLogin, PaperFile.AfterLogin::new);
-        PaperFile.Block block = or(paper.block, PaperFile.Block::new);
+        MainFile.Login login = or(main.LOGIN, MainFile.Login::new);
+        MainFile.BeforeLogin beforeLogin = or(main.BEFORE_LOGIN, MainFile.BeforeLogin::new);
+        MainFile.Interface ui = or(main.INTERFACE, MainFile.Interface::new);
+        MainFile.Dialogs dialogs = or(ui.DIALOGS, MainFile.Dialogs::new);
+        MainFile.BossBar bossbar = or(ui.BOSSBAR, MainFile.BossBar::new);
+        SecurityFile.Password password = or(security.PASSWORD, SecurityFile.Password::new);
+        SecurityFile.Leaks leaks = or(password.LEAKS, SecurityFile.Leaks::new);
+        SecurityFile.Attempts attempts = or(security.ATTEMPTS, SecurityFile.Attempts::new);
+        SecurityFile.RejoinDelay rejoin = or(security.REJOIN_DELAY, SecurityFile.RejoinDelay::new);
+        SecurityFile.Nickname nickname = or(security.NICKNAME, SecurityFile.Nickname::new);
+        SecurityFile.AccountsPerIp accounts = or(security.ACCOUNTS_PER_IP, SecurityFile.AccountsPerIp::new);
+        SecurityFile.Alerts alerts = or(accounts.ALERTS, SecurityFile.Alerts::new);
+        SecurityFile.Hashing hashing = or(security.HASHING, SecurityFile.Hashing::new);
+        SecurityFile.Argon2 argon2 = or(hashing.ARGON2, SecurityFile.Argon2::new);
+        LoginMethodsFile.Session session = or(methods.SESSION, LoginMethodsFile.Session::new);
+        LoginMethodsFile.Premium premium = or(methods.PREMIUM, LoginMethodsFile.Premium::new);
+        LoginMethodsFile.Totp totp = or(methods.TOTP, LoginMethodsFile.Totp::new);
+        LoginMethodsFile.Captcha captcha = or(methods.CAPTCHA, LoginMethodsFile.Captcha::new);
+        LoginMethodsFile.Protection protection = or(captcha.PROTECTION, LoginMethodsFile.Protection::new);
+        LoginMethodsFile.MapCaptcha mapCaptcha = or(captcha.MAP, LoginMethodsFile.MapCaptcha::new);
+        LoginMethodsFile.ChatCaptcha chatCaptcha = or(captcha.CHAT, LoginMethodsFile.ChatCaptcha::new);
+        PaperFile.Point waiting = or(paper.WAITING_POINT, PaperFile.Point::new);
+        PaperFile.AfterLogin afterLogin = or(paper.AFTER_LOGIN, PaperFile.AfterLogin::new);
+        PaperFile.Block block = or(paper.BLOCK, PaperFile.Block::new);
         migrateLegacyPicoLimboSource(limbo);
 
-        List<ParsedServerTarget> authTargets = serverTargets(servers.auth, "servers.yml → auth", true, true, limbo);
-        List<ParsedServerTarget> backendTargets = serverTargets(servers.backend, "servers.yml → backend", false, false, limbo);
+        List<ParsedServerTarget> authTargets = serverTargets(servers.AUTH, "servers.yml → auth", true, true, limbo);
+        List<ParsedServerTarget> backendTargets = serverTargets(servers.BACKEND, "servers.yml → backend", false, false, limbo);
 
         Set<String> authNames = new HashSet<>();
         for (ParsedServerTarget target : authTargets) {
@@ -145,246 +175,246 @@ public record AuthConfig(
         }
         int defaultServerLimit = 100;
         if (!serverLimits.isEmpty()) {
-            defaultServerLimit = java.util.Collections.max(serverLimits.values());
+            defaultServerLimit = Collections.max(serverLimits.values());
         }
 
         AuthSettings defaults = AuthSettings.defaults();
-        ru.privatenull.pnauth.flow.ScreenPacing.configure(time(ui.checkingTime), time(ui.welcomeTime),
-            time(ui.errorTime));
-        ru.privatenull.pnauth.flow.OnlinePresence.timeout(time(
-            or(or(yaml.network, ru.privatenull.pnauth.config.files.NetworkFile::new).cluster,
-                ru.privatenull.pnauth.config.files.NetworkFile.Cluster::new).sessionTimeout));
-        var network = or(or(yaml.network, ru.privatenull.pnauth.config.files.NetworkFile::new).cluster,
-            ru.privatenull.pnauth.config.files.NetworkFile.Cluster::new);
-        ru.privatenull.pnauth.config.HubConfigSync.interval(time(
-            or(network.hub, ru.privatenull.pnauth.config.files.NetworkFile.Hub::new).checkEvery));
-        ru.privatenull.pnauth.cluster.BotLeader.configure(time(network.botLease), network.botNode);
-        ru.privatenull.pnauth.flow.ScreenPacing.motion(time(ui.fadeTime), time(ui.animationTime));
-        ru.privatenull.pnauth.security.password.PasswordHasher.parallelism(hashing.maxParallel);
+        ScreenPacing.configure(time(ui.CHECKING_TIME), time(ui.WELCOME_TIME),
+            time(ui.ERROR_TIME));
+        OnlinePresence.timeout(time(
+            or(or(yaml.network, NetworkFile::new).CLUSTER,
+                NetworkFile.Cluster::new).SESSION_TIMEOUT));
+        var network = or(or(yaml.network, NetworkFile::new).CLUSTER,
+            NetworkFile.Cluster::new);
+        HubConfigSync.interval(time(
+            or(network.HUB, NetworkFile.Hub::new).CHECK_EVERY));
+        BotLeader.configure(time(network.BOT_LEASE), network.BOT_NODE);
+        ScreenPacing.motion(time(ui.FADE_TIME), time(ui.ANIMATION_TIME));
+        PasswordHasher.parallelism(hashing.MAX_PARALLEL);
         AuthSettings authSettings = new AuthSettings(
-            password.minLength,
-            password.maxLength,
-            attempts.max,
-            time(attempts.lockout),
-            hashing.pbkdf2Iterations,
-            nickname.pattern,
-            enumValue(hashing.algorithm, defaults.hashAlgorithm()),
-            hashing.bcryptCost,
-            argon2.iterations,
-            argon2.memoryKb,
-            argon2.parallelism,
-            new ru.privatenull.pnauth.config.settings.PasswordRules(
-                password.forbidUsername,
-                password.forbidCommon,
-                password.forbiddenWords,
-                leaks.checkOnRegister,
-                leaks.url,
-                max(time(leaks.timeout), Duration.ofMillis(500)),
-                password.forbidOnlyDigits,
-                password.minDigits,
-                password.minLetters,
-                leaks.minCount,
-                leaks.cacheSize,
-                leaks.warnOnLogin,
-                leaks.fallbackUrl)
-        ).withRejoin(ru.privatenull.pnauth.config.settings.RejoinSettings.ofSeconds(
-            (int) time(rejoin.afterFailedLogin).toSeconds(), (int) time(rejoin.afterPlay).toSeconds()))
-            .withNames(new AuthSettings.NameRules(nickname.checkOnJoin, nickname.requireOriginalCase));
+            password.MIN_LENGTH,
+            password.MAX_LENGTH,
+            attempts.MAX,
+            time(attempts.LOCKOUT),
+            hashing.PBKDF2_ITERATIONS,
+            nickname.PATTERN,
+            enumValue(hashing.ALGORITHM, defaults.hashAlgorithm()),
+            hashing.BCRYPT_COST,
+            argon2.ITERATIONS,
+            argon2.MEMORY_KB,
+            argon2.PARALLELISM,
+            new PasswordRules(
+                password.FORBID_USERNAME,
+                password.FORBID_COMMON,
+                password.FORBIDDEN_WORDS,
+                leaks.CHECK_ON_REGISTER,
+                leaks.URL,
+                max(time(leaks.TIMEOUT), Duration.ofMillis(500)),
+                password.FORBID_ONLY_DIGITS,
+                password.MIN_DIGITS,
+                password.MIN_LETTERS,
+                leaks.MIN_COUNT,
+                leaks.CACHE_SIZE,
+                leaks.WARN_ON_LOGIN,
+                leaks.FALLBACK_URL)
+        ).withRejoin(RejoinSettings.ofSeconds(
+            (int) time(rejoin.AFTER_FAILED_LOGIN).toSeconds(), (int) time(rejoin.AFTER_PLAY).toSeconds()))
+            .withNames(new AuthSettings.NameRules(nickname.CHECK_ON_JOIN, nickname.REQUIRE_ORIGINAL_CASE));
 
         List<String> authServerNames = authTargets.stream().map(ParsedServerTarget::name).toList();
         List<String> backendServerNames = backendTargets.stream().map(ParsedServerTarget::name).toList();
 
-        ru.privatenull.pnauth.config.settings.CommandSettings commandSettings = commands(yaml.commands, login);
+        CommandSettings commandSettings = commands(yaml.commands, login);
         return new AuthConfig(
-            locale(main.locale),
+            locale(main.LOCALE),
             storage(database, configFile, fallbackJdbcUrl),
             authSettings,
             new ProxySettings(
-                servers.requireAuthBeforeServer,
+                servers.REQUIRE_AUTH_BEFORE_SERVER,
                 authServerNames,
                 backendServerNames,
-                lowerCaseKeys(servers.forcedHosts),
-                enumValue(servers.balancer, ServerBalancerMode.LEAST_PLAYERS),
+                lowerCaseKeys(servers.FORCED_HOSTS),
+                enumValue(servers.BALANCER, ServerBalancerMode.LEAST_PLAYERS),
                 defaultServerLimit,
                 serverLimits,
                 serverTypes
-            ).withOwnRefusal("PNAUTH".equalsIgnoreCase(String.valueOf(servers.refusalMessage).trim())),
+            ).withOwnRefusal("PNAUTH".equalsIgnoreCase(String.valueOf(servers.REFUSAL_MESSAGE).trim())),
             new AccessSettings(
-                beforeLogin.blockChat,
-                beforeLogin.blockMovement,
-                allowedBeforeLogin(beforeLogin.allowedCommands, commandSettings)
+                beforeLogin.BLOCK_CHAT,
+                beforeLogin.BLOCK_MOVEMENT,
+                allowedBeforeLogin(beforeLogin.ALLOWED_COMMANDS, commandSettings)
             ),
             new FeatureSettings(
-                premium.enabled,
-                session.enabled,
-                time(session.lifetime),
-                time(login.timeout),
-                time(login.remindEvery),
-                attempts.ipBan,
-                time(attempts.ipBanTime),
-                accounts.maxOnline,
-                accounts.maxRegistered,
-                accounts.ignoreIps != null ? Set.copyOf(accounts.ignoreIps) : Set.of(),
-                totp.enabled,
-                totp.maxAttempts,
-                time(totp.lockout),
-                time(totp.setupTime),
-                totp.issuer,
-                totp.recoveryCodes,
-                password.repeatOnRegister,
+                premium.ENABLED,
+                session.ENABLED,
+                time(session.LIFETIME),
+                time(login.TIMEOUT),
+                time(login.REMIND_EVERY),
+                attempts.IP_BAN,
+                time(attempts.IP_BAN_TIME),
+                accounts.MAX_ONLINE,
+                accounts.MAX_REGISTERED,
+                accounts.IGNORE_IPS != null ? Set.copyOf(accounts.IGNORE_IPS) : Set.of(),
+                totp.ENABLED,
+                totp.MAX_ATTEMPTS,
+                time(totp.LOCKOUT),
+                time(totp.SETUP_TIME),
+                totp.ISSUER,
+                totp.RECOVERY_CODES,
+                password.REPEAT_ON_REGISTER,
                 new DialogSettings(
-                    dialogs.enabled,
-                    dialogs.fallbackToCommands,
-                    dialogs.allowPlayerPreference,
-                    dialogs.minClientProtocol,
-                    dialogs.reopenOnFailure
+                    dialogs.ENABLED,
+                    dialogs.FALLBACK_TO_COMMANDS,
+                    dialogs.ALLOW_PLAYER_PREFERENCE,
+                    dialogs.MIN_CLIENT_PROTOCOL,
+                    dialogs.REOPEN_ON_FAILURE
                 ),
                 new CaptchaSettings(
-                    captcha.enabled,
-                    time(captcha.answerTime),
-                    chatCaptcha.tasks,
-                    chatCaptcha.styles,
-                    captcha.modes,
-                    new ru.privatenull.pnauth.config.settings.CaptchaImageSettings(
-                        mapCaptcha.tasks,
-                        mapCaptcha.minLength,
-                        mapCaptcha.maxLength,
-                        mapCaptcha.alphabet,
-                        mapCaptcha.effects,
-                        mapCaptcha.randomEffects
+                    captcha.ENABLED,
+                    time(captcha.ANSWER_TIME),
+                    chatCaptcha.TASKS,
+                    chatCaptcha.STYLES,
+                    captcha.MODES,
+                    new CaptchaImageSettings(
+                        mapCaptcha.TASKS,
+                        mapCaptcha.MIN_LENGTH,
+                        mapCaptcha.MAX_LENGTH,
+                        mapCaptcha.ALPHABET,
+                        mapCaptcha.EFFECTS,
+                        mapCaptcha.RANDOM_EFFECTS
                     ),
-                    new ru.privatenull.pnauth.config.settings.CaptchaProtection(
-                        protection.enabled,
-                        protection.maxFailures,
-                        time(protection.window),
-                        durations(protection.blockTimes, "login-methods.yml → captcha.protection.block-times"),
-                        time(protection.forgetAfter),
-                        protection.freeRerolls,
-                        protection.ignoreIps != null ? Set.copyOf(protection.ignoreIps) : Set.of()
+                    new CaptchaProtection(
+                        protection.ENABLED,
+                        protection.MAX_FAILURES,
+                        time(protection.WINDOW),
+                        durations(protection.BLOCK_TIMES, "login-methods.yml → captcha.protection.block-times"),
+                        time(protection.FORGET_AFTER),
+                        protection.FREE_REROLLS,
+                        protection.IGNORE_IPS != null ? Set.copyOf(protection.IGNORE_IPS) : Set.of()
                     )
                 ),
-                ui.title,
-                ui.actionbar,
+                ui.TITLE,
+                ui.ACTIONBAR,
                 new AuthBossBarSettings(
-                    bossbar.enabled,
-                    enumValue(bossbar.color, BossBarColor.GREEN),
-                    enumValue(bossbar.overlay, BossBarOverlay.PROGRESS),
-                    bossbar.dynamicColor
+                    bossbar.ENABLED,
+                    enumValue(bossbar.COLOR, BossBarColor.GREEN),
+                    enumValue(bossbar.OVERLAY, BossBarOverlay.PROGRESS),
+                    bossbar.DYNAMIC_COLOR
                 ),
-                new ru.privatenull.pnauth.config.settings.MultiAccountSettings(
-                    accounts.showNames,
-                    alerts.enabled,
-                    alerts.from,
-                    alerts.onRegister,
-                    alerts.onRefused,
-                    accounts.recentDays
+                new MultiAccountSettings(
+                    accounts.SHOW_NAMES,
+                    alerts.ENABLED,
+                    alerts.FROM,
+                    alerts.ON_REGISTER,
+                    alerts.ON_REFUSED,
+                    accounts.RECENT_DAYS
                 )
-            ).withSessionRules(new ru.privatenull.pnauth.config.settings.SessionRules(
-                session.ignoreIps != null ? Set.copyOf(session.ignoreIps) : Set.of(),
-                time(login.registerTimeout),
-                clientCheck(or(session.client, LoginMethodsFile.Client::new)))),
+            ).withSessionRules(new SessionRules(
+                session.IGNORE_IPS != null ? Set.copyOf(session.IGNORE_IPS) : Set.of(),
+                time(login.REGISTER_TIMEOUT),
+                clientCheck(or(session.CLIENT, LoginMethodsFile.Client::new)))),
             new LimboSettings(
-                limbo.provider,
-                limbo.enabled,
-                limbo.serverName,
-                limbo.host,
-                limbo.port,
-                limbo.autoDownload,
-                limbo.downloadBaseUrl,
-                limbo.downloadSha256,
-                new ru.privatenull.pnauth.config.settings.LimboWorld(
-                    limbo.world.dimension,
-                    limbo.world.schematic,
-                    limbo.world.spawn.x,
-                    limbo.world.spawn.y,
-                    limbo.world.spawn.z,
-                    limbo.world.spawn.yaw,
-                    limbo.world.spawn.pitch,
-                    limbo.world.gameMode,
-                    limbo.world.allowFlight,
-                    limbo.world.reducedDebugInfo,
-                    limbo.world.viewDistance,
-                    limbo.world.time,
-                    limbo.world.lockTime
+                limbo.PROVIDER,
+                limbo.ENABLED,
+                limbo.SERVER_NAME,
+                limbo.HOST,
+                limbo.PORT,
+                limbo.AUTO_DOWNLOAD,
+                limbo.DOWNLOAD_BASE_URL,
+                limbo.DOWNLOAD_SHA256,
+                new LimboWorld(
+                    limbo.WORLD.DIMENSION,
+                    limbo.WORLD.SCHEMATIC,
+                    limbo.WORLD.SPAWN.X,
+                    limbo.WORLD.SPAWN.Y,
+                    limbo.WORLD.SPAWN.Z,
+                    limbo.WORLD.SPAWN.YAW,
+                    limbo.WORLD.SPAWN.PITCH,
+                    limbo.WORLD.GAME_MODE,
+                    limbo.WORLD.ALLOW_FLIGHT,
+                    limbo.WORLD.REDUCED_DEBUG_INFO,
+                    limbo.WORLD.VIEW_DISTANCE,
+                    limbo.WORLD.TIME,
+                    limbo.WORLD.LOCK_TIME
                 ),
-                ru.privatenull.pnauth.config.settings.LimboForwarding.of(
-                    limbo.forwarding.mode, SecretResolver.resolve(limbo.forwarding.secret),
-                    limbo.forwarding.tokens == null ? null : limbo.forwarding.tokens.stream().map(SecretResolver::resolve).toList()),
-                limbo.customToml,
-                new ru.privatenull.pnauth.config.settings.LimboProcess(
-                    limbo.version, limbo.java, limbo.memoryMb, limbo.jvmFlags, limbo.acceptEula, limbo.weather)
+                LimboForwarding.of(
+                    limbo.FORWARDING.MODE, SecretResolver.resolve(limbo.FORWARDING.SECRET),
+                    limbo.FORWARDING.TOKENS == null ? null : limbo.FORWARDING.TOKENS.stream().map(SecretResolver::resolve).toList()),
+                limbo.CUSTOM_TOML,
+                new LimboProcess(
+                    limbo.VERSION, limbo.JAVA, limbo.MEMORY_MB, limbo.JVM_FLAGS, limbo.ACCEPT_EULA, limbo.WEATHER)
             ),
             new PaperSettings(
-                waiting.enabled,
-                waiting.world,
-                waiting.x,
-                waiting.y,
-                waiting.z,
-                waiting.yaw,
-                waiting.pitch,
-                enumValue(afterLogin.destination, PaperSettings.SuccessDestination.ORIGINAL),
-                afterLogin.world,
-                afterLogin.x,
-                afterLogin.y,
-                afterLogin.z,
-                afterLogin.yaw,
-                afterLogin.pitch,
-                time(afterLogin.delay).toMillis(),
-                block.movement,
-                block.chat,
-                block.commands,
-                block.interaction,
-                block.breaking,
-                block.placing,
-                block.inventory
+                waiting.ENABLED,
+                waiting.WORLD,
+                waiting.X,
+                waiting.Y,
+                waiting.Z,
+                waiting.YAW,
+                waiting.PITCH,
+                enumValue(afterLogin.DESTINATION, PaperSettings.SuccessDestination.ORIGINAL),
+                afterLogin.WORLD,
+                afterLogin.X,
+                afterLogin.Y,
+                afterLogin.Z,
+                afterLogin.YAW,
+                afterLogin.PITCH,
+                time(afterLogin.DELAY).toMillis(),
+                block.MOVEMENT,
+                block.CHAT,
+                block.COMMANDS,
+                block.INTERACTION,
+                block.BREAKING,
+                block.PLACING,
+                block.INVENTORY
             ),
-            main.textFormat != null ? main.textFormat : MessageFormat.MINI_MESSAGE,
-            cluster(or(yaml.network, NetworkFile::new).cluster),
-            backup(or(database.backup, DatabaseFile.Backup::new)),
-            formats(main.formats, locale(main.locale), ui.ghast).withStepsStyle(steps(ui.steps).withWaiting(waiting(ui.waiting))),
+            main.TEXT_FORMAT != null ? main.TEXT_FORMAT : MessageFormat.MINI_MESSAGE,
+            cluster(or(yaml.network, NetworkFile::new).CLUSTER),
+            backup(or(database.BACKUP, DatabaseFile.Backup::new)),
+            formats(main.FORMATS, locale(main.LOCALE), ui.GHAST).withStepsStyle(steps(ui.STEPS).withWaiting(waiting(ui.WAITING))),
             commandSettings,
-            links(or(yaml.messengers, MessengersFile::new).link),
-            journal(main.logs),
+            links(or(yaml.messengers, MessengersFile::new).LINK),
+            journal(main.LOGS),
             yaml.texts,
-            http(or(yaml.network, NetworkFile::new).proxy),
+            http(or(yaml.network, NetworkFile::new).PROXY),
             or(yaml.messengers, MessengersFile::new),
-            securityAlerts(or(main.login, MainFile.Login::new).passwordAlerts),
-            or(or(yaml.network, NetworkFile::new).cluster, NetworkFile.Cluster::new).singleSession,
-            loginKicks(login.kick, time(attempts.lockout), time(totp.lockout))
+            securityAlerts(or(main.LOGIN, MainFile.Login::new).PASSWORD_ALERTS),
+            or(or(yaml.network, NetworkFile::new).CLUSTER, NetworkFile.Cluster::new).SINGLE_SESSION,
+            loginKicks(login.KICK, time(attempts.LOCKOUT), time(totp.LOCKOUT))
         );
     }
 
-    private static ru.privatenull.pnauth.config.settings.LoginKicks loginKicks(MainFile.Kick value, Duration lockout,
+    private static LoginKicks loginKicks(MainFile.Kick value, Duration lockout,
                                                                                Duration totpLockout) {
         MainFile.Kick kick = or(value, MainFile.Kick::new);
-        return new ru.privatenull.pnauth.config.settings.LoginKicks(kick.onLockout, kick.onDenied, kick.onExpired,
+        return new LoginKicks(kick.ON_LOCKOUT, kick.ON_DENIED, kick.ON_EXPIRED,
             lockout, totpLockout);
     }
 
-    private static ru.privatenull.pnauth.config.settings.SecurityAlertSettings securityAlerts(MainFile.PasswordAlerts value) {
+    private static SecurityAlertSettings securityAlerts(MainFile.PasswordAlerts value) {
         MainFile.PasswordAlerts alerts = or(value, MainFile.PasswordAlerts::new);
-        return new ru.privatenull.pnauth.config.settings.SecurityAlertSettings(alerts.enabled, alerts.notifyFrom,
-            alerts.messenger, alerts.onJoin, alerts.keep, time(alerts.repeatEvery),
-            time(alerts.mergeWithin));
+        return new SecurityAlertSettings(alerts.ENABLED, alerts.NOTIFY_FROM,
+            alerts.MESSENGER, alerts.ON_JOIN, alerts.KEEP, time(alerts.REPEAT_EVERY),
+            time(alerts.MERGE_WITHIN));
     }
 
-    private static ru.privatenull.pnauth.message.StepsStyle steps(MainFile.Steps value) {
+    private static StepsStyle steps(MainFile.Steps value) {
         MainFile.Steps steps = or(value, MainFile.Steps::new);
-        MainFile.StepBar bar = or(steps.bossbar, MainFile.StepBar::new);
-        return new ru.privatenull.pnauth.message.StepsStyle(steps.enabled, steps.figure, steps.chatGap,
-            time(steps.repeatEvery), time(steps.afterError), time(steps.hurryAt),
-            new ru.privatenull.pnauth.message.StepsStyle.Bar(bar.enabled, bar.color, bar.overlay, bar.dynamicColor, bar.fill, bar.errorColor),
-            steps.screenTitle, null);
+        MainFile.StepBar bar = or(steps.BOSSBAR, MainFile.StepBar::new);
+        return new StepsStyle(steps.ENABLED, steps.FIGURE, steps.CHAT_GAP,
+            time(steps.REPEAT_EVERY), time(steps.AFTER_ERROR), time(steps.HURRY_AT),
+            new StepsStyle.Bar(bar.ENABLED, bar.COLOR, bar.OVERLAY, bar.DYNAMIC_COLOR, bar.FILL, bar.ERROR_COLOR),
+            steps.SCREEN_TITLE, null);
     }
 
-    private static ru.privatenull.pnauth.message.StepsStyle.Waiting waiting(MainFile.Waiting value) {
+    private static StepsStyle.Waiting waiting(MainFile.Waiting value) {
         MainFile.Waiting waiting = or(value, MainFile.Waiting::new);
-        return new ru.privatenull.pnauth.message.StepsStyle.Waiting(waiting.enabled, waiting.bossbar, waiting.color,
-            waiting.overlay, waiting.title, waiting.chat,
-            time(waiting.repeatEvery), waiting.showHint, waiting.showTime);
+        return new StepsStyle.Waiting(waiting.ENABLED, waiting.BOSSBAR, waiting.COLOR,
+            waiting.OVERLAY, waiting.TITLE, waiting.CHAT,
+            time(waiting.REPEAT_EVERY), waiting.SHOW_HINT, waiting.SHOW_TIME);
     }
 
-    private static <T> T or(T value, java.util.function.Supplier<T> fallback) {
+    private static <T> T or(T value, Supplier<T> fallback) {
         return value != null ? value : fallback.get();
     }
 
@@ -421,7 +451,7 @@ public record AuthConfig(
         if (source.matches("[0-9]+")) {
             return Duration.ofSeconds(Long.parseLong(source));
         }
-        java.util.regex.Matcher part = java.util.regex.Pattern.compile("([0-9]+) *(ms|mo|s|m|h|d|w|y)").matcher(source);
+        Matcher part = Pattern.compile("([0-9]+) *(ms|mo|s|m|h|d|w|y)").matcher(source);
         if (!source.matches("(?:[0-9]+ *(?:ms|mo|s|m|h|d|w|y) *)+")) {
             return Duration.parse(source.toUpperCase(Locale.ROOT));
         }
@@ -442,34 +472,34 @@ public record AuthConfig(
         return total;
     }
 
-    private static ru.privatenull.pnauth.config.settings.BackupSettings backup(DatabaseFile.Backup backup) {
-        Duration every = time(backup.every);
-        return new ru.privatenull.pnauth.config.settings.BackupSettings(backup.enabled,
-            every.compareTo(Duration.ofHours(1)) < 0 ? Duration.ofHours(1) : every, backup.keep, backup.folder);
+    private static BackupSettings backup(DatabaseFile.Backup backup) {
+        Duration every = time(backup.EVERY);
+        return new BackupSettings(backup.ENABLED,
+            every.compareTo(Duration.ofHours(1)) < 0 ? Duration.ofHours(1) : every, backup.KEEP, backup.FOLDER);
     }
 
     private static ClusterSettings cluster(NetworkFile.Cluster source) {
         NetworkFile.Cluster value = source != null ? source : new NetworkFile.Cluster();
         ClusterMode mode;
         try {
-            mode = ClusterMode.valueOf(value.mode.trim().toUpperCase(Locale.ROOT));
+            mode = ClusterMode.valueOf(value.MODE.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException error) {
             throw new IllegalArgumentException(
-                "network.yml → cluster.mode: неизвестный режим '" + value.mode + "'. Можно: STANDALONE, SHARED_DATABASE, REDIS, HUB.",
+                "network.yml → cluster.mode: неизвестный режим '" + value.MODE + "'. Можно: STANDALONE, SHARED_DATABASE, REDIS, HUB.",
                 error
             );
         }
-        NetworkFile.Redis redis = or(value.redis, NetworkFile.Redis::new);
-        NetworkFile.Hub hub = or(value.hub, NetworkFile.Hub::new);
+        NetworkFile.Redis redis = or(value.REDIS, NetworkFile.Redis::new);
+        NetworkFile.Hub hub = or(value.HUB, NetworkFile.Hub::new);
         return new ClusterSettings(
             mode,
-            value.nodeId.trim(),
-            new ClusterSettings.Redis(SecretResolver.resolve(redis.uri), redis.stream.trim()),
+            value.NODE_ID.trim(),
+            new ClusterSettings.Redis(SecretResolver.resolve(redis.URI), redis.STREAM.trim()),
             new ClusterSettings.Hub(
-                trimEndSlashes(hub.url),
-                hub.clientId.trim(),
-                SecretResolver.resolve(hub.clientSecret),
-                (int) Math.min(Integer.MAX_VALUE, time(hub.timeout).toMillis())
+                trimEndSlashes(hub.URL),
+                hub.CLIENT_ID.trim(),
+                SecretResolver.resolve(hub.CLIENT_SECRET),
+                (int) Math.min(Integer.MAX_VALUE, time(hub.TIMEOUT).toMillis())
             )
         );
     }
@@ -495,16 +525,16 @@ public record AuthConfig(
         Set<String> seen = new HashSet<>();
         for (int index = 0; index < values.size(); index++) {
             ServersFile.Target target = values.get(index);
-            String name = target.server.trim();
+            String name = target.SERVER.trim();
             if (name.isEmpty()) {
                 throw new IOException(
                     "Поле " + path + " [" + (index + 1) + "] server не может быть пустым. "
                         + "Укажите имя сервера или маршрута."
                 );
             }
-            if (target.online < 1) {
+            if (target.ONLINE < 1) {
                 throw new IOException(
-                    "Поле " + path + " [" + (index + 1) + "] online для сервера '" + name + "' равен " + target.online + ". "
+                    "Поле " + path + " [" + (index + 1) + "] online для сервера '" + name + "' равен " + target.ONLINE + ". "
                         + "Укажите значение больше 0."
                 );
             }
@@ -515,18 +545,18 @@ public record AuthConfig(
                 );
             }
 
-            ServerTargetType type = (allowLimbo && limbo.enabled && name.equalsIgnoreCase(limbo.serverName))
+            ServerTargetType type = (allowLimbo && limbo.ENABLED && name.equalsIgnoreCase(limbo.SERVER_NAME))
                 ? ServerTargetType.LIMBO
                 : ServerTargetType.SERVER;
 
-            if (!allowLimbo && limbo.enabled && name.equalsIgnoreCase(limbo.serverName)) {
+            if (!allowLimbo && limbo.ENABLED && name.equalsIgnoreCase(limbo.SERVER_NAME)) {
                 throw new IOException(
-                    "Сервер '" + name + "' в " + path + " совпадает с именем Limbo (limbo.yml → server-name: " + limbo.serverName + "). "
+                    "Сервер '" + name + "' в " + path + " совпадает с именем Limbo (limbo.yml → server-name: " + limbo.SERVER_NAME + "). "
                         + "Переименуйте сервер или Limbo."
                 );
             }
 
-            result.add(new ParsedServerTarget(name, target.online, type));
+            result.add(new ParsedServerTarget(name, target.ONLINE, type));
         }
         return result;
     }
@@ -536,16 +566,16 @@ public record AuthConfig(
         Path configFile,
         String fallbackJdbcUrl
     ) throws IOException {
-        String type = database.type != null ? database.type.trim().toUpperCase(Locale.ROOT) : "";
+        String type = database.TYPE != null ? database.TYPE.trim().toUpperCase(Locale.ROOT) : "";
         if ("SQLITE".equals(type) || "H2".equals(type)) {
-            if ((database.file == null || database.file.isBlank())
+            if ((database.FILE == null || database.FILE.isBlank())
                 && fallbackJdbcUrl != null && !fallbackJdbcUrl.isBlank()) {
                 return new StorageConfig(fallbackJdbcUrl, "", "");
             }
-            if (database.file == null || database.file.isBlank()) {
+            if (database.FILE == null || database.FILE.isBlank()) {
                 throw new IOException("Путь к файлу базы данных database.file не указан. Укажите имя файла, например auth.db.");
             }
-            Path file = Path.of(database.file);
+            Path file = Path.of(database.FILE);
             if (!file.isAbsolute() && configFile.getParent() != null) {
                 file = configFile.getParent().resolve(file);
             }
@@ -557,10 +587,10 @@ public record AuthConfig(
             );
         }
         if ("MYSQL".equals(type) || "MARIADB".equals(type) || "POSTGRESQL".equals(type)) {
-            DatabaseFile.Connection connection = or(database.connection, DatabaseFile.Connection::new);
-            int port = connection.port > 0 ? connection.port : ("POSTGRESQL".equals(type) ? 5432 : 3306);
-            if (connection.host == null || connection.host.isBlank()
-                || connection.database == null || connection.database.isBlank()
+            DatabaseFile.Connection connection = or(database.CONNECTION, DatabaseFile.Connection::new);
+            int port = connection.PORT > 0 ? connection.PORT : ("POSTGRESQL".equals(type) ? 5432 : 3306);
+            if (connection.HOST == null || connection.HOST.isBlank()
+                || connection.DATABASE == null || connection.DATABASE.isBlank()
                 || port > 65_535) {
                 throw new IOException(
                     "Некорректные параметры подключения к базе данных " + type.toLowerCase(Locale.ROOT) + ". "
@@ -575,9 +605,9 @@ public record AuthConfig(
             } else {
                 scheme = "mysql";
             }
-            String timezone = (connection.timezone == null || connection.timezone.isBlank())
+            String timezone = (connection.TIMEZONE == null || connection.TIMEZONE.isBlank())
                 ? "UTC"
-                : connection.timezone;
+                : connection.TIMEZONE;
             try {
                 ZoneId.of(timezone);
             } catch (RuntimeException exception) {
@@ -588,50 +618,50 @@ public record AuthConfig(
                 );
             }
             String query = switch (type) {
-                case "MYSQL" -> "sslMode=" + (connection.ssl ? "VERIFY_IDENTITY" : "DISABLED")
+                case "MYSQL" -> "sslMode=" + (connection.SSL ? "VERIFY_IDENTITY" : "DISABLED")
                     + "&serverTimezone=" + timezone;
-                case "MARIADB" -> "sslMode=" + (connection.ssl ? "VERIFY_FULL" : "DISABLE")
+                case "MARIADB" -> "sslMode=" + (connection.SSL ? "VERIFY_FULL" : "DISABLE")
                     + "&serverTimezone=" + timezone;
-                case "POSTGRESQL" -> "sslmode=" + (connection.ssl ? "verify-full" : "disable");
+                case "POSTGRESQL" -> "sslmode=" + (connection.SSL ? "verify-full" : "disable");
                 default -> throw new IllegalStateException("Unexpected database type: " + type);
             };
             return new StorageConfig(
-                "jdbc:" + scheme + "://" + connection.host + ":" + port + "/" + connection.database + "?" + query,
-                connection.username != null ? connection.username : "",
-                connection.password != null ? connection.password : ""
+                "jdbc:" + scheme + "://" + connection.HOST + ":" + port + "/" + connection.DATABASE + "?" + query,
+                connection.USERNAME != null ? connection.USERNAME : "",
+                connection.PASSWORD != null ? connection.PASSWORD : ""
             );
         }
         if ("JDBC".equals(type)) {
-            if (database.url == null || database.url.isBlank()) {
+            if (database.URL == null || database.URL.isBlank()) {
                 throw new IOException("Параметр database.url не может быть пустым при database.type: JDBC. Укажите JDBC-строку подключения.");
             }
-            DatabaseFile.Connection connection = or(database.connection, DatabaseFile.Connection::new);
+            DatabaseFile.Connection connection = or(database.CONNECTION, DatabaseFile.Connection::new);
             return new StorageConfig(
-                database.url,
-                connection.username != null ? connection.username : "",
-                connection.password != null ? connection.password : ""
+                database.URL,
+                connection.USERNAME != null ? connection.USERNAME : "",
+                connection.PASSWORD != null ? connection.PASSWORD : ""
             );
         }
         throw new IOException(
-            "Неизвестный тип базы данных database.type: '" + database.type + "'. "
+            "Неизвестный тип базы данных database.type: '" + database.TYPE + "'. "
                 + "Доступные варианты: SQLITE, H2, MYSQL, MARIADB, POSTGRESQL, JDBC."
         );
     }
 
-    private static ru.privatenull.pnauth.config.settings.ClientCheck clientCheck(
+    private static ClientCheck clientCheck(
         LoginMethodsFile.Client client) {
-        Set<String> traits = new java.util.LinkedHashSet<>();
-        if (client.enabled) {
-            if (client.version) traits.add("version");
-            if (client.brand) traits.add("brand");
-            if (client.language) traits.add("language");
-            if (client.viewDistance) traits.add("view-distance");
-            if (client.mainHand) traits.add("main-hand");
-            if (client.skinParts) traits.add("skin-parts");
-            if (client.address) traits.add("address");
+        Set<String> traits = new LinkedHashSet<>();
+        if (client.ENABLED) {
+            if (client.VERSION) traits.add("version");
+            if (client.BRAND) traits.add("brand");
+            if (client.LANGUAGE) traits.add("language");
+            if (client.VIEW_DISTANCE) traits.add("view-distance");
+            if (client.MAIN_HAND) traits.add("main-hand");
+            if (client.SKIN_PARTS) traits.add("skin-parts");
+            if (client.ADDRESS) traits.add("address");
         }
-        return new ru.privatenull.pnauth.config.settings.ClientCheck(traits, client.allowedDifferences,
-            time(client.wait), client.notifyPlayer);
+        return new ClientCheck(traits, client.ALLOWED_DIFFERENCES,
+            time(client.WAIT), client.NOTIFY_PLAYER);
     }
 
     private static Map<String, String> lowerCaseKeys(Map<String, String> values) {
@@ -646,10 +676,10 @@ public record AuthConfig(
     }
 
     public static boolean migrateLegacyPicoLimboSource(LimboFile limbo) {
-        if (LEGACY_FORK_DOWNLOAD.equals(limbo.downloadBaseUrl)
-            || LEGACY_FORK_SHA256.equalsIgnoreCase(limbo.downloadSha256)) {
-            limbo.downloadBaseUrl = LimboSettings.OFFICIAL_DOWNLOAD_BASE_URL;
-            limbo.downloadSha256 = LimboSettings.OFFICIAL_DOWNLOAD_SHA256;
+        if (LEGACY_FORK_DOWNLOAD.equals(limbo.DOWNLOAD_BASE_URL)
+            || LEGACY_FORK_SHA256.equalsIgnoreCase(limbo.DOWNLOAD_SHA256)) {
+            limbo.DOWNLOAD_BASE_URL = LimboSettings.OFFICIAL_DOWNLOAD_BASE_URL;
+            limbo.DOWNLOAD_SHA256 = LimboSettings.OFFICIAL_DOWNLOAD_SHA256;
             return true;
         }
         return false;
@@ -666,64 +696,64 @@ public record AuthConfig(
         }
     }
 
-    private static ru.privatenull.pnauth.message.GhastStyle ghast(MainFile.Ghast source) {
+    private static GhastStyle ghast(MainFile.Ghast source) {
         MainFile.Ghast value = source != null ? source : new MainFile.Ghast();
-        return new ru.privatenull.pnauth.message.GhastStyle(
-            value.enabled, value.shape, value.bodyColors, value.emptyColor, value.faceColors);
+        return new GhastStyle(
+            value.ENABLED, value.SHAPE, value.BODY_COLORS, value.EMPTY_COLOR, value.FACE_COLORS);
     }
 
-    private static ru.privatenull.pnauth.message.DisplayFormats formats(MainFile.Formats source, String locale,
+    private static DisplayFormats formats(MainFile.Formats source, String locale,
                                                                         MainFile.Ghast ghast) throws IOException {
         MainFile.Formats value = source != null ? source : new MainFile.Formats();
-        MainFile.DateFormat date = value.date != null ? value.date : new MainFile.DateFormat();
-        MainFile.ListFormat list = value.list != null ? value.list : new MainFile.ListFormat();
-        ru.privatenull.pnauth.message.DisplayFormats defaults = ru.privatenull.pnauth.message.DisplayFormats.defaults(locale);
+        MainFile.DateFormat date = value.DATE != null ? value.DATE : new MainFile.DateFormat();
+        MainFile.ListFormat list = value.LIST != null ? value.LIST : new MainFile.ListFormat();
+        DisplayFormats defaults = DisplayFormats.defaults(locale);
         ZoneId zone;
         try {
-            zone = date.zone == null || date.zone.isBlank() ? ZoneId.systemDefault() : ZoneId.of(date.zone.trim());
+            zone = date.ZONE == null || date.ZONE.isBlank() ? ZoneId.systemDefault() : ZoneId.of(date.ZONE.trim());
         } catch (RuntimeException error) {
-            throw new IOException("Неизвестный часовой пояс config.yml → formats.date.zone: '" + date.zone
+            throw new IOException("Неизвестный часовой пояс config.yml → formats.date.zone: '" + date.ZONE
                 + "'. Пример: Europe/Moscow, UTC. Список: https://en.wikipedia.org/wiki/List_of_tz_database_time_zones", error);
         }
-        Locale dateLocale = date.locale == null || date.locale.isBlank()
-            ? defaults.dateLocale() : Locale.forLanguageTag(date.locale.trim().replace('_', '-'));
+        Locale dateLocale = date.LOCALE == null || date.LOCALE.isBlank()
+            ? defaults.dateLocale() : Locale.forLanguageTag(date.LOCALE.trim().replace('_', '-'));
         try {
-            return new ru.privatenull.pnauth.message.DisplayFormats(
-                date.pattern,
+            return new DisplayFormats(
+                date.PATTERN,
                 dateLocale,
                 zone,
-                enumValue(value.duration, ru.privatenull.pnauth.message.DisplayFormats.DurationStyle.MEDIUM),
+                enumValue(value.DURATION, DisplayFormats.DurationStyle.MEDIUM),
                 defaults.russian(),
-                list.separator == null || list.separator.isEmpty() ? defaults.separator() : list.separator,
-                list.lastSeparator == null || list.lastSeparator.isEmpty() ? defaults.lastSeparator() : list.lastSeparator)
+                list.SEPARATOR == null || list.SEPARATOR.isEmpty() ? defaults.separator() : list.SEPARATOR,
+                list.LAST_SEPARATOR == null || list.LAST_SEPARATOR.isEmpty() ? defaults.lastSeparator() : list.LAST_SEPARATOR)
                 .withGhast(ghast(ghast));
         } catch (IllegalArgumentException error) {
-            throw new IOException("Неверный шаблон даты config.yml → formats.date.pattern: '" + date.pattern + "'. " + error.getMessage()
+            throw new IOException("Неверный шаблон даты config.yml → formats.date.pattern: '" + date.PATTERN + "'. " + error.getMessage()
                 + " Пример: dd.MM.yyyy HH:mm.", error);
         }
     }
 
-    private static ru.privatenull.pnauth.config.settings.HttpSettings http(NetworkFile.Proxy source) throws IOException {
+    private static HttpSettings http(NetworkFile.Proxy source) throws IOException {
         NetworkFile.Proxy value = source != null ? source : new NetworkFile.Proxy();
-        NetworkFile.Services svc = or(value.services, NetworkFile.Services::new);
+        NetworkFile.Services svc = or(value.SERVICES, NetworkFile.Services::new);
         try {
-            Duration timeout = time(value.timeout);
+            Duration timeout = time(value.TIMEOUT);
             if (timeout.isZero()) {
                 throw new IllegalArgumentException("timeout должен быть больше 0.");
             }
             Map<String, String> routes = new LinkedHashMap<>();
-            routes.put(ru.privatenull.pnauth.config.settings.HttpSettings.TELEGRAM, route(svc.telegram));
-            routes.put(ru.privatenull.pnauth.config.settings.HttpSettings.DISCORD, route(svc.discord));
-            routes.put(ru.privatenull.pnauth.config.settings.HttpSettings.VK, route(svc.vk));
-            routes.put(ru.privatenull.pnauth.config.settings.HttpSettings.LEAK_CHECK, route(svc.leakCheck));
-            routes.put(ru.privatenull.pnauth.config.settings.HttpSettings.HUB, route(svc.hub));
-            routes.put(ru.privatenull.pnauth.config.settings.HttpSettings.DOWNLOADS, route(svc.downloads));
-            return ru.privatenull.pnauth.config.settings.HttpSettings.fromRoutes(
-                ru.privatenull.pnauth.config.settings.HttpSettings.parse(SecretResolver.resolve(value.address)),
+            routes.put(HttpSettings.TELEGRAM, route(svc.TELEGRAM));
+            routes.put(HttpSettings.DISCORD, route(svc.DISCORD));
+            routes.put(HttpSettings.VK, route(svc.VK));
+            routes.put(HttpSettings.LEAK_CHECK, route(svc.LEAK_CHECK));
+            routes.put(HttpSettings.HUB, route(svc.HUB));
+            routes.put(HttpSettings.DOWNLOADS, route(svc.DOWNLOADS));
+            return HttpSettings.fromRoutes(
+                HttpSettings.parse(SecretResolver.resolve(value.ADDRESS)),
                 routes,
                 SecretResolver::resolve,
                 timeout,
-                ru.privatenull.pnauth.config.settings.HttpSettings.parseHeaders(value.headers, SecretResolver::resolve)
+                HttpSettings.parseHeaders(value.HEADERS, SecretResolver::resolve)
             );
         } catch (IllegalArgumentException error) {
             throw new IOException("network.yml → proxy: " + error.getMessage(), error);
@@ -734,62 +764,62 @@ public record AuthConfig(
         return value == null ? "false" : String.valueOf(value).trim();
     }
 
-    private static java.util.Map<String, Set<String>> unlinkPlaces(MessengersFile.Unlink source) {
+    private static Map<String, Set<String>> unlinkPlaces(MessengersFile.Unlink source) {
         MessengersFile.Unlink value = source != null ? source : new MessengersFile.Unlink();
-        java.util.Map<String, Set<String>> result = new java.util.HashMap<>();
-        result.put("telegram", value.telegram == null ? Set.of() : Set.copyOf(value.telegram));
-        result.put("vk", value.vk == null ? Set.of() : Set.copyOf(value.vk));
-        result.put("discord", value.discord == null ? Set.of() : Set.copyOf(value.discord));
+        Map<String, Set<String>> result = new HashMap<>();
+        result.put("telegram", value.TELEGRAM == null ? Set.of() : Set.copyOf(value.TELEGRAM));
+        result.put("vk", value.VK == null ? Set.of() : Set.copyOf(value.VK));
+        result.put("discord", value.DISCORD == null ? Set.of() : Set.copyOf(value.DISCORD));
         return result;
     }
 
-    private static ru.privatenull.pnauth.config.settings.LinkSettings links(MessengersFile.Link source) {
+    private static LinkSettings links(MessengersFile.Link source) {
         MessengersFile.Link value = source != null ? source : new MessengersFile.Link();
-        return new ru.privatenull.pnauth.config.settings.LinkSettings(value.remind,
-            time(value.remindAfter),
-            value.requiredOnServers != null ? Set.copyOf(value.requiredOnServers) : Set.of(),
-            value.bypassPermission,
-            unlinkPlaces(value.unlink),
-            value.unlinkPermission,
-            value.figure);
+        return new LinkSettings(value.REMIND,
+            time(value.REMIND_AFTER),
+            value.REQUIRED_ON_SERVERS != null ? Set.copyOf(value.REQUIRED_ON_SERVERS) : Set.of(),
+            value.BYPASS_PERMISSION,
+            unlinkPlaces(value.UNLINK),
+            value.UNLINK_PERMISSION,
+            value.FIGURE);
     }
 
-    private static ru.privatenull.pnauth.config.settings.JournalSettings journal(MainFile.Logs source) {
+    private static JournalSettings journal(MainFile.Logs source) {
         MainFile.Logs value = source != null ? source : new MainFile.Logs();
-        return new ru.privatenull.pnauth.config.settings.JournalSettings(value.folder,
-            Math.max(1, value.rotateSizeMb) * (1L << 20),
-            part(value.registrations), part(value.logins), part(value.passwordChanges));
+        return new JournalSettings(value.FOLDER,
+            Math.max(1, value.ROTATE_SIZE_MB) * (1L << 20),
+            part(value.REGISTRATIONS), part(value.LOGINS), part(value.PASSWORD_CHANGES));
     }
 
-    private static ru.privatenull.pnauth.config.settings.JournalSettings.Part part(MainFile.LogPart part) {
-        return part == null ? ru.privatenull.pnauth.config.settings.JournalSettings.Part.OFF
-            : new ru.privatenull.pnauth.config.settings.JournalSettings.Part(part.file, part.console);
+    private static JournalSettings.Part part(MainFile.LogPart part) {
+        return part == null ? JournalSettings.Part.OFF
+            : new JournalSettings.Part(part.FILE, part.CONSOLE);
     }
 
-    private static ru.privatenull.pnauth.config.settings.CommandSettings commands(CommandsFile source, MainFile.Login login) {
+    private static CommandSettings commands(CommandsFile source, MainFile.Login login) {
         CommandsFile value = source != null ? source : new CommandsFile();
-        Map<String, ru.privatenull.pnauth.config.settings.CommandSettings.Command> result = new LinkedHashMap<>();
-        result.put("auth", command(value.auth));
-        result.put("register", command(value.register));
-        result.put("login", command(value.login));
-        result.put("logout", command(value.logout));
-        result.put("changepassword", command(value.changepassword));
-        result.put("totp", command(value.totp));
-        result.put("unregister", command(value.unregister));
-        result.put("status", command(value.status));
-        result.put("link", command(value.link));
-        return new ru.privatenull.pnauth.config.settings.CommandSettings(result, value.shortcuts, login.passwordInChat);
+        Map<String, CommandSettings.Command> result = new LinkedHashMap<>();
+        result.put("auth", command(value.AUTH));
+        result.put("register", command(value.REGISTER));
+        result.put("login", command(value.LOGIN));
+        result.put("logout", command(value.LOGOUT));
+        result.put("changepassword", command(value.CHANGEPASSWORD));
+        result.put("totp", command(value.TOTP));
+        result.put("unregister", command(value.UNREGISTER));
+        result.put("status", command(value.STATUS));
+        result.put("link", command(value.LINK));
+        return new CommandSettings(result, value.SHORTCUTS, login.PASSWORD_IN_CHAT);
     }
 
-    private static ru.privatenull.pnauth.config.settings.CommandSettings.Command command(CommandsFile.Command entry) {
+    private static CommandSettings.Command command(CommandsFile.Command entry) {
         CommandsFile.Command value = entry != null ? entry : new CommandsFile.Command();
-        return new ru.privatenull.pnauth.config.settings.CommandSettings.Command(
-            value.enabled, value.aliases, time(value.cooldown), value.permission);
+        return new CommandSettings.Command(
+            value.ENABLED, value.ALIASES, time(value.COOLDOWN), value.PERMISSION);
     }
 
     /** Команды до входа: из списка плюс все алиасы и ярлыки команд входа, чтобы свои алиасы не блокировались. */
     private static Set<String> allowedBeforeLogin(List<String> configured,
-                                                  ru.privatenull.pnauth.config.settings.CommandSettings commands) {
+                                                  CommandSettings commands) {
         Set<String> allowed = new HashSet<>();
         if (configured != null) {
             for (String name : configured) {
@@ -798,7 +828,7 @@ public record AuthConfig(
                 }
             }
         }
-        for (String name : ru.privatenull.pnauth.config.settings.CommandSettings.NAMES) {
+        for (String name : CommandSettings.NAMES) {
             List<String> names = commands.namesOf(name);
             if (names.stream().anyMatch(allowed::contains)) {
                 allowed.addAll(names);

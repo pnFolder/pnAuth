@@ -23,6 +23,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Assertions;
+import ru.privatenull.pnauth.storage.AuthRecord;
+import ru.privatenull.pnauth.storage.PasswordHash;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -123,7 +126,7 @@ class AuthClusterCoordinatorTest {
                 try {
                     nodeA.messaging().send("node-b", "my:bin", new byte[]{10, 20});
                     assertTrue(binLatch.await(4, TimeUnit.SECONDS));
-                    org.junit.jupiter.api.Assertions.assertArrayEquals(new byte[]{11, 21}, replyBytes.get());
+                    Assertions.assertArrayEquals(new byte[]{11, 21}, replyBytes.get());
                 } finally {
                     nodeBListen.close();
                     nodeAListen.close();
@@ -142,17 +145,17 @@ class AuthClusterCoordinatorTest {
     private static AuthRepository emptyRepo() {
         return new AuthRepository() {
             @Override
-            public Optional<ru.privatenull.pnauth.storage.AuthRecord> findByUniqueId(UUID uniqueId) {
+            public Optional<AuthRecord> findByUniqueId(UUID uniqueId) {
                 return Optional.empty();
             }
 
             @Override
-            public Optional<ru.privatenull.pnauth.storage.AuthRecord> findByUsername(String username) {
+            public Optional<AuthRecord> findByUsername(String username) {
                 return Optional.empty();
             }
 
             @Override
-            public boolean create(ru.privatenull.pnauth.storage.AuthRecord record) {
+            public boolean create(AuthRecord record) {
                 return false;
             }
 
@@ -166,7 +169,7 @@ class AuthClusterCoordinatorTest {
             }
 
             @Override
-            public void updatePassword(UUID uniqueId, ru.privatenull.pnauth.storage.PasswordHash passwordHash) {
+            public void updatePassword(UUID uniqueId, PasswordHash passwordHash) {
             }
         };
     }

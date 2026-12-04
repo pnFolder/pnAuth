@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.HashMap;
 
 public final class AuthMessages {
     private final Map<String, Object> values;
@@ -162,7 +163,7 @@ public final class AuthMessages {
             try {
                 long seconds = Long.parseLong(entry.getValue().trim());
                 if (result == null) {
-                    result = new java.util.HashMap<>(replacements);
+                    result = new HashMap<>(replacements);
                 }
                 result.put(target, formats.duration(seconds));
             } catch (RuntimeException ignored) {
@@ -247,7 +248,7 @@ public final class AuthMessages {
 
     /** Значения карточки входа: {player}, {min}, {max}, {timeout_duration}. */
     Map<String, String> valuesFor(AuthStatus status, String player) {
-        Map<String, String> values = new java.util.HashMap<>(cardValues);
+        Map<String, String> values = new HashMap<>(cardValues);
         values.put("player", player);
         String registerTimeout = cardValues.get("register_timeout");
         if (status == AuthStatus.UNREGISTERED && registerTimeout != null) {
@@ -287,7 +288,7 @@ public final class AuthMessages {
     }
 
     private String draw(String key, UUID playerId, GhastCard.Mood mood, Map<String, String> replacements) {
-        Map<String, String> values = new java.util.HashMap<>(cardValues);
+        Map<String, String> values = new HashMap<>(cardValues);
         values.putAll(replacements);
         String body = text(key, values);
         // {how} — разметка с кликом, поэтому подставляется после остальных значений: те экранируются.
@@ -316,7 +317,7 @@ public final class AuthMessages {
             play(playerId, "prompt." + status.name().toLowerCase(Locale.ROOT), Map.of("player", player));
             return prompt(status);
         }
-        Map<String, String> values = new java.util.HashMap<>(Map.of("player", player));
+        Map<String, String> values = new HashMap<>(Map.of("player", player));
         String registerTimeout = cardValues.get("register_timeout");
         if (status == AuthStatus.UNREGISTERED && registerTimeout != null) {
             values.put("timeout", registerTimeout);

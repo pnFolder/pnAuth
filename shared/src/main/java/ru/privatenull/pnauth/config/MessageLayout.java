@@ -4,6 +4,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.ArrayList;
+import org.pnfolder.pnlibrary.api.config.ConfigLines;
 
 /**
  * В каком файле папки {@code texts/} лежит каждый текст. Файл — дерево разделов в kebab-case:
@@ -145,7 +147,7 @@ public final class MessageLayout {
             value = lines;
         } else if (value instanceof String text && !key.startsWith("screen.")) {
             // Как записать остальной текст (строкой или списком), решает библиотека. У экранов список — это кадры.
-            value = org.pnfolder.pnlibrary.api.config.ConfigLines.of(text).toYaml();
+            value = ConfigLines.of(text).toYaml();
         }
         section.putIfAbsent(path[path.length - 1], value);
     }
@@ -178,8 +180,8 @@ public final class MessageLayout {
 
     /** Каждая строка сообщения — действие {@code [message]}; строки, где метка уже есть, не меняются. */
     private static List<String> actions(Object value) {
-        List<String> result = new java.util.ArrayList<>();
-        for (String line : org.pnfolder.pnlibrary.api.config.ConfigLines.from(value).joined().split("\n", -1)) {
+        List<String> result = new ArrayList<>();
+        for (String line : ConfigLines.from(value).joined().split("\n", -1)) {
             result.add(line.matches("\\[(message|sound|title|actionbar|command|ghast)].*") ? line : "[message] " + line);
         }
         return result;

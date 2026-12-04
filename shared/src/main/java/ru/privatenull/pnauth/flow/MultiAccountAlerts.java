@@ -22,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
+import ru.privatenull.pnauth.message.DisplayFormats;
 
 /**
  * Сообщает админам о мультиаккаунтах: новый аккаунт с IP, где уже есть другие, и отказ по лимиту
@@ -178,7 +179,7 @@ public final class MultiAccountAlerts implements AutoCloseable {
     }
 
     /** То же, но в виде из config.yml → formats: «Steve, Alex и Bob». */
-    static String names(List<String> names, ru.privatenull.pnauth.message.DisplayFormats formats) {
+    static String names(List<String> names, DisplayFormats formats) {
         if (formats == null) {
             return names(names);
         }

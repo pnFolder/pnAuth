@@ -17,6 +17,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
+import java.util.HashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import ru.privatenull.pnauth.message.Messages;
 
 /** Authentication transitions use the library's network, independently of the native proxy. */
 public class ProxyAuthActions implements AuthPlatformBridge {
@@ -102,7 +107,7 @@ public class ProxyAuthActions implements AuthPlatformBridge {
             task.run();
             return;
         }
-        java.util.concurrent.CompletableFuture.delayedExecutor(delay.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
+        CompletableFuture.delayedExecutor(delay.toMillis(), TimeUnit.MILLISECONDS)
             .execute(task);
     }
 
@@ -163,13 +168,13 @@ public class ProxyAuthActions implements AuthPlatformBridge {
     }
 
     private Component refusalCard(Probe probe, Component reason) {
-        Map<String, String> values = new java.util.HashMap<>();
+        Map<String, String> values = new HashMap<>();
         values.put("server", probe == null ? "" : probe.serverVersion());
         values.put("client", probe == null ? "" : probe.clientVersion());
         values.put("online", probe == null ? "" : Integer.toString(probe.players()));
         values.put("max", probe == null ? "" : Integer.toString(probe.maxPlayers()));
         values.put("reason", reason == null ? ""
-            : net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(reason));
+            : PlainTextComponentSerializer.plainText().serialize(reason));
         return MessageComponents.deserialize(
             messages.text(refusalKey(probe, reason != null), values), messages.format());
     }
@@ -220,7 +225,7 @@ public class ProxyAuthActions implements AuthPlatformBridge {
     public void broadcast(String message) {
         proxy.sendMessage(
             MessageComponents.deserialize(
-                messages.text("broadcast.message", Map.of("message", message)),
+                Messages.BROADCAST.MESSAGE.text(Map.of("message", message)),
                 messages.format()
             )
         );

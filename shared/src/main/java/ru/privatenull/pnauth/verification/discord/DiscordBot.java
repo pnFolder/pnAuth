@@ -24,6 +24,8 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.io.IOException;
+import ru.privatenull.pnauth.config.settings.HttpSettings;
 
 /**
  * Discord-бот pnAuth: свой лёгкий клиент gateway (WebSocket из JDK) и REST API, без сторонних библиотек.
@@ -64,7 +66,7 @@ public final class DiscordBot extends ChatBot {
             api, chats, players, messages, logger, executor);
         this.api = config.apiUrl.replaceAll("/+$", "");
         this.token = config.token;
-        this.client = ru.privatenull.pnauth.config.settings.HttpSettings.active().client(ru.privatenull.pnauth.config.settings.HttpSettings.DISCORD, executor).build();
+        this.client = HttpSettings.active().client(HttpSettings.DISCORD, executor).build();
     }
 
     public static boolean usable(DiscordConfig config) {
@@ -93,7 +95,7 @@ public final class DiscordBot extends ChatBot {
             }
             try {
                 return text == null || text.isBlank() ? json.createObjectNode() : json.readTree(text);
-            } catch (java.io.IOException error) {
+            } catch (IOException error) {
                 throw new IllegalStateException("Discord: bad response", error);
             }
         });

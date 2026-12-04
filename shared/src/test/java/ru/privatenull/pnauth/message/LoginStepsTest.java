@@ -5,6 +5,12 @@ import ru.privatenull.pnauth.api.AuthStatus;
 
 import java.util.Map;
 import java.util.UUID;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -98,12 +104,12 @@ class LoginStepsTest {
 
     @Test
     void figureRuleDecidesWhatToShow() {
-        java.time.LocalDate day = java.time.LocalDate.of(2026, 1, 10);
+        LocalDate day = LocalDate.of(2026, 1, 10);
         assertTrue(Figures.pick("cat", "Steve", player, 1, day).id().equals("cat"));
         assertTrue(Figures.pick("нет такой", "Steve", player, 1, day).id().equals("ghast"));
         assertTrue(Figures.pick("player", "Steve", player, 1, day) == Figures.pick("player", "steve", UUID.randomUUID(), 2, day));
         assertTrue("snowflake,tree,gift,penguin".contains(Figures.pick("season", "Steve", player, 5, day).id()));
-        assertTrue(java.util.stream.LongStream.range(0, 100)
+        assertTrue(LongStream.range(0, 100)
             .mapToObj(login -> Figures.pick("random", "Steve", player, login, day).id()).distinct().count() > 15);
     }
 
@@ -123,7 +129,7 @@ class LoginStepsTest {
     void cardReturnsSoonAfterAnError() throws InterruptedException {
         AuthMessages messages = messages();
         messages.formats(messages.formats().withStepsStyle(
-            StepsStyle.DEFAULT.withTiming(java.time.Duration.ofSeconds(60), java.time.Duration.ofMillis(400))));
+            StepsStyle.DEFAULT.withTiming(Duration.ofSeconds(60), Duration.ofMillis(400))));
         messages.welcome(AuthStatus.UNREGISTERED, "Steve", player);
         assertFalse(messages.steps().resendDue(player));
         messages.steps().error("passwords_mismatch", AuthStatus.UNREGISTERED, "Steve", player, Map.of());
@@ -137,7 +143,7 @@ class LoginStepsTest {
     void errorShowsOnBarAndScreenThenGoesAway() {
         AuthMessages messages = messages();
         messages.welcome(AuthStatus.UNREGISTERED, "Steve", player);
-        java.util.List<UUID> changed = new java.util.ArrayList<>();
+        List<UUID> changed = new ArrayList<>();
         messages.steps().onChange(changed::add);
         messages.steps().error("password_leaked", AuthStatus.UNREGISTERED, "Steve", player, Map.of());
         assertTrue(messages.steps().title(AuthStatus.UNREGISTERED, "Steve", player)[0].contains("уже утёк"));
@@ -149,7 +155,7 @@ class LoginStepsTest {
 
     @Test
     void ownBarTextNeedsNothingElse() {
-        java.util.Map<String, Object> values = new java.util.HashMap<>();
+        Map<String, Object> values = new HashMap<>();
         values.put("steps.bar.text", "{player}: {step} ({clock}) {number}/{total}");
         values.put("steps.register.name", "Придумайте пароль");
         AuthMessages messages = AuthMessages.of(values, MessageFormat.MINI_MESSAGE);

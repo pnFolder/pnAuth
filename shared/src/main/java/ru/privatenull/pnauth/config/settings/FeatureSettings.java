@@ -2,6 +2,7 @@ package ru.privatenull.pnauth.config.settings;
 
 import java.time.Duration;
 import java.util.Set;
+import ru.privatenull.pnauth.security.IpRanges;
 
 public record FeatureSettings(
     boolean premiumEnabled,
@@ -182,7 +183,7 @@ public record FeatureSettings(
 
     /** Не действуют ли на этот IP лимиты: точный адрес или подсеть из excluded-ips. */
     public boolean isExcludedIp(String ip) {
-        return ru.privatenull.pnauth.security.IpRanges.matches(excludedIps, ip);
+        return IpRanges.matches(excludedIps, ip);
     }
 
     /** Сколько ждать входа: на регистрацию может быть отдельное время. */
@@ -192,7 +193,7 @@ public record FeatureSettings(
 
     /** Можно ли восстановить сессию для входа с этого IP (не из списка session-disabled-ips). */
     public boolean sessionAllowedFrom(String ip) {
-        return !ru.privatenull.pnauth.security.IpRanges.matches(sessionRules.disabledIps(), ip);
+        return !IpRanges.matches(sessionRules.disabledIps(), ip);
     }
 
     public FeatureSettings withSessionRules(SessionRules rules) {

@@ -7,6 +7,7 @@ import net.kyori.adventure.text.Component;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import java.util.Locale;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -77,7 +78,7 @@ class MessageComponentsTest {
         );
         String rendered = MessageRenderers.forFormat(MessageFormat.MINI_MESSAGE).render(
             "<red>{error}</red> <auth:open_dialog>[Повторить]</auth>",
-            java.util.Map.of("error", visibleError)
+            Map.of("error", visibleError)
         );
         String json = MessageComponents.serializeJson(
             MessageComponents.deserialize(rendered, MessageFormat.MINI_MESSAGE)
@@ -95,7 +96,7 @@ class MessageComponentsTest {
             + "<color:#c084fc>│</color>  <color:#f5d0fe>Осталось</color> <white><bold>{seconds} сек.</bold></white>";
         String rendered = MessageRenderers.forFormat(MessageFormat.MINI_MESSAGE).render(
             template,
-            java.util.Map.of("action", "Регистрация", "seconds", "54")
+            Map.of("action", "Регистрация", "seconds", "54")
         );
         Component component = MessageComponents.deserialize(rendered, MessageFormat.MINI_MESSAGE);
         String plain = MessageComponents.serializePlain(component);
@@ -110,7 +111,7 @@ class MessageComponentsTest {
 
         String injected = MessageRenderers.forFormat(MessageFormat.MINI_MESSAGE).render(
             "<color:#c084fc>{name}</color>",
-            java.util.Map.of("name", "<color:#ff0000>bad</color>")
+            Map.of("name", "<color:#ff0000>bad</color>")
         );
         Component injectedComponent = MessageComponents.deserialize(injected, MessageFormat.MINI_MESSAGE);
         String injectedJson = MessageComponents.serializeJson(injectedComponent).toLowerCase(Locale.ROOT);

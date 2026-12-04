@@ -37,14 +37,28 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.time.Clock;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import net.kyori.adventure.text.format.TextDecoration;
+import ru.privatenull.pnauth.command.CommandRoots;
+import ru.privatenull.pnauth.command.UiCommand;
+import ru.privatenull.pnauth.flow.ScreenPacing;
+import ru.privatenull.pnauth.service.AuthService;
+import ru.privatenull.pnauth.message.Messages;
 
 /**
  * Owns the complete platform-independent authentication UI lifecycle.
  * AuthEnvironment modules only forward native player events and the internal command.
  */
 public class AuthUiCoordinator implements AutoCloseable {
-    private static final String UI_COMMAND = "/" + ru.privatenull.pnauth.command.UiCommand.NAME;
-    private static final String ANSWER_COMMAND = ru.privatenull.pnauth.command.CommandRoots.CAPTCHA;
+    private static final String UI_COMMAND = "/" + UiCommand.NAME;
+    private static final String ANSWER_COMMAND = CommandRoots.CAPTCHA;
     private static final String CAPTCHA_TITLE_ID = "pnauth:captcha";
     private static final String OPEN_DIALOG_ACTION = "pnauth:open_dialog";
     private static final String PROCESSING_TITLE_ID = "pnauth:password-result";
@@ -66,13 +80,13 @@ public class AuthUiCoordinator implements AutoCloseable {
     private final ConcurrentHashMap<UUID, Integer> protocols = new ConcurrentHashMap<>();
     private final CommandRegistration commandRegistration;
     private final CommandRegistration answerRegistration;
-    private final java.util.Set<UUID> holdingMap = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> holdingMap = ConcurrentHashMap.newKeySet();
     private volatile CaptchaMapView mapView;
     private volatile AutoCloseable chatCapture;
     private final CaptchaGuard guard;
     private final Map<UUID, String[]> captchaVisitors = new ConcurrentHashMap<>();
-    private volatile java.util.function.Function<UUID, String> addresses = id -> null;
-    private volatile java.util.function.BiConsumer<UUID, Component> disconnect;
+    private volatile Function<UUID, String> addresses = id -> null;
+    private volatile BiConsumer<UUID, Component> disconnect;
     private final AutoCloseable actionRegistration;
 
     public AuthUiCoordinator(
@@ -95,8 +109,8 @@ public class AuthUiCoordinator implements AutoCloseable {
         this.renderer = renderer;
         this.logger = platform.getModule().getLogger().with("component", "auth-ui");
         this.captcha = new ClickCaptchaService(features.captcha());
-        this.guard = new CaptchaGuard(features.captcha().protection(), java.time.Clock.systemUTC());
-        if (auth instanceof ru.privatenull.pnauth.service.AuthService service) {
+        this.guard = new CaptchaGuard(features.captcha().protection(), Clock.systemUTC());
+        if (auth instanceof AuthService service) {
             guard.share(service.limits());
         }
         commands.captchaGuard(guard);
@@ -108,7 +122,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             return false;
         });
         commands.progress(this::checking);
-        this.commandRegistration = platform.getModule().registerCommand(ru.privatenull.pnauth.command.UiCommand.NAME, command ->
+        this.commandRegistration = platform.getModule().registerCommand(UiCommand.NAME, command ->
             command.playerOnly().acceptsExtraArguments().executes(context ->
                 context.getSender().get(Identity.UUID).ifPresent(id -> handleCommand(id, context.getArguments()))
             )
@@ -124,7 +138,7 @@ public class AuthUiCoordinator implements AutoCloseable {
     }
 
     /** Пароль из чата или команды: «Проверяем пароль», потом подтверждение. Окно входа рисует это само. */
-    private java.util.function.Consumer<Boolean> checking(UUID playerId) {
+    private Consumer<Boolean> checking(UUID playerId) {
         OnlinePlayer player = player(playerId);
         if (player == null || submissions.containsKey(playerId)) {
             return success -> { };
@@ -138,16 +152,16 @@ public class AuthUiCoordinator implements AutoCloseable {
             return success -> {
                 messages.steps().pause(playerId, false);
                 if (!success) {
-                    ru.privatenull.pnauth.flow.ScreenPacing.forget(playerId);
+                    ScreenPacing.forget(playerId);
                 }
                 if (feedback == null) {
                     return;
                 }
                 // На прокси приветствие покажет переход на сервер, когда «Проверяем» отстоит своё.
                 if (success && platform.getProxy() != null) {
-                    java.time.Duration left = ru.privatenull.pnauth.flow.ScreenPacing.checkingLeft(playerId);
-                    java.util.concurrent.CompletableFuture.delayedExecutor(left.toMillis(),
-                        java.util.concurrent.TimeUnit.MILLISECONDS).execute(feedback::release);
+                    Duration left = ScreenPacing.checkingLeft(playerId);
+                    CompletableFuture.delayedExecutor(left.toMillis(),
+                        TimeUnit.MILLISECONDS).execute(feedback::release);
                     return;
                 }
                 feedback.release();
@@ -168,8 +182,8 @@ public class AuthUiCoordinator implements AutoCloseable {
     }
 
     /** Откуда брать IP игрока и как его отключать: нужно для блокировки за подбор капчи. */
-    public void connection(java.util.function.Function<UUID, String> addresses,
-                           java.util.function.BiConsumer<UUID, Component> disconnect) {
+    public void connection(Function<UUID, String> addresses,
+                           BiConsumer<UUID, Component> disconnect) {
         this.addresses = addresses;
         this.disconnect = disconnect;
     }
@@ -197,10 +211,10 @@ public class AuthUiCoordinator implements AutoCloseable {
     }
 
     /** Первый ввод пароля при регистрации из чата, пока ждём повтор. */
-    private final java.util.Map<UUID, String> chatPasswords = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, String> chatPasswords = new ConcurrentHashMap<>();
 
     /** Пока первый пароль проверяется (в том числе по базам утечек), следующие сообщения не принимаются. */
-    private final java.util.Set<UUID> checkingPasswords = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<UUID> checkingPasswords = ConcurrentHashMap.newKeySet();
 
     /**
      * Пароль или код 2FA, написанные прямо в чат. Возвращает true, если сообщение забрано:
@@ -253,7 +267,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             }
             messages.steps().repeating(playerId, false);
         }
-        commands.executeFromChat(new ru.privatenull.pnauth.command.AuthCommandRequest(playerId, AudienceExtensions.name(player),
+        commands.executeFromChat(new AuthCommandRequest(playerId, AudienceExtensions.name(player),
                 command, arguments, permission -> AudienceExtensions.hasPermission(player, permission)))
             .thenAccept(output -> output.forEach(line -> player.sendMessage(renderer.renderText(line))))
             .exceptionally(error -> {
@@ -283,7 +297,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             chatPasswords.put(playerId, password);
             messages.steps().repeating(playerId, true);
             String column = messages.steps().chat(status, name, playerId);
-            player.sendMessage(renderer.renderText(column != null ? column : messages.text("prompt.repeat_password")));
+            player.sendMessage(renderer.renderText(column != null ? column : Messages.PROMPT.REPEAT_PASSWORD.text()));
         });
     }
 
@@ -399,7 +413,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             guard.success(visitor(playerId)[0]);
             captchaVisitors.remove(playerId);
             player.sendMessage(renderer.render("captcha.success"));
-            messages.play(playerId, "captcha.success", Map.of());
+            Messages.CAPTCHA.SUCCESS.play(playerId, Map.of());
             AuthStatus next = auth.status(playerId);
             if (!show(playerId, next, protocols.getOrDefault(playerId, Integer.MAX_VALUE))) {
                 // Диалога не будет: говорим, какую команду вводить дальше.
@@ -442,7 +456,7 @@ public class AuthUiCoordinator implements AutoCloseable {
 
     private boolean kickIfBlocked(UUID playerId) {
         long seconds = guard.blockedSeconds(visitor(playerId)[0]);
-        java.util.function.BiConsumer<UUID, Component> kick = disconnect;
+        BiConsumer<UUID, Component> kick = disconnect;
         NetworkPlayer remote = platform.getProxy() != null ? platform.getProxy().player(playerId) : null;
         if (seconds <= 0 || remote == null && kick == null) {
             return false;
@@ -543,7 +557,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             maxPasswordLength,
             content,
             credentials -> submit(player.getUniqueId(), command, credentials, session),
-            () -> closeWithError(player.getUniqueId(), messages.text("operation-error"))
+            () -> closeWithError(player.getUniqueId(), Messages.OPERATION_ERROR.text())
         );
         clear(player.getUniqueId());
         DialogHandle handle = platform.getDialogs().show(player, form);
@@ -563,7 +577,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             return;
         }
         if (!onAuthServer(player)) {
-            closeWithError(playerId, messages.text("operation-error"));
+            closeWithError(playerId, Messages.OPERATION_ERROR.text());
             return;
         }
         if (auth.isAuthenticated(playerId)) {
@@ -620,7 +634,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             } catch (Throwable failure) {
                 logger.with("player", playerId).error("Authentication result delivery crashed", failure);
                 submissions.remove(playerId, submission);
-                closeWithError(playerId, messages.text("operation-error"));
+                closeWithError(playerId, Messages.OPERATION_ERROR.text());
             }
         };
         OnlinePlayer current = player(playerId);
@@ -630,7 +644,7 @@ public class AuthUiCoordinator implements AutoCloseable {
         }
         try {
             Duration remaining = submission.feedback != null
-                ? ru.privatenull.pnauth.flow.ScreenPacing.checkingLeft(playerId)
+                ? ScreenPacing.checkingLeft(playerId)
                 : Duration.ZERO;
             if (remaining.isZero() || remaining.isNegative()) {
                 schedule(current, Duration.ZERO, null, completion);
@@ -654,12 +668,12 @@ public class AuthUiCoordinator implements AutoCloseable {
                 return;
             }
             if (error != null) {
-                completeProcessing(player, submission, false, messages.text("operation-error"));
+                completeProcessing(player, submission, false, Messages.OPERATION_ERROR.text());
                 logger.debug("Delivering operation-error to " + playerId);
-                closeWithError(playerId, messages.text("operation-error"));
+                closeWithError(playerId, Messages.OPERATION_ERROR.text());
             } else if (auth.isAuthenticated(playerId)) {
                 clear(playerId);
-                String success = (output == null || output.isEmpty()) ? messages.text("auth.success") : output.get(0);
+                String success = (output == null || output.isEmpty()) ? Messages.AUTH.SUCCESS.text() : output.get(0);
                 completeProcessing(player, submission, true, success);
                 player.sendMessage(renderer.renderText(success));
                 logger.debug("Delivered successful authentication result to " + playerId);
@@ -677,7 +691,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             }
         } catch (RuntimeException exception) {
             logger.with("player", playerId).error("Failed to deliver authentication result", exception);
-            closeWithError(playerId, messages.text("operation-error"));
+            closeWithError(playerId, Messages.OPERATION_ERROR.text());
         }
     }
 
@@ -710,7 +724,7 @@ public class AuthUiCoordinator implements AutoCloseable {
     private void sendCaptcha(OnlinePlayer player) {
         messages.steps().pause(player.getUniqueId(), true);
         List<String> modes = features.captcha().modes();
-        String mode = modes.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(modes.size()));
+        String mode = modes.get(ThreadLocalRandom.current().nextInt(modes.size()));
         if ("map".equals(mode) && sendMapCaptcha(player)) {
             return;
         }
@@ -786,7 +800,7 @@ public class AuthUiCoordinator implements AutoCloseable {
      * дополняется пробелами (4 пикселя, жирный — 5) до клетки в 10 пикселей, иначе рисунок разъезжается.
      */
     private void drawCaptcha(OnlinePlayer player, ClickCaptchaService.Challenge challenge) {
-        java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
+        ThreadLocalRandom random = ThreadLocalRandom.current();
         NamedTextColor[] colors = {NamedTextColor.RED, NamedTextColor.GOLD, NamedTextColor.YELLOW,
             NamedTextColor.GREEN, NamedTextColor.AQUA, NamedTextColor.LIGHT_PURPLE, NamedTextColor.WHITE};
         NamedTextColor color = colors[random.nextInt(colors.length)];
@@ -819,9 +833,9 @@ public class AuthUiCoordinator implements AutoCloseable {
     private static Component gap(int pixels) {
         return switch (pixels) {
             case 4 -> Component.text(" ");
-            case 5 -> Component.text(" ").decorate(net.kyori.adventure.text.format.TextDecoration.BOLD);
+            case 5 -> Component.text(" ").decorate(TextDecoration.BOLD);
             case 8 -> Component.text("  ");
-            default -> Component.text("  ").decorate(net.kyori.adventure.text.format.TextDecoration.BOLD);
+            default -> Component.text("  ").decorate(TextDecoration.BOLD);
         };
     }
 
@@ -843,7 +857,7 @@ public class AuthUiCoordinator implements AutoCloseable {
     }
 
     private ProcessingFeedback startProcessing(OnlinePlayer player, String name) {
-        ru.privatenull.pnauth.flow.ScreenPacing.checkingStarted(player.getUniqueId());
+        ScreenPacing.checkingStarted(player.getUniqueId());
         // Кадры и скорость пишутся прямо в текстах: screen.processing.
         Screen screen = messages.screen(name, Map.of());
         if (screen.empty()) {
@@ -878,17 +892,17 @@ public class AuthUiCoordinator implements AutoCloseable {
         String name = !success ? "error" : "register".equals(submission.command) ? "register-success" : "login-success";
         Map<String, String> values = success ? Map.of() : Map.of("error", visibleText(detail));
         if (!success) {
-            ru.privatenull.pnauth.flow.ScreenPacing.forget(player.getUniqueId());
+            ScreenPacing.forget(player.getUniqueId());
         }
         showResult(player.getUniqueId(), messages.screen(name, values), success);
     }
 
     /** Итог проверки крупно: сколько держать — {@code config.yml → interface.welcome-time / error-time}. */
     private void showResult(UUID playerId, Screen screen, boolean success) {
-        Duration stay = success ? ru.privatenull.pnauth.flow.ScreenPacing.welcome()
-            : ru.privatenull.pnauth.flow.ScreenPacing.error();
+        Duration stay = success ? ScreenPacing.welcome()
+            : ScreenPacing.error();
         if (!stay.isZero()) {
-            showScreen(playerId, PROCESSING_TITLE_ID, screen, Duration.ZERO, stay, ru.privatenull.pnauth.flow.ScreenPacing.fade());
+            showScreen(playerId, PROCESSING_TITLE_ID, screen, Duration.ZERO, stay, ScreenPacing.fade());
         }
     }
 

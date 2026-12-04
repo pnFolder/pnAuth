@@ -4,6 +4,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
+import ru.privatenull.pnauth.security.SharedLimits;
 
 public class AuthAttempts {
     private record State(int failures, long expiresAt, boolean locked, String ip) {
@@ -14,8 +16,8 @@ public class AuthAttempts {
     private final Clock clock;
     private final ConcurrentHashMap<UUID, State> states = new ConcurrentHashMap<>();
     /** Блокировки, записанные в общее хранилище: пропали оттуда — значит, их сняли. */
-    private final java.util.Set<UUID> published = ConcurrentHashMap.newKeySet();
-    private ru.privatenull.pnauth.security.SharedLimits shared;
+    private final Set<UUID> published = ConcurrentHashMap.newKeySet();
+    private SharedLimits shared;
     private String kind;
 
     public AuthAttempts(int limit, Duration lockout, Clock clock) {
@@ -25,7 +27,7 @@ public class AuthAttempts {
     }
 
     /** Делает счёт общим для всех прокси. */
-    public AuthAttempts share(ru.privatenull.pnauth.security.SharedLimits limits, String name) {
+    public AuthAttempts share(SharedLimits limits, String name) {
         this.shared = limits;
         this.kind = name;
         return this;

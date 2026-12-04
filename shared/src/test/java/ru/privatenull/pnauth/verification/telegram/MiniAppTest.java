@@ -7,6 +7,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.zip.Deflater;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -38,7 +39,7 @@ class MiniAppTest {
     @Test
     void widgetFitsTelegramLimits() throws Exception {
         byte[] html = MiniAppTest.class.getResourceAsStream("/pnauth-widget.html").readAllBytes();
-        java.util.zip.Deflater deflater = new java.util.zip.Deflater(java.util.zip.Deflater.BEST_COMPRESSION);
+        Deflater deflater = new Deflater(Deflater.BEST_COMPRESSION);
         deflater.setInput(html);
         deflater.finish();
         int packed = deflater.deflate(new byte[65536]);

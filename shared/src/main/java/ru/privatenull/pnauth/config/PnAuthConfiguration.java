@@ -29,6 +29,10 @@ import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+import ru.privatenull.pnauth.config.yaml.SafeYaml;
 
 /**
  * Регистрирует файлы настроек pnAuth ({@link ConfigLayout#FILES}) и текстов ({@link MessageLayout#FILES}) в области
@@ -66,7 +70,7 @@ public class PnAuthConfiguration {
 
     private final Path file;
     private final Path folder;
-    private final java.util.function.Consumer<AuthConfig> validate;
+    private final Consumer<AuthConfig> validate;
     private final String fallbackJdbcUrl;
     private final PnLogger logger;
     private final Part<MainFile> main;
@@ -81,7 +85,7 @@ public class PnAuthConfiguration {
         }, null, false);
     }
 
-    public PnAuthConfiguration(ConfigScope scope, Path file, java.util.function.Consumer<AuthConfig> validate) {
+    public PnAuthConfiguration(ConfigScope scope, Path file, Consumer<AuthConfig> validate) {
         this(scope, file, validate, null, false);
     }
 
@@ -90,14 +94,14 @@ public class PnAuthConfiguration {
         }, logger, false);
     }
 
-    public PnAuthConfiguration(ConfigScope scope, Path file, java.util.function.Consumer<AuthConfig> validate, PnLogger logger) {
+    public PnAuthConfiguration(ConfigScope scope, Path file, Consumer<AuthConfig> validate, PnLogger logger) {
         this(scope, file, validate, logger, false);
     }
 
     /**
      * @param paper {@code true} на Paper/Folia: тогда создаётся и {@code paper.yml}
      */
-    public PnAuthConfiguration(ConfigScope scope, Path file, java.util.function.Consumer<AuthConfig> validate,
+    public PnAuthConfiguration(ConfigScope scope, Path file, Consumer<AuthConfig> validate,
                                PnLogger logger, boolean paper) {
         this.file = file;
         this.folder = file.toAbsolutePath().normalize().getParent();
@@ -210,8 +214,8 @@ public class PnAuthConfiguration {
     private String readLocale() {
         try {
             if (Files.isRegularFile(file)) {
-                Object parsed = ru.privatenull.pnauth.config.yaml.SafeYaml.create().load(Files.readString(file));
-                if (parsed instanceof java.util.Map<?, ?> map && map.get("locale") != null) {
+                Object parsed = SafeYaml.create().load(Files.readString(file));
+                if (parsed instanceof Map<?, ?> map && map.get("locale") != null) {
                     return "en".equalsIgnoreCase(String.valueOf(map.get("locale")).trim()) ? "en" : "ru";
                 }
             }
@@ -299,7 +303,7 @@ public class PnAuthConfiguration {
                 continue;
             }
             String prefix = target.getFileName() + ".before-sync-";
-            try (java.util.stream.Stream<Path> siblings = Files.list(parent)) {
+            try (Stream<Path> siblings = Files.list(parent)) {
                 for (Path backup : siblings.filter(path -> {
                     String name = path.getFileName().toString();
                     return name.startsWith(prefix) && name.endsWith(".bak");

@@ -2,6 +2,7 @@ package ru.privatenull.pnauth.security.authority;
 
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CompletableFuture;
 
 public interface CredentialAuthority {
     CompletionStage<CredentialDecision> lookup(UUID uniqueId, String username);
@@ -14,16 +15,16 @@ public interface CredentialAuthority {
 
     /** Запоминает успешный вход: только после пароля, 2FA и подтверждения, иначе перезаход их обойдёт. */
     default CompletionStage<Void> recordLogin(UUID uniqueId, String ip) {
-        return java.util.concurrent.CompletableFuture.completedFuture(null);
+        return CompletableFuture.completedFuture(null);
     }
 
     /** Переносит аккаунт с этим ником на UUID игрока; {@code false} — не получилось. */
     default CompletionStage<Boolean> reassign(UUID uniqueId, String username) {
-        return java.util.concurrent.CompletableFuture.completedFuture(false);
+        return CompletableFuture.completedFuture(false);
     }
 
     /** Забывает прошлый вход: после выхода и заморозки пароль спросят снова. */
     default CompletionStage<Void> forgetSession(UUID uniqueId) {
-        return java.util.concurrent.CompletableFuture.completedFuture(null);
+        return CompletableFuture.completedFuture(null);
     }
 }

@@ -30,6 +30,16 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import ru.privatenull.pnauth.config.settings.HttpSettings;
+import ru.privatenull.pnauth.config.settings.LinkSettings;
+import ru.privatenull.pnauth.config.settings.PasswordRules;
+import ru.privatenull.pnauth.security.password.PasswordPolicy;
+import ru.privatenull.pnauth.verification.VerificationLinkCode;
+import ru.privatenull.pnauth.message.Messages;
 
 /**
  * Общий бот pnAuth для мессенджеров (Telegram, VK, Discord). Игрок привязывает аккаунт кодом из
@@ -75,22 +85,22 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
     protected final PnLogger logger;
     protected final Executor executor;
     private final String id;
-    private final String displayName;
+    final String displayName;
     private final Limits limits;
-    private final BotTexts texts;
-    private final BotButtons buttons;
+    final BotTexts texts;
+    final BotButtons buttons;
     private final Markup markup;
-    private final AuthApi api;
-    private final VerificationService verification;
-    private final AddonStorage chats;
-    private final GamePlayers players;
-    private final AuthMessages messages;
+    final AuthApi api;
+    final VerificationService verification;
+    final AddonStorage chats;
+    final GamePlayers players;
+    final AuthMessages messages;
     private final SecureRandom random = new SecureRandom();
     private final Map<UUID, PendingLink> pending = new ConcurrentHashMap<>();
     private volatile BotNetwork network;
-    private volatile java.util.function.BiConsumer<UUID, String> pendingListener = (player, account) -> {
+    private volatile BiConsumer<UUID, String> pendingListener = (player, account) -> {
     };
-    private volatile java.util.function.BooleanSupplier leader = () -> true;
+    private volatile BooleanSupplier leader = () -> true;
     private final Map<UUID, Sent> sent = new ConcurrentHashMap<>();
     /** Подтверждённые входы, под которыми ещё висит кнопка «Запомнить это место»: по id запроса. */
     private final Map<UUID, Place> places = new ConcurrentHashMap<>();
@@ -104,24 +114,26 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
     public void protection(AccountProtection value) {
         this.protection = value;
     }
+    private final BotAdminPanel adminPanel = new BotAdminPanel(this);
+    private final BotMiniApp miniApp = new BotMiniApp(this, adminPanel);
     private final AtomicBoolean running = new AtomicBoolean();
     private volatile String botName = "";
-    private volatile ru.privatenull.pnauth.config.settings.PasswordRules passwordRules;
+    private volatile PasswordRules passwordRules;
     /** Чаты, от которых ждём новый пароль следующим сообщением. */
-    private final Map<String, Awaiting> awaiting = new ConcurrentHashMap<>();
+    final Map<String, Awaiting> awaiting = new ConcurrentHashMap<>();
 
-    private record Awaiting(Input input, UUID player, Instant expiresAt) {
+    record Awaiting(Input input, UUID player, Instant expiresAt) {
     }
 
-    private enum Input {
+    enum Input {
         PASSWORD, PLAYER, ADMIN_ID
     }
 
-    private volatile BotAdmins admins = new BotAdmins(BotAdmins.Config.NONE, null);
-    private volatile java.util.function.Function<String, Optional<UUID>> lookup = name -> Optional.empty();
+    volatile BotAdmins admins = new BotAdmins(BotAdmins.Config.NONE, null);
+    volatile Function<String, Optional<UUID>> lookup = name -> Optional.empty();
 
     /** Администраторы бота и поиск игрока по нику (для админ-панели). */
-    public void admins(BotAdmins admins, java.util.function.Function<String, Optional<UUID>> lookup) {
+    public void admins(BotAdmins admins, Function<String, Optional<UUID>> lookup) {
         this.admins = admins;
         this.lookup = lookup;
     }
@@ -146,7 +158,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         return CompletableFuture.completedFuture(false);
     }
 
-    private void showCard(Banner banner, String chat, String messageId, String html, String text,
+    void showCard(Banner banner, String chat, String messageId, String html, String text,
                           List<List<Button>> rows) {
         showTable(chat, messageId, html, rows)
             .exceptionally(error -> {
@@ -178,10 +190,10 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
             }));
     }
 
-    private volatile java.util.function.Function<UUID, Optional<AuthUser>> records = id -> Optional.empty();
+    private volatile Function<UUID, Optional<AuthUser>> records = id -> Optional.empty();
 
     /** Где взять аккаунт игрока, которого сейчас нет в игре: {@code AuthApi.user} знает только вошедших. */
-    public void records(java.util.function.Function<UUID, Optional<AuthUser>> records) {
+    public void records(Function<UUID, Optional<AuthUser>> records) {
         this.records = records;
     }
 
@@ -195,17 +207,17 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         return "";
     }
 
-    private Awaiting await(Input input, UUID player) {
+    Awaiting await(Input input, UUID player) {
         return new Awaiting(input, player, Instant.now().plus(Duration.ofMinutes(2)));
     }
 
     /** Выданные коды: пока код действует, /link показывает тот же самый. */
-    private final Map<UUID, ru.privatenull.pnauth.verification.VerificationLinkCode> codes = new ConcurrentHashMap<>();
-    private volatile ru.privatenull.pnauth.config.settings.LinkSettings linkRules =
-        ru.privatenull.pnauth.config.settings.LinkSettings.DEFAULTS;
+    private final Map<UUID, VerificationLinkCode> codes = new ConcurrentHashMap<>();
+    volatile LinkSettings linkRules =
+        LinkSettings.DEFAULTS;
 
     /** Где разрешено отвязывать ({@code messengers.yml → link.unlink}). */
-    public void unlinkRules(ru.privatenull.pnauth.config.settings.LinkSettings rules) {
+    public void unlinkRules(LinkSettings rules) {
         this.linkRules = rules;
     }
 
@@ -276,7 +288,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
     }
 
     /** Правила паролей сервера: их проходит и пароль, присланный боту. */
-    public void passwordRules(ru.privatenull.pnauth.config.settings.PasswordRules rules) {
+    public void passwordRules(PasswordRules rules) {
         this.passwordRules = rules;
     }
 
@@ -288,13 +300,13 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
     // ---------------------------------------------------------------- запуск
 
     /** Несколько прокси: куда пересылать нажатия и кто принимает сообщения. */
-    public void network(BotNetwork value, java.util.function.BooleanSupplier leads) {
+    public void network(BotNetwork value, BooleanSupplier leads) {
         this.network = value;
         this.leader = leads;
     }
 
     /** Кому сообщать, что привязка ждёт подтверждения ({@code account}) или больше не ждёт ({@code ""}). */
-    public void pendingListener(java.util.function.BiConsumer<UUID, String> listener) {
+    public void pendingListener(BiConsumer<UUID, String> listener) {
         this.pendingListener = listener;
     }
 
@@ -318,11 +330,11 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         if (others == null) {
             return false;
         }
-        java.util.Optional<String> node = switch (action) {
-            case "ok", "no" -> sent.containsKey(target) ? java.util.Optional.empty() : others.requestNode(target);
-            case "xl" -> pending.containsKey(target) ? java.util.Optional.empty() : others.playerNode(target);
-            case "rm" -> places.containsKey(target) ? java.util.Optional.empty() : others.playerNode(target);
-            default -> java.util.Optional.empty();
+        Optional<String> node = switch (action) {
+            case "ok", "no" -> sent.containsKey(target) ? Optional.empty() : others.requestNode(target);
+            case "xl" -> pending.containsKey(target) ? Optional.empty() : others.playerNode(target);
+            case "rm" -> places.containsKey(target) ? Optional.empty() : others.playerNode(target);
+            default -> Optional.empty();
         };
         node.ifPresent(there -> others.forward(there, id, "button", target,
             Map.of("chat", chat, "message", messageId == null ? "" : messageId, "data", data)));
@@ -335,7 +347,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         }
         verification.registerProvider(this);
         connect().whenComplete((name, error) -> {
-            String route = ru.privatenull.pnauth.config.settings.HttpSettings.active().describeRoute(id);
+            String route = HttpSettings.active().describeRoute(id);
             boolean proxied = !"напрямую".equals(route);
             if (error != null) {
                 String sourceHint = proxied
@@ -395,8 +407,8 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
                         changePassword(chat, expected.player(), text);
                     }
                 }
-                case PLAYER -> adminPlayer(chat, null, said);
-                case ADMIN_ID -> askRole(chat, said);
+                case PLAYER -> adminPanel.player(chat, null, said);
+                case ADMIN_ID -> adminPanel.askRole(chat, said);
             }
             return;
         }
@@ -405,7 +417,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
             return;
         }
         if (said.equals("/admin") || said.equals(buttons.admin)) {
-            adminButton(chat, null, "menu");
+            adminPanel.button(chat, null, "menu");
             return;
         }
         if (said.equals(buttons.help) || said.equals("/help")) {
@@ -432,7 +444,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         String argument = split < 0 ? "" : data.substring(split + 1);
         awaiting.remove(chat);
         if ("a".equals(action)) {
-            adminButton(chat, messageId, argument);
+            adminPanel.button(chat, messageId, argument);
             return;
         }
         if ("l".equals(action)) {
@@ -516,7 +528,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
                 case "K" -> {
                     showMenu(chat, messageId, target);
                     String player = name(target);
-                    boolean kicked = players.kick(target, messages.text("link.kicked", Map.of("service", displayName)));
+                    boolean kicked = players.kick(target, Messages.LINK.KICKED.text(Map.of("service", displayName)));
                     reply(chat, kicked ? texts.kicked.joined() : texts.notOnline.joined(), Map.of("player", player));
                 }
                 case "R" -> {
@@ -543,7 +555,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
 
     /** Выдаёт код для {@code /link <мессенджер>}; карточку с ним рисует команда. */
     public CompletableFuture<String> issueCode(UUID playerId) {
-        ru.privatenull.pnauth.verification.VerificationLinkCode known = codes.get(playerId);
+        VerificationLinkCode known = codes.get(playerId);
         if (known != null && known.expiresAt().isAfter(Instant.now().plusSeconds(30))) {
             return CompletableFuture.completedFuture(known.code());
         }
@@ -555,7 +567,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
 
     /** Сколько ещё действует выданный код, в минутах с округлением вверх. */
     public int codeMinutesLeft(UUID playerId) {
-        ru.privatenull.pnauth.verification.VerificationLinkCode known = codes.get(playerId);
+        VerificationLinkCode known = codes.get(playerId);
         return known == null ? codeMinutes()
             : (int) Math.max(1L, (Duration.between(Instant.now(), known.expiresAt()).toSeconds() + 59) / 60);
     }
@@ -578,7 +590,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
             UUID playerId = link.get().uniqueId();
             codes.remove(playerId);
             BotNetwork others = network;
-            java.util.Optional<String> node = others == null ? java.util.Optional.empty() : others.playerNode(playerId);
+            Optional<String> node = others == null ? Optional.empty() : others.playerNode(playerId);
             if (node.isPresent()) {
                 others.forward(node.get(), id, "link", playerId, Map.of("chat", chat, "account", account));
                 return;
@@ -602,9 +614,8 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
                     Instant.now().plus(Duration.ofMinutes(codeMinutes())), notice);
                 pending.put(playerId, waiting);
                 pendingListener.accept(playerId, account);
-                messages.play(playerId, "link.confirm", Map.of("service", displayName));
-                boolean shown = players.send(playerId, messages.linkCard("link.confirm", playerId, GhastCard.Mood.IDLE,
-                    Map.of("account", account, "service", displayName, "id", id), linkRules.figure()));
+                Messages.LINK.CONFIRM.play(playerId, Map.of("service", displayName));
+                boolean shown = players.send(playerId, Messages.LINK.CONFIRM.linkCard(playerId, GhastCard.Mood.IDLE, Map.of("account", account, "service", displayName, "id", id), linkRules.figure()));
                 if (!shown) {
                     pending.remove(playerId);
                     pendingListener.accept(playerId, "");
@@ -644,9 +655,8 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
                 .thenCompose(ignored -> sendBanner(Banner.LINKED, link.chat(),
                     fill(texts.linked.joined(), Map.of("player", player)), List.of()))
                 .thenApply(ignored -> {
-                    messages.play(playerId, "link.done", Map.of("service", displayName));
-                    players.send(playerId, messages.linkCard("link.done", playerId, GhastCard.Mood.SUCCESS,
-                        Map.of("account", link.account(), "service", displayName, "id", id), linkRules.figure()));
+                    Messages.LINK.DONE.play(playerId, Map.of("service", displayName));
+                    players.send(playerId, Messages.LINK.DONE.linkCard(playerId, GhastCard.Mood.SUCCESS, Map.of("account", link.account(), "service", displayName, "id", id), linkRules.figure()));
                     return true;
                 });
         });
@@ -671,7 +681,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         }
         pendingListener.accept(playerId, "");
         show(chat, messageId, fill(texts.linkCancelled.joined(), Map.of("player", name(playerId))), List.of());
-        players.send(playerId, messages.text("link.cancelled", Map.of("service", displayName, "id", id)));
+        players.send(playerId, Messages.LINK.CANCELLED.text(Map.of("service", displayName, "id", id)));
     }
 
     private void close(PendingLink link, String template, String player) {
@@ -728,7 +738,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
     public String waitingMessage(VerificationBinding binding) {
         // Свой экран ожидания рисует AuthDeadlines: пустая строка отключает второй боссбар.
         return messages.formats().steps().waiting().enabled() ? ""
-            : messages.text("link.waiting", Map.of("service", displayName));
+            : Messages.LINK.WAITING.text(Map.of("service", displayName));
     }
 
     @Override
@@ -841,7 +851,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         // Ждущий подтверждения вход тоже отклоняется.
         sent.values().stream().filter(entry -> entry.request.uniqueId().equals(playerId) && entry.request.isPending())
             .toList().forEach(entry -> entry.request.deny("Denied in " + displayName));
-        players.kick(playerId, messages.text("kick.frozen", Map.of("service", displayName)));
+        players.kick(playerId, Messages.KICK.FROZEN.text(Map.of("service", displayName)));
         logger.info(displayName + ": " + chat + " заморозил аккаунт " + name(playerId));
         List<Button> row = new ArrayList<>();
         row.add(new Button(buttons.unfreeze, "uf:" + playerId));
@@ -851,11 +861,11 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
 
     // ---------------------------------------------------------------- оповещения
 
-    private volatile java.util.function.Consumer<UUID> securityAcknowledge = id -> {
+    private volatile Consumer<UUID> securityAcknowledge = id -> {
     };
 
     /** Что сделать по кнопке «Это был я» под предупреждением о подборе пароля. */
-    public void securityAcknowledge(java.util.function.Consumer<UUID> action) {
+    public void securityAcknowledge(Consumer<UUID> action) {
         this.securityAcknowledge = action;
     }
 
@@ -1052,9 +1062,9 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
     }
 
     /** Ставит новый пароль по правилам сервера; {@code null} — получилось, иначе текст отказа. */
-    private CompletableFuture<String> newPassword(String player, String password) {
+    CompletableFuture<String> newPassword(String player, String password) {
         return CompletableFuture
-            .supplyAsync(() -> ru.privatenull.pnauth.security.password.PasswordPolicy.check(passwordRules, player, password), executor)
+            .supplyAsync(() -> PasswordPolicy.check(passwordRules, player, password), executor)
             .thenCompose(refusal -> refusal != null
                 ? CompletableFuture.completedFuture(refusal)
                 : api.adminChangePassword(player, password))
@@ -1074,7 +1084,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
             });
     }
 
-    private String randomPassword() {
+    String randomPassword() {
         StringBuilder password = new StringBuilder();
         for (int i = 0; i < 10; i++) {
             password.append(PASSWORD_ALPHABET.charAt(random.nextInt(PASSWORD_ALPHABET.length())));
@@ -1083,7 +1093,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
     }
 
     /** Аккаунт привязан именно к этому чату; устаревшую запись индекса заодно убирает. */
-    private CompletableFuture<Boolean> owns(String chat, UUID playerId) {
+    CompletableFuture<Boolean> owns(String chat, UUID playerId) {
         return chats.get(chat, playerId.toString()).thenCompose(entry -> {
             if (entry.isEmpty()) {
                 return CompletableFuture.completedFuture(false);
@@ -1097,167 +1107,9 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         });
     }
 
-    // ---------------------------------------------------------------- админ-панель
-
-    private String roleName(BotAdmins.Role role) {
-        return switch (role) {
-            case OWNER -> texts.roleOwner.joined();
-            case SUPER -> texts.roleSuper.joined();
-            default -> texts.roleAdmin.joined();
-        };
-    }
-
-    /** Кнопки {@code a:...}: роль проверяется заново на каждое нажатие. */
-    private void adminButton(String chat, String messageId, String data) {
-        String[] parts = data.split(":");
-        admins.role(chat).thenAccept(role -> {
-            if (!role.atLeast(BotAdmins.Role.ADMIN)) {
-                reply(chat, texts.adminDenied.joined(), Map.of()).exceptionally(this::failed);
-                return;
-            }
-            Button back = new Button(buttons.back, "a:menu");
-            switch (parts[0]) {
-                case "menu" -> {
-                    List<List<Button>> rows = new ArrayList<>();
-                    rows.add(List.of(new Button(buttons.find, "a:find")));
-                    if (role.atLeast(BotAdmins.Role.SUPER)) {
-                        rows.add(List.of(new Button(buttons.admins, "a:list")));
-                    }
-                    rows.add(List.of(new Button(buttons.accounts, "l")));
-                    show(Banner.ADMIN, chat, messageId, fill(texts.adminMenu.joined(), Map.of("role", roleName(role))), rows);
-                }
-                case "find" -> {
-                    awaiting.put(chat, await(Input.PLAYER, null));
-                    show(chat, messageId, fill(texts.adminAskPlayer.joined(), Map.of()), List.of(List.of(back)));
-                }
-                case "p" -> adminPlayer(chat, messageId, name(UUID.fromString(parts[1])));
-                case "kick", "reset", "unlink" -> show(chat, messageId, fill(
-                        ("kick".equals(parts[0]) ? texts.confirmKick : "reset".equals(parts[0]) ? texts.confirmReset
-                            : texts.unlinkAsk).joined(), Map.of("player", name(UUID.fromString(parts[1])))),
-                    List.of(List.of(new Button(buttons.yes, "a:do" + parts[0] + ":" + parts[1]),
-                        new Button(buttons.back, "a:p:" + parts[1]))));
-                case "dokick", "doreset", "dounlink" -> adminDo(chat, parts[0].substring(2), UUID.fromString(parts[1]))
-                    .thenCompose(result -> reply(chat, result.message(), Map.of()))
-                    .exceptionally(this::failed);
-                case "list" -> adminList(chat, messageId, role);
-                case "add" -> {
-                    if (role.atLeast(BotAdmins.Role.SUPER)) {
-                        awaiting.put(chat, await(Input.ADMIN_ID, null));
-                        show(chat, messageId, fill(texts.adminAskId.joined(), Map.of()), List.of(List.of(back)));
-                    }
-                }
-                case "set" -> admins.set(chat, parts[2], BotAdmins.Role.of(parts[1])).thenCompose(done -> {
-                    if (done) {
-                        logger.info(displayName + ": " + chat + " выдал " + parts[2] + " роль " + parts[1]);
-                    }
-                    return reply(chat, done ? texts.adminDone.joined() : texts.adminDenied.joined(), Map.of());
-                }).thenRun(() -> adminList(chat, null, role)).exceptionally(this::failed);
-                default -> {
-                }
-            }
-        }).exceptionally(this::failed);
-    }
-
-    private void adminPlayer(String chat, String messageId, String wanted) {
-        admins.role(chat).thenCompose(role -> {
-            if (!role.atLeast(BotAdmins.Role.ADMIN)) {
-                return reply(chat, texts.adminDenied.joined(), Map.of());
-            }
-            return CompletableFuture.supplyAsync(() -> lookup.apply(wanted), executor).thenAccept(found -> {
-                if (found.isEmpty()) {
-                    show(chat, messageId, fill(texts.adminNoPlayer.joined(), Map.of("player", wanted)),
-                        List.of(List.of(new Button(buttons.find, "a:find"), new Button(buttons.back, "a:menu"))));
-                    return;
-                }
-                UUID id = found.get();
-                Map<String, String> info = info(id);
-                Map<String, String> values = Map.of(
-                    "player", info.get("name"),
-                    "online", players.online(id) ? texts.online.joined() : texts.offline.joined(),
-                    "last_login", info.get("lastLogin"),
-                    "ip", info.get("ip"));
-                String text = fill(texts.adminPlayer.joined(), values);
-                List<List<Button>> rows = new ArrayList<>();
-                rows.add(List.of(new Button(buttons.kick, "a:kick:" + id), new Button(buttons.refresh, "a:p:" + id)));
-                if (role.atLeast(BotAdmins.Role.SUPER)) {
-                    rows.add(List.of(new Button(buttons.reset, "a:reset:" + id), new Button(buttons.unlink, "a:unlink:" + id)));
-                }
-                rows.add(List.of(new Button(buttons.find, "a:find"), new Button(buttons.back, "a:menu")));
-                showCard(null, chat, messageId, fill(texts.adminPlayerCard.joined(), values), text, rows);
-            }).thenApply(done -> "");
-        }).exceptionally(this::failed);
-    }
-
-    /** Итог действия админа: готовый текст и, для сброса, новый пароль. */
-    private record Outcome(String message, String password) {
-    }
-
-    private CompletableFuture<Outcome> adminDo(String chat, String what, UUID target) {
-        return admins.role(chat).thenCompose(role -> {
-            boolean allowed = "kick".equals(what) ? role.atLeast(BotAdmins.Role.ADMIN) : role.atLeast(BotAdmins.Role.SUPER);
-            if (!allowed) {
-                return CompletableFuture.completedFuture(new Outcome(fill(texts.adminDenied.joined(), Map.of()), null));
-            }
-            String player = name(target);
-            logger.info(displayName + ": админ " + chat + " — " + what + " " + player);
-            return switch (what) {
-                case "kick" -> {
-                    boolean kicked = players.kick(target, messages.text("link.kicked", Map.of("service", displayName)));
-                    yield CompletableFuture.completedFuture(new Outcome(
-                        fill((kicked ? texts.kicked : texts.notOnline).joined(), Map.of("player", player)), null));
-                }
-                case "reset" -> {
-                    String password = randomPassword();
-                    yield api.adminChangePassword(player, password).thenApply(result -> result == AuthResult.SUCCESS
-                        ? new Outcome(fill(texts.passwordReset.joined(), Map.of("player", player, "password", password)), password)
-                        : new Outcome(fill(texts.failed.joined(), Map.of()), null));
-                }
-                default -> unlink(target).thenApply(removed -> new Outcome(fill(
-                    (removed ? texts.unlinked : texts.adminNothingLinked).joined(), Map.of("player", player)), null));
-            };
-        });
-    }
-
-    private void adminList(String chat, String messageId, BotAdmins.Role role) {
-        if (!role.atLeast(BotAdmins.Role.SUPER)) {
-            return;
-        }
-        admins.list().thenAccept(entries -> {
-            StringBuilder list = new StringBuilder();
-            List<List<Button>> rows = new ArrayList<>();
-            for (BotAdmins.Entry entry : entries) {
-                list.append(list.length() == 0 ? "" : "\n").append(entry.id()).append(" — ")
-                    .append(roleName(entry.role())).append(entry.fixed() ? " 🔒" : "");
-                if (!entry.fixed() && role.manages(entry.role())) {
-                    rows.add(List.of(new Button("✖ " + entry.id(), "a:set:NONE:" + entry.id())));
-                }
-            }
-            rows.add(List.of(new Button(buttons.addAdmin, "a:add"), new Button(buttons.back, "a:menu")));
-            show(chat, messageId, fill(texts.adminList.joined(), Map.of("list", list.toString())), rows);
-        }).exceptionally(this::failed);
-    }
-
-    private void askRole(String chat, String id) {
-        if (!id.matches("-?\\d{3,20}")) {
-            awaiting.put(chat, await(Input.ADMIN_ID, null));
-            reply(chat, texts.adminAskId.joined(), Map.of()).exceptionally(this::failed);
-            return;
-        }
-        admins.role(chat).thenAccept(role -> {
-            List<Button> choices = new ArrayList<>();
-            for (BotAdmins.Role option : BotAdmins.Role.values()) {
-                if (role.manages(option)) {
-                    choices.add(new Button(roleName(option), "a:set:" + option.name() + ":" + id));
-                }
-            }
-            show(chat, null, fill(texts.adminAskRole.joined(), Map.of("id", id)),
-                choices.isEmpty() ? List.of() : List.of(choices, List.of(new Button(buttons.back, "a:menu"))));
-        }).exceptionally(this::failed);
-    }
-
     // ---------------------------------------------------------------- мини-приложение
 
-    private Map<String, String> info(UUID playerId) {
+    Map<String, String> info(UUID playerId) {
         Optional<AuthUser> user = user(playerId);
         Instant last = user.map(AuthUser::lastLoginAt).orElse(null);
         return Map.of(
@@ -1266,7 +1118,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
             "ip", user.map(AuthUser::lastIp).filter(value -> !value.isBlank()).orElse("—"));
     }
 
-    private CompletableFuture<Map<String, Object>> account(UUID playerId) {
+    CompletableFuture<Map<String, Object>> account(UUID playerId) {
         return binding(playerId).thenApply(binding -> {
             Map<String, Object> result = new LinkedHashMap<>(info(playerId));
             result.put("id", playerId.toString());
@@ -1277,139 +1129,19 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         });
     }
 
-    /** Текст без разметки бота: для всплывающих окон приложения. */
-    private static Map<String, Object> note(String text) {
-        return Map.of("message", text.replaceAll("<[^>]+>", ""));
-    }
-
-    /**
-     * Всё, что умеет мини-приложение. {@code chat} — проверенный по подписи пользователь; чужой аккаунт и чужие
-     * права здесь проверяются так же, как у кнопок.
-     */
+    /** Действие из мини-приложения; {@code chat} — проверенный по подписи пользователь. */
     public CompletableFuture<Map<String, Object>> app(String chat, Map<String, String> args) {
-        String action = args.getOrDefault("action", "");
-        switch (action) {
-            case "state" -> {
-                return appState(chat);
-            }
-            case "find" -> {
-                return admins.role(chat).thenCompose(role -> {
-                    if (!role.atLeast(BotAdmins.Role.ADMIN)) {
-                        return CompletableFuture.completedFuture(note(texts.adminDenied.joined()));
-                    }
-                    Optional<UUID> found = lookup.apply(args.getOrDefault("name", "").trim());
-                    return found.isEmpty() ? CompletableFuture.completedFuture(Map.<String, Object>of())
-                        : account(found.get()).thenApply(value -> Map.<String, Object>of("account", value));
-                });
-            }
-            case "adminAdd", "adminRemove" -> {
-                BotAdmins.Role wanted = "adminAdd".equals(action) ? BotAdmins.Role.of(args.getOrDefault("role", ""))
-                    : BotAdmins.Role.NONE;
-                String id = args.getOrDefault("id", "").trim();
-                if (!id.matches("-?\\d{3,20}") || "adminAdd".equals(action) && wanted == BotAdmins.Role.NONE) {
-                    return CompletableFuture.completedFuture(note(texts.failed.joined()));
-                }
-                return admins.set(chat, id, wanted).thenApply(done -> note((done ? texts.adminDone : texts.adminDenied).joined()));
-            }
-            default -> {
-            }
-        }
-        UUID target;
-        try {
-            target = UUID.fromString(args.getOrDefault("player", ""));
-        } catch (IllegalArgumentException invalid) {
-            return CompletableFuture.completedFuture(note(texts.failed.joined()));
-        }
-        if (action.startsWith("admin")) {
-            return adminDo(chat, action.substring(5).toLowerCase(java.util.Locale.ROOT), target).thenApply(outcome -> {
-                Map<String, Object> result = new LinkedHashMap<>(note(outcome.message()));
-                if (outcome.password() != null) {
-                    result.put("password", outcome.password());
-                }
-                return result;
-            });
-        }
-        return owns(chat, target).thenCompose(owned -> {
-            if (!owned) {
-                return CompletableFuture.completedFuture(note(fill(texts.notLinked.joined(), Map.of())));
-            }
-            String player = name(target);
-            switch (action) {
-                case "kick" -> {
-                    boolean kicked = players.kick(target, messages.text("link.kicked", Map.of("service", displayName)));
-                    return CompletableFuture.completedFuture(
-                        note(fill((kicked ? texts.kicked : texts.notOnline).joined(), Map.of("player", player))));
-                }
-                case "confirm" -> {
-                    return binding(target).thenCompose(binding -> {
-                        Map<String, String> meta = new LinkedHashMap<>(binding.orElseThrow().metadata());
-                        boolean on = !"false".equals(meta.get(DefaultVerificationService.CONFIRM_LOGIN));
-                        meta.put(DefaultVerificationService.CONFIRM_LOGIN, Boolean.toString(!on));
-                        return verification.bind(target, id, binding.orElseThrow().target(), meta);
-                    }).thenApply(done -> Map.<String, Object>of());
-                }
-                case "reset" -> {
-                    String password = randomPassword();
-                    return api.adminChangePassword(player, password).thenApply(result -> result == AuthResult.SUCCESS
-                        ? Map.<String, Object>of("password", password) : note(texts.failed.joined()));
-                }
-                case "password" -> {
-                    String password = args.getOrDefault("password", "");
-                    return newPassword(player, password).thenApply(refusal -> note(fill(
-                        refusal == null ? texts.passwordChanged.joined() : refusal, Map.of("player", player))));
-                }
-                case "unlink" -> {
-                    if (!linkRules.unlinkInBot(id)) {
-                        return CompletableFuture.completedFuture(note(texts.unlinkByAdmin.joined()));
-                    }
-                    return unlink(target).thenApply(done -> note(fill(texts.unlinked.joined(), Map.of("player", player))));
-                }
-                default -> {
-                    return CompletableFuture.completedFuture(note(texts.failed.joined()));
-                }
-            }
-        });
-    }
-
-    private CompletableFuture<Map<String, Object>> appState(String chat) {
-        return chats.entries(chat).thenCompose(linked -> {
-            List<CompletableFuture<Map<String, Object>>> accounts = new ArrayList<>();
-            for (String key : linked.keySet()) {
-                UUID playerId = UUID.fromString(key);
-                accounts.add(owns(chat, playerId).thenCompose(owned -> owned
-                    ? account(playerId) : CompletableFuture.completedFuture(null)));
-            }
-            return CompletableFuture.allOf(accounts.toArray(new CompletableFuture<?>[0]))
-                .thenCompose(done -> admins.role(chat))
-                .thenCompose(role -> {
-                    Map<String, Object> state = new LinkedHashMap<>();
-                    state.put("accounts", accounts.stream().map(CompletableFuture::join)
-                        .filter(java.util.Objects::nonNull).toList());
-                    state.put("role", role.name());
-                    state.put("canUnlink", linkRules.unlinkInBot(id));
-                    if (!role.atLeast(BotAdmins.Role.SUPER)) {
-                        return CompletableFuture.completedFuture(state);
-                    }
-                    state.put("grantable", java.util.Arrays.stream(BotAdmins.Role.values())
-                        .filter(role::manages).map(Enum::name).toList());
-                    return admins.list().thenApply(entries -> {
-                        state.put("admins", entries.stream().map(entry -> Map.of(
-                            "id", entry.id(), "role", entry.role().name(), "fixed", entry.fixed(),
-                            "removable", !entry.fixed() && role.manages(entry.role()))).toList());
-                        return state;
-                    });
-                });
-        });
+        return miniApp.handle(chat, args);
     }
 
     // ---------------------------------------------------------------- мелочи
 
     /** Меняет сообщение с кнопкой, а если это не вышло — присылает новое. */
-    private void show(String chat, String messageId, String text, List<List<Button>> rows) {
+    void show(String chat, String messageId, String text, List<List<Button>> rows) {
         show(null, chat, messageId, text, rows);
     }
 
-    private void show(Banner banner, String chat, String messageId, String text, List<List<Button>> rows) {
+    void show(Banner banner, String chat, String messageId, String text, List<List<Button>> rows) {
         CompletableFuture<?> result = messageId != null
             ? banner != null ? editBanner(banner, chat, messageId, text, rows) : edit(chat, messageId, text, rows)
             : banner != null ? sendBanner(banner, chat, text, rows) : send(chat, text, rows);
@@ -1424,15 +1156,15 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         });
     }
 
-    private CompletableFuture<String> reply(String chat, String template, Map<String, String> values) {
+    CompletableFuture<String> reply(String chat, String template, Map<String, String> values) {
         return send(chat, fill(template, values), List.of());
     }
 
-    private String name(UUID playerId) {
+    String name(UUID playerId) {
         return user(playerId).map(AuthUser::username).orElse(playerId.toString());
     }
 
-    private String fill(String template, Map<String, String> values) {
+    String fill(String template, Map<String, String> values) {
         String result = template
             .replace("{service}", displayName)
             .replace("{command}", "/link " + id);

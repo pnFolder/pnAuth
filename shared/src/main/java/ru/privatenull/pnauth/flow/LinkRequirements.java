@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import ru.privatenull.pnauth.message.Messages;
 
 /**
  * Привязки к мессенджерам после входа: помнит, есть ли у игрока привязка, напоминает привязаться
@@ -103,8 +104,8 @@ public final class LinkRequirements implements AutoCloseable {
         }
         NetworkPlayer player = proxy.player(uniqueId);
         if (player != null) {
-            player.sendMessage(MessageComponents.deserialize(messages.text("link.reminder"), messages.format()));
-            messages.play(uniqueId, "link.reminder", Map.of());
+            player.sendMessage(MessageComponents.deserialize(Messages.LINK.REMINDER.text(), messages.format()));
+            Messages.LINK.REMINDER.play(uniqueId, Map.of());
         }
     }
 

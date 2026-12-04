@@ -6,157 +6,177 @@ import java.time.Duration;
 import java.util.List;
 
 /** Файл {@code login-methods.yml}: вход без пароля, лицензия, 2FA, капча. */
-@ConfigComment("pnAuth: способы входа — без пароля по IP, лицензия, 2FA, капча.")
+@ConfigComment({
+    "pnAuth: способы входа — без пароля по IP, лицензия, 2FA, капча.",
+    "Связано: пароль и его попытки — security.yml; подтверждение в мессенджере — messengers.yml.",
+    "Изменили файл — выполните /auth reload.",
+    "Время: 30s, 5m, 2h, 7d; ещё ms, w (недели), mo (месяцы), y (годы). Можно складывать: 1h30m.",
+})
 public class LoginMethodsFile {
     @ConfigComment({
         "Вход без пароля, если IP тот же, что в прошлый раз.",
         "Выключено: за общим NAT и VPN один IP у многих.",
     })
-    public Session session = new Session();
+    public Session SESSION = new Session();
 
     @ConfigComment("Лицензия входит без пароля.")
-    public Premium premium = new Premium();
+    public Premium PREMIUM = new Premium();
 
     @ConfigComment("2FA: код из приложения (Google Authenticator и т.п.), команда /totp.")
-    public Totp totp = new Totp();
+    public Totp TOTP = new Totp();
 
     @ConfigComment("Капча до пароля: проверить, что зашёл человек.")
-    public Captcha captcha = new Captcha();
+    public Captcha CAPTCHA = new Captcha();
 
     public static class Session {
-        public boolean enabled = false;
+        @ConfigComment("Включить вход без пароля по IP.")
+        public boolean ENABLED = false;
 
         @ConfigComment("Сколько действует после входа.")
-        public Duration lifetime = Duration.ofMinutes(60);
+        public Duration LIFETIME = Duration.ofMinutes(60);
 
         @ConfigComment("IP и подсети, где всегда нужен пароль. 127.0.0.0/8 — прокси без передачи IP, там у всех один адрес.")
-        public List<String> ignoreIps = List.of("127.0.0.0/8");
+        public List<String> IGNORE_IPS = List.of("127.0.0.0/8");
 
         @ConfigComment({
             "Ещё проверить, что это тот же клиент. Сравниваются: version — версия игры, brand — клиент (vanilla, fabric;",
             "на Bungee нет), language, view-distance, main-hand, skin-parts, address — адрес подключения (на Paper без прокси нет).",
             "Не защитит от того, кто нарочно копирует чужие настройки.",
         })
-        public Client client = new Client();
+        public Client CLIENT = new Client();
     }
 
     public static class Client {
-        public boolean enabled = true;
+        @ConfigComment("Сравнивать клиента.")
+        public boolean ENABLED = true;
 
-        public boolean version = true;
+        @ConfigComment("Версия игры.")
+        public boolean VERSION = true;
 
-        public boolean brand = true;
+        @ConfigComment("Название клиента: vanilla, fabric и так далее.")
+        public boolean BRAND = true;
 
-        public boolean language = true;
+        @ConfigComment("Язык игры.")
+        public boolean LANGUAGE = true;
 
-        public boolean viewDistance = true;
+        @ConfigComment("Дальность прорисовки.")
+        public boolean VIEW_DISTANCE = true;
 
-        public boolean mainHand = true;
+        @ConfigComment("Ведущая рука.")
+        public boolean MAIN_HAND = true;
 
-        public boolean skinParts = true;
+        @ConfigComment("Включённые слои скина.")
+        public boolean SKIN_PARTS = true;
 
-        public boolean address = true;
+        @ConfigComment("Адрес, по которому игрок подключался.")
+        public boolean ADDRESS = true;
 
         @ConfigComment("Сколько признаков может не совпасть. 0 — все должны совпасть.")
-        public int allowedDifferences = 0;
+        public int ALLOWED_DIFFERENCES = 0;
 
         @ConfigComment("Сколько ждать настройки от клиента; не дождались — вход по паролю.")
-        public Duration wait = Duration.ofSeconds(5);
+        public Duration WAIT = Duration.ofSeconds(5);
 
         @ConfigComment("Сказать игроку, что он вошёл без пароля или почему пароль всё же нужен.")
-        public boolean notifyPlayer = true;
+        public boolean NOTIFY_PLAYER = true;
     }
 
     public static class Premium {
-        public boolean enabled = true;
+        @ConfigComment("Пускать лицензионные аккаунты без пароля.")
+        public boolean ENABLED = true;
     }
 
     public static class Totp {
-        public boolean enabled = true;
+        @ConfigComment("Разрешить 2FA.")
+        public boolean ENABLED = true;
 
         @ConfigComment("Сколько неверных кодов можно подряд.")
-        public int maxAttempts = 3;
+        public int MAX_ATTEMPTS = 3;
 
         @ConfigComment("На сколько после этого запретить ввод кода.")
-        public Duration lockout = Duration.ofSeconds(60);
+        public Duration LOCKOUT = Duration.ofSeconds(60);
 
         @ConfigComment("Сколько времени на подтверждение при включении 2FA.")
-        public Duration setupTime = Duration.ofMinutes(5);
+        public Duration SETUP_TIME = Duration.ofMinutes(5);
 
         @ConfigComment("Название сервера в приложении.")
-        public String issuer = "Minecraft Server";
+        public String ISSUER = "Minecraft Server";
 
         @ConfigComment("Сколько одноразовых запасных кодов давать.")
-        public int recoveryCodes = 16;
+        public int RECOVERY_CODES = 16;
     }
 
     public static class Captcha {
-        public boolean enabled = false;
+        @ConfigComment("Показывать капчу.")
+        public boolean ENABLED = false;
 
         @ConfigComment({
             "Виды, берётся случайный: map — картинка на карте в руке (боту труднее всего), chat — рисунок в чате.",
             "Клиентам старше 1.9 всегда в чате.",
         })
-        public List<String> modes = List.of("map", "chat");
+        public List<String> MODES = List.of("map", "chat");
 
         @ConfigComment("Сколько времени на одно задание.")
-        public Duration answerTime = Duration.ofSeconds(60);
+        public Duration ANSWER_TIME = Duration.ofSeconds(60);
 
         @ConfigComment("Блокировка IP за подбор. Снять: /auth unlock <ник или IP>, список: /auth unlock.")
-        public Protection protection = new Protection();
+        public Protection PROTECTION = new Protection();
 
         @ConfigComment("Капча на карте.")
-        public MapCaptcha map = new MapCaptcha();
+        public MapCaptcha MAP = new MapCaptcha();
 
         @ConfigComment("Капча в чате.")
-        public ChatCaptcha chat = new ChatCaptcha();
+        public ChatCaptcha CHAT = new ChatCaptcha();
     }
 
     public static class Protection {
-        public boolean enabled = true;
+        @ConfigComment("Блокировать за ошибки в капче.")
+        public boolean ENABLED = true;
 
         @ConfigComment("Сколько ошибок за window — и блокировка.")
-        public int maxFailures = 6;
+        public int MAX_FAILURES = 6;
 
-        public Duration window = Duration.ofMinutes(10);
+        @ConfigComment("За какое время считаются ошибки.")
+        public Duration WINDOW = Duration.ofMinutes(10);
 
         @ConfigComment("Сроки блокировок по порядку; последний повторяется.")
-        public List<String> blockTimes = List.of("1m", "5m", "30m", "2h");
+        public List<String> BLOCK_TIMES = List.of("1m", "5m", "30m", "2h");
 
         @ConfigComment("Через сколько без нарушений счёт блокировок забывается.")
-        public Duration forgetAfter = Duration.ofHours(24);
+        public Duration FORGET_AFTER = Duration.ofHours(24);
 
         @ConfigComment("Сколько раз можно сменить задание или выйти без ответа, не получив ошибку.")
-        public int freeRerolls = 3;
+        public int FREE_REROLLS = 3;
 
         @ConfigComment("IP, которые не блокируются никогда.")
-        public List<String> ignoreIps = List.of();
+        public List<String> IGNORE_IPS = List.of();
     }
 
     public static class MapCaptcha {
         @ConfigComment("code — переписать код, math — решить пример.")
-        public List<String> tasks = List.of("code", "math");
+        public List<String> TASKS = List.of("code", "math");
 
         @ConfigComment("Длина кода от и до, 3–7. Чем длиннее, тем мельче знаки.")
-        public int minLength = 4;
+        public int MIN_LENGTH = 4;
 
-        public int maxLength = 4;
+        @ConfigComment("Самый длинный код.")
+        public int MAX_LENGTH = 4;
 
         @ConfigComment("Знаки кода: 0-9 и ABCDEFHKLMNPRTXYZ (похожие убраны).")
-        public String alphabet = "ACEFHKMNPRTXY3479";
+        public String ALPHABET = "ACEFHKMNPRTXY3479";
 
         @ConfigComment("Искажения: rotate, wave, lines, dots, blobs, colors.")
-        public List<String> effects = List.of("rotate", "wave", "lines", "dots", "blobs", "colors");
+        public List<String> EFFECTS = List.of("rotate", "wave", "lines", "dots", "blobs", "colors");
 
         @ConfigComment("true — каждый раз случайные (не меньше трёх), false — все сразу.")
-        public boolean randomEffects = true;
+        public boolean RANDOM_EFFECTS = true;
     }
 
     public static class ChatCaptcha {
         @ConfigComment("math — решить пример, code — переписать 4 цифры, sequence — продолжить ряд.")
-        public List<String> tasks = List.of("math", "code", "sequence");
+        public List<String> TASKS = List.of("math", "code", "sequence");
 
         @ConfigComment("Как рисовать цифры: lines — чёрточки, dots — точки, blocks — блоки.")
-        public List<String> styles = List.of("lines", "dots", "blocks");
+        public List<String> STYLES = List.of("lines", "dots", "blocks");
     }
 }

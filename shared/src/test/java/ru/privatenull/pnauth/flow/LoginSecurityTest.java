@@ -14,6 +14,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.time.Clock;
+import ru.privatenull.pnauth.message.ViewPreferences;
+import ru.privatenull.pnauth.service.core.AuthAttempts;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -47,10 +50,10 @@ class LoginSecurityTest {
                 var hidden = LoginHistory.describe(LoginHistory.read(repository, id, now.get()), AuthMessages.load("ru"), false);
                 assertTrue(hidden.stream().anyMatch(line -> line.contains("•••") && line.contains("hover:show_text")), hidden.toString());
                 assertTrue(hidden.get(hidden.size() - 1).contains("/pnauth security show"));
-                var views = new ru.privatenull.pnauth.message.ViewPreferences(repository);
+                var views = new ViewPreferences(repository);
                 assertFalse(views.revealsSecurity(id));
                 views.revealSecurity(id, true);
-                assertTrue(new ru.privatenull.pnauth.message.ViewPreferences(repository).revealsSecurity(id));
+                assertTrue(new ViewPreferences(repository).revealsSecurity(id));
                 var open = LoginHistory.describe(LoginHistory.read(repository, id, now.get()), AuthMessages.load("ru"), true);
                 assertTrue(open.stream().anyMatch(line -> line.contains("6.6.6.6") && !line.contains("•••")), open.toString());
 
@@ -131,7 +134,7 @@ class LoginSecurityTest {
 
     @Test
     void lockoutKeepsOutOnlyTheGuessingIp() {
-        var attempts = new ru.privatenull.pnauth.service.core.AuthAttempts(2, Duration.ofMinutes(1), java.time.Clock.systemUTC());
+        var attempts = new AuthAttempts(2, Duration.ofMinutes(1), Clock.systemUTC());
         UUID id = UUID.randomUUID();
         attempts.fail(id, "6.6.6.6");
         assertTrue(attempts.fail(id, "6.6.6.6"));

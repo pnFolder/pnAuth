@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.HashMap;
 
 /**
  * Кто из прокси что держит: где играет игрок и чей запрос на вход. Бот принимает нажатие на одном прокси,
@@ -66,7 +67,7 @@ public final class BotNetwork {
     }
 
     public void forward(String targetNode, String bot, String operation, UUID playerId, Map<String, String> values) {
-        java.util.Map<String, String> payload = new java.util.HashMap<>(values);
+        Map<String, String> payload = new HashMap<>(values);
         payload.put("bot", bot);
         payload.put("op", operation);
         publisher.publish(targetNode, playerId, payload);

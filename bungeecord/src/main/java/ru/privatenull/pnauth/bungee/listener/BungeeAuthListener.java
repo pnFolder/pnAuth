@@ -33,6 +33,9 @@ import ru.privatenull.pnauth.ui.AuthUiMessages;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.net.InetSocketAddress;
+import ru.privatenull.pnauth.command.UiCommand;
+import ru.privatenull.pnauth.transport.packetevents.PacketEventsCaptchaMap;
 
 /**
  * Единый слушатель событий BungeeCord: прокси-поток входа, таймауты и платформенные диалоги.
@@ -77,12 +80,12 @@ public class BungeeAuthListener implements Listener, AutoCloseable {
             platform,
             new AuthUiMessages(messages)
         );
-        this.ui.mapView(new ru.privatenull.pnauth.transport.packetevents.PacketEventsCaptchaMap(
+        this.ui.mapView(new PacketEventsCaptchaMap(
             proxy::getPlayer, true, platform.getModule().getLogger()));
         this.ui.connection(
             id -> {
                 ProxiedPlayer player = proxy.getPlayer(id);
-                return player != null && player.getSocketAddress() instanceof java.net.InetSocketAddress address
+                return player != null && player.getSocketAddress() instanceof InetSocketAddress address
                     ? address.getAddress().getHostAddress() : null;
             },
             null);
@@ -128,7 +131,7 @@ public class BungeeAuthListener implements Listener, AutoCloseable {
         if (!(event.getSender() instanceof ProxiedPlayer sender)) {
             return;
         }
-        if (event.isCommand() && ru.privatenull.pnauth.command.UiCommand.matches(event.getMessage())) {
+        if (event.isCommand() && UiCommand.matches(event.getMessage())) {
             return;
         }
         if (event.isCommand()

@@ -34,6 +34,9 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import ru.privatenull.pnauth.api.DialogPreference;
+import ru.privatenull.pnauth.service.preference.DialogPreferenceService;
+import ru.privatenull.pnauth.message.Messages;
 
 /** Подключение, выход и вход по паролю. */
 public class SessionService {
@@ -200,9 +203,9 @@ public class SessionService {
                 return;
             }
             env.getAudiences().player(uniqueId).sendMessage(MessageComponents.deserialize(
-                    state.messages.card("auth.password_leaked_login", uniqueId, GhastCard.Mood.URGENT, Map.of()),
+                    Messages.AUTH.PASSWORD_LEAKED_LOGIN.card(uniqueId, GhastCard.Mood.URGENT, Map.of()),
                     state.messages.format()));
-            state.messages.play(uniqueId, "auth.password_leaked_login", Map.of());
+            Messages.AUTH.PASSWORD_LEAKED_LOGIN.play(uniqueId, Map.of());
         }).exceptionally(error -> {
             System.getLogger("pnAuth").log(System.Logger.Level.WARNING, "Не удалось проверить пароль по базе утечек", error);
             return null;
@@ -304,10 +307,10 @@ public class SessionService {
     private AuthRecord withSharedPreference(AuthRecord record) {
         try {
             return state.shared().findAddonData(
-                    ru.privatenull.pnauth.service.preference.DialogPreferenceService.NAMESPACE,
+                    DialogPreferenceService.NAMESPACE,
                     record.uniqueId().toString(),
-                    ru.privatenull.pnauth.service.preference.DialogPreferenceService.KEY, state.clock.millis())
-                .map(value -> record.withDialogPreference(ru.privatenull.pnauth.api.DialogPreference.valueOf(value)))
+                    DialogPreferenceService.KEY, state.clock.millis())
+                .map(value -> record.withDialogPreference(DialogPreference.valueOf(value)))
                 .orElse(record);
         } catch (RuntimeException unavailable) {
             // Мелочь не должна мешать входу.

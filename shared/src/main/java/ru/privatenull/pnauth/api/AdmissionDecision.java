@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.api;
 
+import java.util.List;
+
 /**
  * Result of a pre-login admission check evaluated before routing an incoming player.
  *
@@ -11,18 +13,18 @@ package ru.privatenull.pnauth.api;
  * @param waitSeconds how long to wait before joining again, filled for {@link Reason#REJOIN_DELAY}
  *                    and {@link Reason#LOCKED_OUT}; otherwise 0
  */
-public record AdmissionDecision(boolean allowed, boolean forceOnlineMode, Reason reason, java.util.List<String> accounts, long waitSeconds) {
+public record AdmissionDecision(boolean allowed, boolean forceOnlineMode, Reason reason, List<String> accounts, long waitSeconds) {
     public AdmissionDecision {
-        accounts = accounts != null ? java.util.List.copyOf(accounts) : java.util.List.of();
+        accounts = accounts != null ? List.copyOf(accounts) : List.of();
         waitSeconds = Math.max(0, waitSeconds);
     }
 
-    public AdmissionDecision(boolean allowed, boolean forceOnlineMode, Reason reason, java.util.List<String> accounts) {
+    public AdmissionDecision(boolean allowed, boolean forceOnlineMode, Reason reason, List<String> accounts) {
         this(allowed, forceOnlineMode, reason, accounts, 0);
     }
 
     public AdmissionDecision(boolean allowed, boolean forceOnlineMode, Reason reason) {
-        this(allowed, forceOnlineMode, reason, java.util.List.of(), 0);
+        this(allowed, forceOnlineMode, reason, List.of(), 0);
     }
 
     /** Categorized outcome reasons for an admission check. */

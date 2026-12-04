@@ -25,6 +25,8 @@ import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.zip.GZIPOutputStream;
+import java.util.Locale;
+import java.util.function.Supplier;
 
 /**
  * Журналы в {@code logs/}: регистрации, входы и смены пароля. Строка: дата, ник, UUID и подробности.
@@ -63,7 +65,7 @@ public final class AuthJournal implements AutoCloseable {
         if (this.settings.logins().any()) {
             subscriptions.add(events.subscribe(UserAuthenticatedEvent.class, event -> write(this.settings.logins(),
                 LOGINS, () -> "вход " + event.username() + " (" + event.uniqueId() + ") IP " + this.ipOf.apply(event.uniqueId())
-                    + ", способ " + event.cause().name().toLowerCase(java.util.Locale.ROOT))));
+                    + ", способ " + event.cause().name().toLowerCase(Locale.ROOT))));
         }
         if (this.settings.passwords().any()) {
             subscriptions.add(events.subscribe(PasswordChangedEvent.class, event -> write(this.settings.passwords(),
@@ -73,7 +75,7 @@ public final class AuthJournal implements AutoCloseable {
     }
 
     /** Текст собирается в фоне: для входа нужен IP из базы. */
-    private void write(JournalSettings.Part part, String file, java.util.function.Supplier<String> text) {
+    private void write(JournalSettings.Part part, String file, Supplier<String> text) {
         Instant time = Instant.now();
         executor.execute(() -> {
             String line = "[" + formats.date(time) + "] " + text.get();

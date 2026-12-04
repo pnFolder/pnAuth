@@ -8,6 +8,9 @@ import ru.privatenull.pnauth.message.render.MessageComponents;
 
 import java.util.List;
 import java.util.function.Supplier;
+import java.util.ArrayList;
+import net.kyori.adventure.identity.Identity;
+import ru.privatenull.pnauth.message.Messages;
 
 /** Library command definitions own aliases, permissions, suggestions and platform registration. */
 public class AuthCommands implements AutoCloseable {
@@ -53,7 +56,7 @@ public class AuthCommands implements AutoCloseable {
             "config",
             "backup"
         );
-        java.util.List<CommandRegistration> registered = new java.util.ArrayList<>();
+        List<CommandRegistration> registered = new ArrayList<>();
         try {
             handler.definitions().forEach(definition -> registered.add(module.registerCommand(definition.getName(), command -> {
                 command.aliases(definition.getAliases().toArray(String[]::new))
@@ -81,9 +84,9 @@ public class AuthCommands implements AutoCloseable {
                     command.literal("reload", node ->
                         node.permission("pnauth.admin.reload").executes(context -> {
                             if (!handler.mayAdminister(context.getSender()
-                                .get(net.kyori.adventure.identity.Identity.UUID).orElse(null))) {
+                                .get(Identity.UUID).orElse(null))) {
                                 context.getSender().sendMessage(MessageComponents.deserialize(
-                                    messages.text("result.not_authenticated"), messages.format()));
+                                    Messages.RESULT.NOT_AUTHENTICATED.text(), messages.format()));
                                 return;
                             }
                             String reply = reload.reload(AudienceExtensions.isConsole(context.getSender()));
@@ -98,7 +101,7 @@ public class AuthCommands implements AutoCloseable {
             registered.forEach(CommandRegistration::close);
             throw failure;
         }
-        this.registrations = java.util.List.copyOf(registered);
+        this.registrations = List.copyOf(registered);
     }
 
     @Override

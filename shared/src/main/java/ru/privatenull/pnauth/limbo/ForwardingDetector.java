@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.Locale;
 
 /** Определяет forwarding по настройкам самого прокси: {@code velocity.toml} или {@code config.yml} BungeeCord. */
 public final class ForwardingDetector {
@@ -36,7 +37,7 @@ public final class ForwardingDetector {
 
     private static LimboForwarding velocity(Path root, String toml) throws IOException {
         Matcher mode = MODE.matcher(toml);
-        String name = mode.find() ? mode.group(1).toLowerCase(java.util.Locale.ROOT) : "none";
+        String name = mode.find() ? mode.group(1).toLowerCase(Locale.ROOT) : "none";
         if ("legacy".equals(name)) {
             return new LimboForwarding(LimboForwarding.Mode.LEGACY, "", List.of());
         }

@@ -38,6 +38,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
+import org.pnfolder.pnlibrary.api.logging.PnLogger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -391,7 +392,7 @@ class HttpSettingsTest {
             PnAuthConfiguration config = new PnAuthConfiguration(
                 service.scope(this),
                 dir.resolve("config.yml"),
-                (org.pnfolder.pnlibrary.api.logging.PnLogger) null
+                (PnLogger) null
             );
             AuthConfig loaded = config.load();
             assertEquals(HttpSettings.ProxyType.SOCKS5, loaded.http().proxy().orElseThrow().type());

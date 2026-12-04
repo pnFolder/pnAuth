@@ -13,6 +13,9 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.UUID;
+import ru.privatenull.pnauth.verification.bot.Markup;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -69,7 +72,7 @@ class AuthMessagesTest {
                 assertFalse(plain.contains(password), password + " is visible: " + plain);
                 assertFalse(plain.contains("<hover"), plain);
 
-                List<String> hovered = new java.util.ArrayList<>();
+                List<String> hovered = new ArrayList<>();
                 collectHoverText(component, hovered);
                 assertTrue(hovered.stream().anyMatch(text -> text.contains(password)), password + " -> " + hovered);
             }
@@ -87,7 +90,7 @@ class AuthMessagesTest {
     @Test
     void ghastCardsFollowTheViewChosenByThePlayer() throws IOException {
         AuthMessages messages = AuthMessages.load("ru", MessageFormat.MINI_MESSAGE);
-        java.util.UUID player = java.util.UUID.randomUUID();
+        UUID player = UUID.randomUUID();
         for (String key : List.of("welcome.unregistered", "auth.wrong_password", "auth.passwords_mismatch",
             "auth.password_format", "auth.locked", "reminder.urgent")) {
             String full = plainText(messages.card(key, player, GhastCard.Mood.ERROR, Map.of("player", "Steve")));
@@ -134,10 +137,10 @@ class AuthMessagesTest {
     @Test
     void botTextsFollowEachMessengerMarkup() {
         String html = "<b>{player}</b> <code>x</code> <tg-spoiler>p</tg-spoiler>";
-        assertEquals("**{player}** `x` ||p||", ru.privatenull.pnauth.verification.bot.Markup.MARKDOWN.convert(html));
-        assertEquals("{player} x p", ru.privatenull.pnauth.verification.bot.Markup.PLAIN.convert(html));
-        assertEquals("a\\*b\\_c", ru.privatenull.pnauth.verification.bot.Markup.MARKDOWN.escape("a*b_c"));
-        assertEquals("&lt;b&gt;", ru.privatenull.pnauth.verification.bot.Markup.HTML.escape("<b>"));
+        assertEquals("**{player}** `x` ||p||", Markup.MARKDOWN.convert(html));
+        assertEquals("{player} x p", Markup.PLAIN.convert(html));
+        assertEquals("a\\*b\\_c", Markup.MARKDOWN.escape("a*b_c"));
+        assertEquals("&lt;b&gt;", Markup.HTML.escape("<b>"));
     }
 
     @Test

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Collections;
 
 /**
  * Команды игроков из {@code commands.yml}: включена ли, алиасы, кулдаун, право и ярлыки вида {@code /vk → /link vk}.
@@ -51,7 +52,7 @@ public record CommandSettings(Map<String, Command> commands, Map<String, String>
             Command command = commands != null ? commands.get(name) : null;
             all.put(name, command != null ? command : DEFAULTS_MAP.get(name));
         }
-        commands = java.util.Collections.unmodifiableMap(all);
+        commands = Collections.unmodifiableMap(all);
         Map<String, String> cleanShortcuts = new LinkedHashMap<>();
         if (shortcuts != null) {
             shortcuts.forEach((name, target) -> {
@@ -60,7 +61,7 @@ public record CommandSettings(Map<String, Command> commands, Map<String, String>
                 }
             });
         }
-        shortcuts = java.util.Collections.unmodifiableMap(cleanShortcuts);
+        shortcuts = Collections.unmodifiableMap(cleanShortcuts);
     }
 
     private static final Map<String, Command> DEFAULTS_MAP = Map.of(

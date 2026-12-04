@@ -16,53 +16,56 @@ import java.util.Map;
     "  cooldown   — сколько ждать между вызовами одним игроком, 0s — без ожидания;",
     "  permission — право на команду, пусто — доступна всем.",
     "Админ-команды /pnauth проверяют свои права pnauth.admin.*.",
+    "Связано: что можно писать до входа — config.yml → before-login.allowed-commands.",
+    "Изменили файл — выполните /auth reload.",
+    "Время: 30s, 5m, 2h, 7d; ещё ms, w (недели), mo (месяцы), y (годы). Можно складывать: 1h30m.",
 })
 public class CommandsFile {
     @ConfigComment("/auth: помощь и админ-команды.")
-    public Command auth = new Command(List.of("pnauth"), 0);
+    public Command AUTH = new Command(List.of("pnauth"), 0);
 
     @ConfigComment("/register <пароль> <повтор>.")
-    public Command register = new Command(List.of("reg"), 700);
+    public Command REGISTER = new Command(List.of("reg"), 700);
 
     @ConfigComment("/login <пароль>.")
-    public Command login = new Command(List.of("l"), 700);
+    public Command LOGIN = new Command(List.of("l"), 700);
 
     @ConfigComment("/logout: выйти и сбросить сессию.")
-    public Command logout = new Command(List.of(), 10_000);
+    public Command LOGOUT = new Command(List.of(), 10_000);
 
     @ConfigComment("/changepassword <старый> <новый>.")
-    public Command changepassword = new Command(List.of("changepass"), 3000);
+    public Command CHANGEPASSWORD = new Command(List.of("changepass"), 3000);
 
     @ConfigComment("/totp: 2FA.")
-    public Command totp = new Command(List.of("2fa"), 700);
+    public Command TOTP = new Command(List.of("2fa"), 700);
 
     @ConfigComment("/unregister <пароль>: игрок сам удаляет аккаунт. Админ удаляет через /auth unregister.")
-    public Command unregister = new Command(List.of("unreg"), 5000, false);
+    public Command UNREGISTER = new Command(List.of("unreg"), 5000, false);
 
     @ConfigComment("/status: вошёл ли игрок, есть ли 2FA и привязки.")
-    public Command status = new Command(List.of(), 0);
+    public Command STATUS = new Command(List.of(), 0);
 
     @ConfigComment("/link: привязка к VK, Telegram, Discord.")
-    public Command link = new Command(List.of(), 700);
+    public Command LINK = new Command(List.of(), 700);
 
     @ConfigComment({
         "Ярлыки: своя команда → команда pnAuth, аргументы передаются дальше.",
         "vk: link vk создаёт /vk. Ярлык с именем занятой команды пропускается.",
     })
-    public Map<String, String> shortcuts = new LinkedHashMap<>(Map.of(
+    public Map<String, String> SHORTCUTS = new LinkedHashMap<>(Map.of(
         "vk", "link vk",
         "tg", "link telegram",
         "telegram", "link telegram",
         "discord", "link discord"));
 
     public static class Command {
-        public boolean enabled = true;
+        public boolean ENABLED = true;
 
-        public List<String> aliases = List.of();
+        public List<String> ALIASES = List.of();
 
-        public Duration cooldown = Duration.ZERO;
+        public Duration COOLDOWN = Duration.ZERO;
 
-        public String permission = "";
+        public String PERMISSION = "";
 
         public Command() {
         }
@@ -72,9 +75,9 @@ public class CommandsFile {
         }
 
         public Command(List<String> aliases, long cooldownMillis, boolean enabled) {
-            this.aliases = aliases;
-            this.cooldown = Duration.ofMillis(cooldownMillis);
-            this.enabled = enabled;
+            this.ALIASES = aliases;
+            this.COOLDOWN = Duration.ofMillis(cooldownMillis);
+            this.ENABLED = enabled;
         }
     }
 }

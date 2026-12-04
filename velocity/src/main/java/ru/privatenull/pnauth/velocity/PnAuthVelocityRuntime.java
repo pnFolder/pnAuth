@@ -33,6 +33,23 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import com.velocitypowered.api.event.ResultedEvent;
+import com.velocitypowered.api.event.Subscribe;
+import com.velocitypowered.api.event.connection.LoginEvent;
+import com.velocitypowered.api.network.ProtocolVersion;
+import com.velocitypowered.api.proxy.ConnectionRequestBuilder;
+import com.velocitypowered.api.proxy.server.PingOptions;
+import com.velocitypowered.api.proxy.server.RegisteredServer;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import ru.privatenull.pnauth.config.HubConfigSync;
+import ru.privatenull.pnauth.platform.StartupFailure;
+import ru.privatenull.pnauth.message.Messages;
 
 /**
  * Жизненный цикл и wiring pnAuth на Velocity.
@@ -62,43 +79,43 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
     }
 
     /** Перевод игрока средствами Velocity: только так видно, что ответил сервер. */
-    private java.util.concurrent.CompletionStage<ru.privatenull.pnauth.flow.ProxyAuthActions.Attempt> connectBackend(
-        java.util.UUID playerId, String serverName) {
+    private CompletionStage<ProxyAuthActions.Attempt> connectBackend(
+        UUID playerId, String serverName) {
         Player player = proxy.getPlayer(playerId).orElse(null);
-        com.velocitypowered.api.proxy.server.RegisteredServer server = proxy.getServer(serverName).orElse(null);
+        RegisteredServer server = proxy.getServer(serverName).orElse(null);
         if (player == null || server == null) {
-            return java.util.concurrent.CompletableFuture.completedFuture(
-                new ru.privatenull.pnauth.flow.ProxyAuthActions.Attempt(false, null));
+            return CompletableFuture.completedFuture(
+                new ProxyAuthActions.Attempt(false, null));
         }
         return player.createConnectionRequest(server).connect().thenApply(result -> {
             boolean connected = result.isSuccessful() || result.getStatus()
-                == com.velocitypowered.api.proxy.ConnectionRequestBuilder.Status.ALREADY_CONNECTED;
-            net.kyori.adventure.text.Component reason = result.getReasonComponent().orElse(null);
+                == ConnectionRequestBuilder.Status.ALREADY_CONNECTED;
+            Component reason = result.getReasonComponent().orElse(null);
             if (!connected) {
                 log().warning("Игрок " + player.getUsername() + " не перешёл на " + serverName + ": " + result.getStatus()
-                    + (reason == null ? "" : " — " + net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+                    + (reason == null ? "" : " — " + PlainTextComponentSerializer
                         .plainText().serialize(reason)));
             }
-            return new ru.privatenull.pnauth.flow.ProxyAuthActions.Attempt(connected, reason);
+            return new ProxyAuthActions.Attempt(connected, reason);
         });
     }
 
     /** Пинг сервера «от имени» клиента игрока: версия и заполненность. */
-    private java.util.concurrent.CompletionStage<ru.privatenull.pnauth.flow.ProxyAuthActions.Probe> probeBackend(
-        java.util.UUID playerId, String serverName) {
+    private CompletionStage<ProxyAuthActions.Probe> probeBackend(
+        UUID playerId, String serverName) {
         Player player = proxy.getPlayer(playerId).orElse(null);
-        com.velocitypowered.api.proxy.server.RegisteredServer server = proxy.getServer(serverName).orElse(null);
+        RegisteredServer server = proxy.getServer(serverName).orElse(null);
         if (player == null || server == null) {
-            return java.util.concurrent.CompletableFuture.completedFuture(null);
+            return CompletableFuture.completedFuture(null);
         }
-        com.velocitypowered.api.network.ProtocolVersion client = player.getProtocolVersion();
-        return server.ping(com.velocitypowered.api.proxy.server.PingOptions.builder().version(client).build())
-            .thenApply(ping -> new ru.privatenull.pnauth.flow.ProxyAuthActions.Probe(true,
+        ProtocolVersion client = player.getProtocolVersion();
+        return server.ping(PingOptions.builder().version(client).build())
+            .thenApply(ping -> new ProxyAuthActions.Probe(true,
                 ping.getVersion().getName(), ping.getVersion().getProtocol(),
                 client.getMostRecentSupportedVersion(), client.getProtocol(),
                 ping.getPlayers().map(players -> players.getOnline()).orElse(0),
                 ping.getPlayers().map(players -> players.getMax()).orElse(0)))
-            .exceptionally(error -> new ru.privatenull.pnauth.flow.ProxyAuthActions.Probe(false, "", 0, "", 0, 0, 0));
+            .exceptionally(error -> new ProxyAuthActions.Probe(false, "", 0, "", 0, 0, 0));
     }
 
     private PnLogger log() {
@@ -110,7 +127,7 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
             throw new IllegalStateException("pnAuth module is already assigned");
         }
         // Настройки изменились в Hub: то же, что /pnauth reload.
-        ru.privatenull.pnauth.config.HubConfigSync.onChange(() -> reloadConfiguration(true));
+        HubConfigSync.onChange(() -> reloadConfiguration(true));
         this.configuration = new PnAuthConfiguration(
             context.getConfigs(),
             dataDirectory.resolve("config.yml"),
@@ -155,8 +172,8 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
             if (acceptedConfig == null) {
                 validateServerTargets(config);
             }
-            ru.privatenull.pnauth.platform.StartupFailure.preflight(config.commands(),
-                id -> proxy.getPluginManager().getPlugin(id.toLowerCase(java.util.Locale.ROOT)).isPresent(),
+            StartupFailure.preflight(config.commands(),
+                id -> proxy.getPluginManager().getPlugin(id.toLowerCase(Locale.ROOT)).isPresent(),
                 name -> proxy.getCommandManager().hasCommand(name));
 
             AuthDisplay display = new AuthDisplay(
@@ -213,7 +230,7 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
                 // Пока игрок не на сервере, клиент мог ещё не прислать настройки, а переносить его рано.
                 .filter(player -> player.getCurrentServer().isPresent() && player.getClientBrand() != null)
                 .map(player -> {
-                    java.util.Map<String, String> traits = new java.util.LinkedHashMap<>();
+                    Map<String, String> traits = new LinkedHashMap<>();
                     ClientTraits.put(traits, ClientTraits.VERSION, () -> player.getProtocolVersion().getProtocol());
                     ClientTraits.put(traits, ClientTraits.BRAND, player::getClientBrand);
                     ClientTraits.put(traits, ClientTraits.LANGUAGE, () -> player.getPlayerSettings().getLocale());
@@ -278,16 +295,16 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
         }
         gate = new ClosedGate();
         proxy.getEventManager().register(owner, gate);
-        ru.privatenull.pnauth.platform.StartupFailure.report(
+        StartupFailure.report(
             Objects.requireNonNull(libraryContext).getMessages(), log(), dataDirectory, failure);
     }
 
     /** Пока авторизации нет, на прокси не пускают никого. */
     public static final class ClosedGate {
-        @com.velocitypowered.api.event.Subscribe
-        public void onLogin(com.velocitypowered.api.event.connection.LoginEvent event) {
-            event.setResult(com.velocitypowered.api.event.ResultedEvent.ComponentResult.denied(
-                Component.text(ru.privatenull.pnauth.platform.StartupFailure.PLAYER_MESSAGE)));
+        @Subscribe
+        public void onLogin(LoginEvent event) {
+            event.setResult(ResultedEvent.ComponentResult.denied(
+                Component.text(StartupFailure.PLAYER_MESSAGE)));
         }
     }
 
@@ -304,7 +321,7 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
             validateServerTargets(reloaded);
             AuthConfig active = bootstrap != null ? bootstrap.config : null;
             if (active != null && !reloaded.limbo().equals(active.limbo())) {
-                return message("config.reload.restart-required", Map.of("section", "limbo"));
+                return Messages.CONFIG.RELOAD.RESTART_REQUIRED.text(Map.of("section", "limbo"));
             }
             candidate = reloaded;
         } catch (Exception error) {
@@ -315,11 +332,11 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
                 "/auth reload",
                 error
             );
-            return fromConsole ? "" : message("config.reload.invalid", Map.of("error", ConfigErrorNotice.cleanErrorMessage(error)));
+            return fromConsole ? "" : Messages.CONFIG.RELOAD.INVALID.text(Map.of("error", ConfigErrorNotice.cleanErrorMessage(error)));
         }
         try {
             LimboServer retainedLimbo = bootstrap != null ? bootstrap.limbo : null;
-            var waiting = bootstrap == null ? java.util.List.<Player>of() : proxy.getAllPlayers().stream()
+            var waiting = bootstrap == null ? List.<Player>of() : proxy.getAllPlayers().stream()
                 .filter(player -> !bootstrap.authService.isAuthenticated(player.getUniqueId()))
                 .toList();
             shutdownComponents(true);
@@ -327,10 +344,10 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
             if (!isActive()) {
                 // Кто не успел войти, не должен остаться на сервере без проверки.
                 waiting.forEach(player -> player.disconnect(
-                    Component.text(ru.privatenull.pnauth.platform.StartupFailure.PLAYER_MESSAGE)));
+                    Component.text(StartupFailure.PLAYER_MESSAGE)));
                 return fromConsole ? "" : "pnAuth не запустился, подробности в консоли.";
             }
-            return message("config.reload.success");
+            return Messages.CONFIG.RELOAD.SUCCESS.text();
         } catch (Exception error) {
             ConfigErrorNotice.showReloadError(
                 Objects.requireNonNull(libraryContext).getMessages(),
@@ -339,7 +356,7 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
                 "/auth reload",
                 error
             );
-            return fromConsole ? "" : message("config.reload.failed", Map.of("error", ConfigErrorNotice.cleanErrorMessage(error)));
+            return fromConsole ? "" : Messages.CONFIG.RELOAD.FAILED.text(Map.of("error", ConfigErrorNotice.cleanErrorMessage(error)));
         }
     }
 

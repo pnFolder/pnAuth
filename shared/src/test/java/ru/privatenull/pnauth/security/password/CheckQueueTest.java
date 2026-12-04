@@ -6,6 +6,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
+import org.junit.jupiter.api.Assertions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -14,7 +17,7 @@ class CheckQueueTest {
     @Test
     void startsInOrderAndNeverMoreThanTheLimit() throws Exception {
         CheckQueue queue = new CheckQueue(() -> 1);
-        List<Integer> started = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Integer> started = new CopyOnWriteArrayList<>();
         List<CompletableFuture<String>> gates = List.of(new CompletableFuture<>(), new CompletableFuture<>(),
             new CompletableFuture<>());
         List<CompletableFuture<String>> results = new ArrayList<>();
@@ -31,7 +34,7 @@ class CheckQueueTest {
         gates.get(2).completeExceptionally(new IllegalStateException("broken"));
         gates.get(0).complete("a");
         assertEquals("b", results.get(1).get(5, TimeUnit.SECONDS));
-        org.junit.jupiter.api.Assertions.assertThrows(java.util.concurrent.ExecutionException.class,
+        Assertions.assertThrows(ExecutionException.class,
             () -> results.get(2).get(5, TimeUnit.SECONDS));
         // Третья запускается с отдельного потока: смотрим после того, как она отработала.
         assertEquals(List.of(0, 1, 2), started);

@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import ru.privatenull.pnauth.cluster.ClusterMode;
 
 /**
  * Режим HUB: настройки и тексты берутся из Hub. Локально остаются только {@code network.yml} (как подключиться)
@@ -129,7 +130,7 @@ public final class HubConfigSync {
             ClusterSettings.Hub settings = new ClusterSettings.Hub(text(hub.get("url")), text(hub.get("client-id")),
                 SecretResolver.resolve(text(hub.get("client-secret"))), 5000);
             // Те же требования, что при обычной загрузке: без них ключ ушёл бы по открытой сети.
-            new ClusterSettings(ru.privatenull.pnauth.cluster.ClusterMode.HUB, "node", null, settings);
+            new ClusterSettings(ClusterMode.HUB, "node", null, settings);
             return settings;
         } catch (IOException | RuntimeException broken) {
             // Ошибку в network.yml покажет обычная загрузка.

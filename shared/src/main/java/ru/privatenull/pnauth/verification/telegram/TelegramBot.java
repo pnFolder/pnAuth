@@ -16,6 +16,14 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletionException;
 
 /** Telegram-бот pnAuth: long polling Bot API, кнопки под сообщениями. Логика привязки и меню — в {@link ChatBot}. */
 public final class TelegramBot extends ChatBot {
@@ -26,7 +34,7 @@ public final class TelegramBot extends ChatBot {
     private final TelegramApi telegram;
     private final TelegramConfig settings;
     private volatile MiniApp miniApp;
-    private final com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
+    private final ObjectMapper json = new ObjectMapper();
     private final String widget;
     /** После отказа Telegram в виджетах не спрашиваем снова до этого времени. */
     private volatile long widgetsBlockedUntil;
@@ -92,7 +100,7 @@ public final class TelegramBot extends ChatBot {
         }
         try {
             miniApp = new MiniApp(settings.appHost, settings.appPort, settings.token, logger, this::app);
-        } catch (java.io.IOException | RuntimeException failure) {
+        } catch (IOException | RuntimeException failure) {
             logger.warning("Telegram: мини-приложение не запустилось на " + settings.appHost + ":" + settings.appPort
                 + ": " + cause(failure));
             return;
@@ -225,7 +233,7 @@ public final class TelegramBot extends ChatBot {
     /** Меню команд рядом с полем ввода. */
     private void commands() {
         ObjectNode body = telegram.body();
-        com.fasterxml.jackson.databind.node.ArrayNode list = body.putArray("commands");
+        ArrayNode list = body.putArray("commands");
         list.addObject().put("command", "menu").put("description", "👤");
         list.addObject().put("command", "help").put("description", "❓");
         list.addObject().put("command", "admin").put("description", "🛠");
@@ -234,23 +242,23 @@ public final class TelegramBot extends ChatBot {
     }
 
     private static String page() {
-        try (java.io.InputStream stream = TelegramBot.class.getResourceAsStream("/pnauth-widget.html")) {
-            return stream == null ? "" : new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        } catch (java.io.IOException unreadable) {
+        try (InputStream stream = TelegramBot.class.getResourceAsStream("/pnauth-widget.html")) {
+            return stream == null ? "" : new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException unreadable) {
             return "";
         }
     }
 
-    private String data(java.util.Map<String, Object> state) {
+    private String data(Map<String, Object> state) {
         try {
             return json.writeValueAsString(state);
-        } catch (java.io.IOException impossible) {
+        } catch (IOException impossible) {
             throw new IllegalStateException(impossible);
         }
     }
 
     @Override
-    protected CompletableFuture<Boolean> sendCard(String chat, java.util.Map<String, Object> state, List<List<Button>> rows) {
+    protected CompletableFuture<Boolean> sendCard(String chat, Map<String, Object> state, List<List<Button>> rows) {
         if (widget.isEmpty() || System.currentTimeMillis() < widgetsBlockedUntil) {
             return CompletableFuture.completedFuture(false);
         }
@@ -258,7 +266,7 @@ public final class TelegramBot extends ChatBot {
             .thenApply(message -> true)
             .exceptionally(error -> {
                 if (!cause(error).contains("WIDGET_NOT_ALLOWED")) {
-                    throw new java.util.concurrent.CompletionException(error);
+                    throw new CompletionException(error);
                 }
                 widgetsBlockedUntil = System.currentTimeMillis() + Duration.ofHours(1).toMillis();
                 logger.warning("Telegram пока не разрешает этому боту HTML-виджеты, показываю карточку с таблицей. "
@@ -291,7 +299,7 @@ public final class TelegramBot extends ChatBot {
                 if (cause(error).contains("not modified")) {
                     return true;
                 }
-                throw new java.util.concurrent.CompletionException(error);
+                throw new CompletionException(error);
             });
     }
 
@@ -301,20 +309,20 @@ public final class TelegramBot extends ChatBot {
         String chat = query.path("chat").path("id").asText();
         long messageId = query.path("message_id").asLong();
         String[] parts = query.path("type").path("data").asText(query.path("data").asText("")).split(":", 2);
-        java.util.UUID player;
+        UUID player;
         try {
             // Только личный чат: нажавший и есть владелец чата.
             if (parts.length != 2 || !chat.equals(query.path("from").path("id").asText())) {
                 throw new IllegalArgumentException();
             }
-            player = java.util.UUID.fromString(parts[1]);
+            player = UUID.fromString(parts[1]);
         } catch (IllegalArgumentException foreign) {
             telegram.answerWidget(queryId, null).exceptionally(error -> null);
             return;
         }
-        CompletableFuture<java.util.Map<String, Object>> action = switch (parts[0]) {
-            case "kick", "confirm", "reset", "unlink" -> app(chat, java.util.Map.of("action", parts[0], "player", parts[1]));
-            default -> CompletableFuture.completedFuture(java.util.Map.of());
+        CompletableFuture<Map<String, Object>> action = switch (parts[0]) {
+            case "kick", "confirm", "reset", "unlink" -> app(chat, Map.of("action", parts[0], "player", parts[1]));
+            default -> CompletableFuture.completedFuture(Map.of());
         };
         action.thenCompose(result -> {
             Object password = result.get("password");

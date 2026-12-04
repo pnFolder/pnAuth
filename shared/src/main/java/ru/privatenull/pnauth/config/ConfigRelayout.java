@@ -12,6 +12,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.time.Duration;
+import java.util.Comparator;
+import java.util.Locale;
+import org.pnfolder.pnlibrary.api.config.ConfigComment;
+import org.pnfolder.pnlibrary.api.config.ConfigKey;
+import ru.privatenull.pnauth.config.files.CommandsFile;
+import ru.privatenull.pnauth.config.files.DatabaseFile;
+import ru.privatenull.pnauth.config.files.LimboFile;
+import ru.privatenull.pnauth.config.files.LoginMethodsFile;
+import ru.privatenull.pnauth.config.files.MainFile;
+import ru.privatenull.pnauth.config.files.MessengersFile;
+import ru.privatenull.pnauth.config.files.NetworkFile;
+import ru.privatenull.pnauth.config.files.PaperFile;
+import ru.privatenull.pnauth.config.files.SecurityFile;
+import ru.privatenull.pnauth.config.files.ServersFile;
 
 /**
  * Переносит раскладку до 2026-12 (папки security/, methods/, messengers/, network/, system/ и тексты в секциях
@@ -379,7 +396,7 @@ final class ConfigRelayout {
     }
 
     private static Map<String, Object> connection(Map<String, Object> database) {
-        String type = String.valueOf(database.getOrDefault("type", "SQLITE")).trim().toUpperCase(java.util.Locale.ROOT);
+        String type = String.valueOf(database.getOrDefault("type", "SQLITE")).trim().toUpperCase(Locale.ROOT);
         Map<String, Object> result = new LinkedHashMap<>();
         Object block = database.get("POSTGRESQL".equals(type) ? "postgresql" : "mysql");
         if (block instanceof Map<?, ?> values) {
@@ -438,17 +455,17 @@ final class ConfigRelayout {
             return value;
         }
         long amount = Math.max(0, number.longValue());
-        java.time.Duration duration = switch (unit) {
-            case "ms" -> java.time.Duration.ofMillis(amount);
-            case "s" -> java.time.Duration.ofSeconds(amount);
-            case "m" -> java.time.Duration.ofMinutes(amount);
-            default -> java.time.Duration.ofHours(amount);
+        Duration duration = switch (unit) {
+            case "ms" -> Duration.ofMillis(amount);
+            case "s" -> Duration.ofSeconds(amount);
+            case "m" -> Duration.ofMinutes(amount);
+            default -> Duration.ofHours(amount);
         };
         return shortDuration(duration);
     }
 
     /** Та же запись, что у сериализатора Duration в pnLibrary: {@code 1d2h}, {@code 1m30s}, {@code 700ms}, {@code 0s}. */
-    static String shortDuration(java.time.Duration value) {
+    static String shortDuration(Duration value) {
         long millis = value.toMillis();
         if (millis <= 0) {
             return "0s";
@@ -468,16 +485,16 @@ final class ConfigRelayout {
 
     /** Классы файлов настроек: по ним перенесённый файл получает тот же порядок ключей, что и новый. */
     private static final Map<String, Class<?>> TYPES = Map.ofEntries(
-        Map.entry(ConfigLayout.MAIN, ru.privatenull.pnauth.config.files.MainFile.class),
-        Map.entry(ConfigLayout.DATABASE, ru.privatenull.pnauth.config.files.DatabaseFile.class),
-        Map.entry(ConfigLayout.SERVERS, ru.privatenull.pnauth.config.files.ServersFile.class),
-        Map.entry(ConfigLayout.COMMANDS, ru.privatenull.pnauth.config.files.CommandsFile.class),
-        Map.entry(ConfigLayout.SECURITY, ru.privatenull.pnauth.config.files.SecurityFile.class),
-        Map.entry(ConfigLayout.METHODS, ru.privatenull.pnauth.config.files.LoginMethodsFile.class),
-        Map.entry(ConfigLayout.MESSENGERS, ru.privatenull.pnauth.config.files.MessengersFile.class),
-        Map.entry(ConfigLayout.NETWORK, ru.privatenull.pnauth.config.files.NetworkFile.class),
-        Map.entry(ConfigLayout.LIMBO, ru.privatenull.pnauth.config.files.LimboFile.class),
-        Map.entry(ConfigLayout.PAPER, ru.privatenull.pnauth.config.files.PaperFile.class));
+        Map.entry(ConfigLayout.MAIN, MainFile.class),
+        Map.entry(ConfigLayout.DATABASE, DatabaseFile.class),
+        Map.entry(ConfigLayout.SERVERS, ServersFile.class),
+        Map.entry(ConfigLayout.COMMANDS, CommandsFile.class),
+        Map.entry(ConfigLayout.SECURITY, SecurityFile.class),
+        Map.entry(ConfigLayout.METHODS, LoginMethodsFile.class),
+        Map.entry(ConfigLayout.MESSENGERS, MessengersFile.class),
+        Map.entry(ConfigLayout.NETWORK, NetworkFile.class),
+        Map.entry(ConfigLayout.LIMBO, LimboFile.class),
+        Map.entry(ConfigLayout.PAPER, PaperFile.class));
 
     /**
      * pnLibrary дописывает шапку в уже существующий файл без пустой строки после неё. После переноса эта строка
@@ -506,15 +523,15 @@ final class ConfigRelayout {
      */
     static Map<String, Object> fillDefaults(Map<String, Object> map, Map<String, Object> defaults, Class<?> type) {
         Map<String, Object> result = new LinkedHashMap<>(map);
-        Map<String, java.lang.reflect.Field> byName = new LinkedHashMap<>();
-        for (java.lang.reflect.Field field : fields(type)) {
-            org.pnfolder.pnlibrary.api.config.ConfigKey key =
-                field.getAnnotation(org.pnfolder.pnlibrary.api.config.ConfigKey.class);
+        Map<String, Field> byName = new LinkedHashMap<>();
+        for (Field field : fields(type)) {
+            ConfigKey key =
+                field.getAnnotation(ConfigKey.class);
             byName.put(key != null ? key.value() : kebab(field.getName()), field);
         }
         defaults.forEach((name, value) -> {
             Object current = result.get(name);
-            java.lang.reflect.Field field = byName.get(name);
+            Field field = byName.get(name);
             if (current == null) {
                 result.put(name, value);
             } else if (field != null && nestedType(field.getType())
@@ -542,7 +559,7 @@ final class ConfigRelayout {
         if (value instanceof Enum<?> constant) {
             return constant.name();
         }
-        if (value instanceof java.time.Duration duration) {
+        if (value instanceof Duration duration) {
             return shortDuration(duration);
         }
         if (value instanceof List<?> list) {
@@ -560,9 +577,9 @@ final class ConfigRelayout {
             return result;
         }
         Map<String, Object> result = new LinkedHashMap<>();
-        for (java.lang.reflect.Field field : fields(value.getClass())) {
-            org.pnfolder.pnlibrary.api.config.ConfigKey key =
-                field.getAnnotation(org.pnfolder.pnlibrary.api.config.ConfigKey.class);
+        for (Field field : fields(value.getClass())) {
+            ConfigKey key =
+                field.getAnnotation(ConfigKey.class);
             result.put(key != null ? key.value() : kebab(field.getName()), plain(field.get(value)));
         }
         return result;
@@ -570,8 +587,8 @@ final class ConfigRelayout {
 
     /** Шапка файла из {@code @ConfigComment} класса и пустая строка после неё, как у нового файла. */
     private static String header(Class<?> type) {
-        org.pnfolder.pnlibrary.api.config.ConfigComment comment =
-            type.getAnnotation(org.pnfolder.pnlibrary.api.config.ConfigComment.class);
+        ConfigComment comment =
+            type.getAnnotation(ConfigComment.class);
         if (comment == null || comment.value().length == 0) {
             return "";
         }
@@ -583,14 +600,14 @@ final class ConfigRelayout {
     }
 
     /** Поля класса по порядку объявления, сначала поля родителя. */
-    private static List<java.lang.reflect.Field> fields(Class<?> type) {
-        List<java.lang.reflect.Field> result = new ArrayList<>();
+    private static List<Field> fields(Class<?> type) {
+        List<Field> result = new ArrayList<>();
         if (type.getSuperclass() != null && type.getSuperclass() != Object.class) {
             result.addAll(fields(type.getSuperclass()));
         }
-        for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+        for (Field field : type.getDeclaredFields()) {
             int modifiers = field.getModifiers();
-            if (java.lang.reflect.Modifier.isPublic(modifiers) && !java.lang.reflect.Modifier.isStatic(modifiers)) {
+            if (Modifier.isPublic(modifiers) && !Modifier.isStatic(modifiers)) {
                 result.add(field);
             }
         }
@@ -600,9 +617,9 @@ final class ConfigRelayout {
     /** Ключи по порядку полей класса; ключи, которых в классе нет, остаются в конце как были. */
     static Map<String, Object> ordered(Map<String, Object> map, Class<?> type) {
         Map<String, Object> result = new LinkedHashMap<>();
-        for (java.lang.reflect.Field field : fields(type)) {
-            org.pnfolder.pnlibrary.api.config.ConfigKey key =
-                field.getAnnotation(org.pnfolder.pnlibrary.api.config.ConfigKey.class);
+        for (Field field : fields(type)) {
+            ConfigKey key =
+                field.getAnnotation(ConfigKey.class);
             String name = key != null ? key.value() : kebab(field.getName());
             if (!map.containsKey(name)) {
                 continue;
@@ -622,6 +639,9 @@ final class ConfigRelayout {
     }
 
     private static String kebab(String name) {
+        if (name.equals(name.toUpperCase(java.util.Locale.ROOT))) {
+            return name.toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+        }
         StringBuilder out = new StringBuilder();
         for (char c : name.toCharArray()) {
             if (Character.isUpperCase(c)) {
@@ -637,7 +657,7 @@ final class ConfigRelayout {
     private static Object route(Object value) {
         String text = String.valueOf(value).trim();
         if ("true".equalsIgnoreCase(text) || "false".equalsIgnoreCase(text)) {
-            return Boolean.parseBoolean(text.toLowerCase(java.util.Locale.ROOT));
+            return Boolean.parseBoolean(text.toLowerCase(Locale.ROOT));
         }
         return value;
     }
@@ -684,7 +704,7 @@ final class ConfigRelayout {
                 moveAway(folder, folder.relativize(file).toString().replace('\\', '/'), stamp);
             }
             try (Stream<Path> stream = Files.walk(path)) {
-                List<Path> dirs = stream.sorted(java.util.Comparator.reverseOrder()).toList();
+                List<Path> dirs = stream.sorted(Comparator.reverseOrder()).toList();
                 for (Path empty : dirs) {
                     try (Stream<Path> inside = Files.list(empty)) {
                         if (inside.findAny().isEmpty()) {

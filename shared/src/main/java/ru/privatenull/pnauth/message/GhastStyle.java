@@ -2,6 +2,7 @@ package ru.privatenull.pnauth.message;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 
 /**
  * Как выглядит гаст рядом с карточками: {@code ghast:} в {@code config.yml → interface}.
@@ -31,6 +32,6 @@ public record GhastStyle(boolean enabled, List<String> shape, List<String> body,
     }
 
     String face(GhastCard.Mood mood) {
-        return faces.getOrDefault(mood.name().toLowerCase(java.util.Locale.ROOT), "#55555C");
+        return faces.getOrDefault(mood.name().toLowerCase(Locale.ROOT), "#55555C");
     }
 }

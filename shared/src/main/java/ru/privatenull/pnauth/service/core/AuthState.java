@@ -35,6 +35,11 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
+import java.util.function.Function;
+import ru.privatenull.pnauth.security.AccountProtection;
+import ru.privatenull.pnauth.security.RejoinDelays;
+import ru.privatenull.pnauth.security.SharedLimits;
+import ru.privatenull.pnauth.storage.AddonStore;
 
 /**
  * Общее состояние сервиса авторизации: сессии, счётчики попыток, подключённые внешние источники.
@@ -46,7 +51,7 @@ public class AuthState implements AutoCloseable {
     private static final int LOCK_STRIPES = 256;
 
     public final AuthRepository repository;
-    public final ru.privatenull.pnauth.security.AccountProtection protection;
+    public final AccountProtection protection;
     public final AuthSettings settings;
     public final TotpService totp;
     public final FeatureSettings features;
@@ -64,13 +69,13 @@ public class AuthState implements AutoCloseable {
     public final ConcurrentMap<UUID, PendingTotpSetup> pendingTotpSetups = new ConcurrentHashMap<>();
     public final ConcurrentMap<Object, AutoCloseable> activeChallenges = new ConcurrentHashMap<>();
     public final IpBanStore bans;
-    public final ru.privatenull.pnauth.security.SharedLimits limits;
-    public final ru.privatenull.pnauth.security.RejoinDelays rejoin;
+    public final SharedLimits limits;
+    public final RejoinDelays rejoin;
 
     public volatile PlayerDisplay display = new NoopPlayerDisplay();
     public volatile AuthEnvironment platform = null;
     /** Признаки клиента игрока; {@code null} от функции — клиент ещё не прислал настройки. */
-    public volatile java.util.function.Function<UUID, Map<String, String>> clientInfo = null;
+    public volatile Function<UUID, Map<String, String>> clientInfo = null;
     /** Проверяет ли кто-то лицензию на самом деле: на Paper без online-mode — никто. */
     public volatile boolean premiumVerifiable = true;
     public volatile CredentialAuthority credentialAuthority = null;
@@ -78,7 +83,7 @@ public class AuthState implements AutoCloseable {
     public volatile CentralAccountAuthority centralAccountAuthority = null;
     public volatile AddonDataAuthority addonDataAuthority = null;
     /** Записи, общие для всех прокси; ставит {@code AuthService}. */
-    public volatile ru.privatenull.pnauth.storage.AddonStore sharedStore = null;
+    public volatile AddonStore sharedStore = null;
     public volatile ClusterEventPublisher clusterPublisher = null;
     public volatile AuthMessages messages = AuthMessages.load("en", MessageFormat.MINI_MESSAGE);
 
@@ -120,21 +125,21 @@ public class AuthState implements AutoCloseable {
         this.events = Objects.requireNonNull(events, "events");
         this.extensions = Objects.requireNonNull(extensions, "extensions");
         this.workers = new AuthWorkers(background);
-        this.limits = new ru.privatenull.pnauth.security.SharedLimits(repository, clock);
+        this.limits = new SharedLimits(repository, clock);
         this.failedAttempts = new AuthAttempts(settings.maxLoginAttempts(), settings.lockoutDuration(), clock)
             .share(limits, "login");
         this.failedTotpAttempts = new AuthAttempts(features.totpMaxAttempts(), features.totpLockoutDuration(), clock)
             .share(limits, "totp");
         this.bans = new IpBanStore(clock).share(limits);
-        this.protection = new ru.privatenull.pnauth.security.AccountProtection(repository, clock);
-        this.rejoin = new ru.privatenull.pnauth.security.RejoinDelays(clock).share(limits);
+        this.protection = new AccountProtection(repository, clock);
+        this.rejoin = new RejoinDelays(clock).share(limits);
         for (int i = 0; i < LOCK_STRIPES; i++) {
             sessionLocks[i] = new Object();
         }
     }
 
-    public ru.privatenull.pnauth.storage.AddonStore shared() {
-        ru.privatenull.pnauth.storage.AddonStore store = sharedStore;
+    public AddonStore shared() {
+        AddonStore store = sharedStore;
         return store != null ? store : repository;
     }
 

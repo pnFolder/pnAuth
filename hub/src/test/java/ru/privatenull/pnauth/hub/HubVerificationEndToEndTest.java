@@ -42,13 +42,14 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.io.CleanupMode;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HubVerificationEndToEndTest {
     @Test
-    void verificationProviderOnHubAuthenticatesPlayerAcrossProxyAndHub(@TempDir(cleanup = org.junit.jupiter.api.io.CleanupMode.NEVER) Path dir) throws Exception {
+    void verificationProviderOnHubAuthenticatesPlayerAcrossProxyAndHub(@TempDir(cleanup = CleanupMode.NEVER) Path dir) throws Exception {
         String dbUrl = "jdbc:sqlite:" + dir.resolve("hub-e2e.db");
         String secret = "s".repeat(32);
         HubConfig.Runtime runtime = new HubConfig.Runtime(

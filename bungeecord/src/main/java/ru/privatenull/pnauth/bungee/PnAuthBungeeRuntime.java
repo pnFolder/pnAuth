@@ -31,6 +31,19 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import net.md_5.bungee.api.chat.TextComponent;
+import net.md_5.bungee.api.config.ServerInfo;
+import net.md_5.bungee.api.event.LoginEvent;
+import net.md_5.bungee.api.plugin.Listener;
+import net.md_5.bungee.event.EventHandler;
+import ru.privatenull.pnauth.config.HubConfigSync;
+import ru.privatenull.pnauth.platform.StartupFailure;
+import ru.privatenull.pnauth.message.Messages;
 
 /**
  * Жизненный цикл и wiring pnAuth на BungeeCord.
@@ -60,12 +73,12 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
     }
 
     /** Пинг сервера: версия и заполненность. Причину отказа BungeeCord плагину не отдаёт. */
-    private java.util.concurrent.CompletionStage<ru.privatenull.pnauth.flow.ProxyAuthActions.Probe> probeBackend(
-        java.util.UUID playerId, String serverName) {
-        java.util.concurrent.CompletableFuture<ru.privatenull.pnauth.flow.ProxyAuthActions.Probe> result =
-            new java.util.concurrent.CompletableFuture<>();
+    private CompletionStage<ProxyAuthActions.Probe> probeBackend(
+        UUID playerId, String serverName) {
+        CompletableFuture<ProxyAuthActions.Probe> result =
+            new CompletableFuture<>();
         ProxiedPlayer player = proxyServer.getPlayer(playerId);
-        net.md_5.bungee.api.config.ServerInfo server = proxyServer.getServerInfo(serverName);
+        ServerInfo server = proxyServer.getServerInfo(serverName);
         if (player == null || server == null) {
             result.complete(null);
             return result;
@@ -73,10 +86,10 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
         int client = player.getPendingConnection().getVersion();
         server.ping((ping, error) -> {
             if (error != null || ping == null || ping.getVersion() == null) {
-                result.complete(new ru.privatenull.pnauth.flow.ProxyAuthActions.Probe(false, "", 0, "", client, 0, 0));
+                result.complete(new ProxyAuthActions.Probe(false, "", 0, "", client, 0, 0));
                 return;
             }
-            result.complete(new ru.privatenull.pnauth.flow.ProxyAuthActions.Probe(true,
+            result.complete(new ProxyAuthActions.Probe(true,
                 ping.getVersion().getName(), ping.getVersion().getProtocol(), "protocol " + client, client,
                 ping.getPlayers() == null ? 0 : ping.getPlayers().getOnline(),
                 ping.getPlayers() == null ? 0 : ping.getPlayers().getMax()));
@@ -93,7 +106,7 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
             throw new IllegalStateException("pnAuth module is already assigned");
         }
         // Настройки изменились в Hub: то же, что /pnauth reload.
-        ru.privatenull.pnauth.config.HubConfigSync.onChange(() -> reloadConfiguration(true));
+        HubConfigSync.onChange(() -> reloadConfiguration(true));
         this.configuration = new PnAuthConfiguration(
             context.getConfigs(),
             plugin.getDataFolder().toPath().resolve("config.yml"),
@@ -157,7 +170,7 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
             if (acceptedConfig == null) {
                 validateServerTargets(config);
             }
-            ru.privatenull.pnauth.platform.StartupFailure.preflight(config.commands(),
+            StartupFailure.preflight(config.commands(),
                 id -> proxyServer.getPluginManager().getPlugin(id) != null,
                 name -> proxyServer.getPluginManager().getCommands().stream()
                     .anyMatch(entry -> entry.getKey().equalsIgnoreCase(name)));
@@ -221,7 +234,7 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
                 if (player == null || player.getServer() == null || player.getLocale() == null) {
                     return null;
                 }
-                java.util.Map<String, String> traits = new java.util.LinkedHashMap<>();
+                Map<String, String> traits = new LinkedHashMap<>();
                 ClientTraits.put(traits, ClientTraits.VERSION, () -> player.getPendingConnection().getVersion());
                 ClientTraits.put(traits, ClientTraits.LANGUAGE, player::getLocale);
                 ClientTraits.put(traits, ClientTraits.VIEW_DISTANCE, player::getViewDistance);
@@ -285,17 +298,17 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
         }
         gate = new ClosedGate();
         proxyServer.getPluginManager().registerListener(plugin, gate);
-        ru.privatenull.pnauth.platform.StartupFailure.report(Objects.requireNonNull(libraryContext).getMessages(),
+        StartupFailure.report(Objects.requireNonNull(libraryContext).getMessages(),
             log(), plugin.getDataFolder().toPath(), failure);
     }
 
     /** Пока авторизации нет, на прокси не пускают никого. */
-    public static final class ClosedGate implements net.md_5.bungee.api.plugin.Listener {
-        @net.md_5.bungee.event.EventHandler
-        public void onLogin(net.md_5.bungee.api.event.LoginEvent event) {
+    public static final class ClosedGate implements Listener {
+        @EventHandler
+        public void onLogin(LoginEvent event) {
             event.setCancelled(true);
-            event.setCancelReason(net.md_5.bungee.api.chat.TextComponent.fromLegacyText(
-                ru.privatenull.pnauth.platform.StartupFailure.PLAYER_MESSAGE));
+            event.setCancelReason(TextComponent.fromLegacyText(
+                StartupFailure.PLAYER_MESSAGE));
         }
     }
 
@@ -314,7 +327,7 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
             validateServerTargets(reloaded);
             AuthConfig active = bootstrap != null ? bootstrap.config : null;
             if (active != null && !reloaded.limbo().equals(active.limbo())) {
-                return message("config.reload.restart-required", Map.of("section", "limbo"));
+                return Messages.CONFIG.RELOAD.RESTART_REQUIRED.text(Map.of("section", "limbo"));
             }
             candidate = reloaded;
         } catch (Exception error) {
@@ -325,23 +338,23 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
                 "/auth reload",
                 error
             );
-            return fromConsole ? "" : message("config.reload.invalid", Map.of("error", ConfigErrorNotice.cleanErrorMessage(error)));
+            return fromConsole ? "" : Messages.CONFIG.RELOAD.INVALID.text(Map.of("error", ConfigErrorNotice.cleanErrorMessage(error)));
         }
         try {
             LimboServer retainedLimbo = bootstrap != null ? bootstrap.limbo : null;
             var waiting = bootstrap == null
-                ? java.util.List.<ProxiedPlayer>of() : proxyServer.getPlayers().stream()
+                ? List.<ProxiedPlayer>of() : proxyServer.getPlayers().stream()
                 .filter(player -> !bootstrap.authService.isAuthenticated(player.getUniqueId()))
                 .toList();
             shutdownComponents(true);
             onEnable(retainedLimbo, candidate);
             if (!isActive()) {
                 // Кто не успел войти, не должен остаться на сервере без проверки.
-                waiting.forEach(player -> player.disconnect(net.md_5.bungee.api.chat.TextComponent.fromLegacyText(
-                    ru.privatenull.pnauth.platform.StartupFailure.PLAYER_MESSAGE)));
+                waiting.forEach(player -> player.disconnect(TextComponent.fromLegacyText(
+                    StartupFailure.PLAYER_MESSAGE)));
                 return fromConsole ? "" : "pnAuth не запустился, подробности в консоли.";
             }
-            return message("config.reload.success");
+            return Messages.CONFIG.RELOAD.SUCCESS.text();
         } catch (Exception error) {
             ConfigErrorNotice.showReloadError(
                 Objects.requireNonNull(libraryContext).getMessages(),
@@ -350,7 +363,7 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
                 "/auth reload",
                 error
             );
-            return fromConsole ? "" : message("config.reload.failed", Map.of("error", ConfigErrorNotice.cleanErrorMessage(error)));
+            return fromConsole ? "" : Messages.CONFIG.RELOAD.FAILED.text(Map.of("error", ConfigErrorNotice.cleanErrorMessage(error)));
         }
     }
 

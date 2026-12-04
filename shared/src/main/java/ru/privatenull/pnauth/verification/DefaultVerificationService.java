@@ -42,6 +42,9 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiPredicate;
+import java.util.function.Function;
 
 /**
  * Shared {@link VerificationService} engine powering both proxy nodes and {@code pnAuth Hub}.
@@ -343,10 +346,10 @@ public final class DefaultVerificationService implements VerificationService, Au
         return true;
     }
 
-    private volatile java.util.function.BiPredicate<UUID, String> trustedPlaces = (player, ip) -> false;
+    private volatile BiPredicate<UUID, String> trustedPlaces = (player, ip) -> false;
 
     /** Откуда вход не нужно подтверждать. */
-    public void trustedPlaces(java.util.function.BiPredicate<UUID, String> value) {
+    public void trustedPlaces(BiPredicate<UUID, String> value) {
         this.trustedPlaces = value;
     }
 
@@ -403,10 +406,10 @@ public final class DefaultVerificationService implements VerificationService, Au
         });
     }
 
-    private volatile java.util.function.Function<String, Duration> remoteTimeout = id -> Duration.ofMinutes(2);
+    private volatile Function<String, Duration> remoteTimeout = id -> Duration.ofMinutes(2);
 
     /** Сколько ждать подтверждения от способа, который работает в Hub. */
-    public void remoteTimeout(java.util.function.Function<String, Duration> value) {
+    public void remoteTimeout(Function<String, Duration> value) {
         this.remoteTimeout = value;
     }
 
@@ -860,7 +863,7 @@ public final class DefaultVerificationService implements VerificationService, Au
         private final ConcurrentHashMap<String, String> attributes = new ConcurrentHashMap<>();
         private final AtomicBoolean done = new AtomicBoolean();
         /** Запрос глазами каждого привязанного способа: у каждого своя привязка. */
-        private final List<View> views = new java.util.concurrent.CopyOnWriteArrayList<>();
+        private final List<View> views = new CopyOnWriteArrayList<>();
         private volatile ScheduledFuture<?> auxTask;
 
         private ManagedRequest(

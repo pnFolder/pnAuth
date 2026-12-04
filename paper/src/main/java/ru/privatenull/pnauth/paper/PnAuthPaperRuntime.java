@@ -45,6 +45,22 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import com.destroystokyo.paper.ClientOption;
+import io.papermc.paper.event.player.AsyncChatEvent;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Bukkit;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import ru.privatenull.pnauth.config.HubConfigSync;
+import ru.privatenull.pnauth.platform.StartupFailure;
+import ru.privatenull.pnauth.transport.packetevents.PacketEventsCaptchaMap;
+import ru.privatenull.pnauth.message.Messages;
 
 /**
  * Paper/Folia runtime wiring for pnAuth.
@@ -84,7 +100,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
             throw new IllegalStateException("pnAuth module is already assigned");
         }
         // Настройки изменились в Hub: то же, что /pnauth reload.
-        ru.privatenull.pnauth.config.HubConfigSync.onChange(() -> reloadConfiguration(true));
+        HubConfigSync.onChange(() -> reloadConfiguration(true));
         this.configuration = new PnAuthConfiguration(
             context.getConfigs(),
             plugin.getDataFolder().toPath().resolve("config.yml"),
@@ -117,7 +133,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
 
             AuthConfig config = acceptedConfig != null ? acceptedConfig : configuration.load();
             this.paperSettings = config.paper();
-            ru.privatenull.pnauth.platform.StartupFailure.preflight(config.commands(),
+            StartupFailure.preflight(config.commands(),
                 id -> plugin.getServer().getPluginManager().getPlugin(id) != null,
                 name -> false);
 
@@ -162,18 +178,18 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
             this.bootstrap = boot;
             apiObserver.accept(boot.authService);
             boot.authService.installClientInfo(uniqueId -> {
-                org.bukkit.entity.Player player = plugin.getServer().getPlayer(uniqueId);
+                Player player = plugin.getServer().getPlayer(uniqueId);
                 if (player == null || player.getClientBrandName() == null) {
                     return null;
                 }
-                java.util.Map<String, String> traits = new java.util.LinkedHashMap<>();
+                Map<String, String> traits = new LinkedHashMap<>();
                 ClientTraits.put(traits, ClientTraits.VERSION, player::getProtocolVersion);
                 ClientTraits.put(traits, ClientTraits.BRAND, player::getClientBrandName);
                 ClientTraits.put(traits, ClientTraits.LANGUAGE, player::getLocale);
                 ClientTraits.put(traits, ClientTraits.VIEW_DISTANCE, player::getClientViewDistance);
                 ClientTraits.put(traits, ClientTraits.MAIN_HAND, player::getMainHand);
                 ClientTraits.put(traits, ClientTraits.SKIN_PARTS,
-                    () -> player.getClientOption(com.destroystokyo.paper.ClientOption.SKIN_PARTS).getRaw());
+                    () -> player.getClientOption(ClientOption.SKIN_PARTS).getRaw());
                 return traits;
             });
             this.runtimeMessages = boot.messages;
@@ -208,7 +224,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
                         });
                     }
                 });
-            ui.mapView(new ru.privatenull.pnauth.transport.packetevents.PacketEventsCaptchaMap(
+            ui.mapView(new PacketEventsCaptchaMap(
                 uniqueId -> plugin.getServer().getPlayer(uniqueId), false, log()));
             ui.connection(
                 uniqueId -> {
@@ -286,16 +302,16 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
         }
         gate = new ClosedGate();
         plugin.getServer().getPluginManager().registerEvents(gate, plugin);
-        ru.privatenull.pnauth.platform.StartupFailure.report(Objects.requireNonNull(libraryContext).getMessages(),
+        StartupFailure.report(Objects.requireNonNull(libraryContext).getMessages(),
             log(), plugin.getDataFolder().toPath(), failure);
     }
 
     /** Пока авторизации нет, на сервер не пускают никого. */
     public static final class ClosedGate implements Listener {
-        @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST)
-        public void onPreLogin(org.bukkit.event.player.AsyncPlayerPreLoginEvent event) {
-            event.disallow(org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
-                net.kyori.adventure.text.Component.text(ru.privatenull.pnauth.platform.StartupFailure.PLAYER_MESSAGE));
+        @EventHandler(priority = EventPriority.HIGHEST)
+        public void onPreLogin(AsyncPlayerPreLoginEvent event) {
+            event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
+                Component.text(StartupFailure.PLAYER_MESSAGE));
         }
     }
 
@@ -331,7 +347,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
         }
         try {
             var waiting = bootstrap == null
-                ? java.util.List.<Player>of() : plugin.getServer().getOnlinePlayers().stream()
+                ? List.<Player>of() : plugin.getServer().getOnlinePlayers().stream()
                 .filter(player -> !bootstrap.authService.isAuthenticated(player.getUniqueId()))
                 .map(player -> (Player) player)
                 .toList();
@@ -339,8 +355,8 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
             onEnable(candidate);
             if (bootstrap == null) {
                 // Кто не успел войти, не должен остаться на сервере без проверки.
-                waiting.forEach(player -> schedule(player, () -> player.kick(net.kyori.adventure.text.Component.text(
-                    ru.privatenull.pnauth.platform.StartupFailure.PLAYER_MESSAGE))));
+                waiting.forEach(player -> schedule(player, () -> player.kick(Component.text(
+                    StartupFailure.PLAYER_MESSAGE))));
                 return fromConsole ? "" : "pnAuth не запустился, подробности в консоли.";
             }
             return Objects.requireNonNull(runtimeMessages).text("config.reload.success");
@@ -365,32 +381,32 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
     }
 
     /** Раньше запрета чата: сообщение во время капчи — это ответ на неё. */
-    @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
-    public void onCaptchaChat(io.papermc.paper.event.player.AsyncChatEvent event) {
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onCaptchaChat(AsyncChatEvent event) {
         AuthUiCoordinator coordinator = uiCoordinator;
         if (coordinator != null && coordinator.answerFromChat(event.getPlayer().getUniqueId(),
-            net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(event.message()))) {
+            PlainTextComponentSerializer.plainText().serialize(event.message()))) {
             event.setCancelled(true);
         }
     }
 
     /** Заморозка, баны по IP, лимиты аккаунтов, задержка перезахода и вид ника — до входа на сервер. */
-    @EventHandler(priority = org.bukkit.event.EventPriority.HIGH)
-    public void onPreLogin(org.bukkit.event.player.AsyncPlayerPreLoginEvent event) {
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onPreLogin(AsyncPlayerPreLoginEvent event) {
         PnAuthBootstrap active = bootstrap;
         if (active == null || event.getLoginResult()
-            != org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.ALLOWED) {
+            != AsyncPlayerPreLoginEvent.Result.ALLOWED) {
             return;
         }
         String ip = event.getAddress().getHostAddress();
-        int online = (int) org.bukkit.Bukkit.getOnlinePlayers().stream()
+        int online = (int) Bukkit.getOnlinePlayers().stream()
             .filter(player -> player.getAddress() != null && player.getAddress().getAddress() != null
                 && ip.equals(player.getAddress().getAddress().getHostAddress()))
             .count();
         String refusal;
         try {
             var decision = active.authService.checkAdmission(event.getName(), ip, online)
-                .get(10, java.util.concurrent.TimeUnit.SECONDS);
+                .get(10, TimeUnit.SECONDS);
             if (decision.allowed()) {
                 return;
             }
@@ -398,17 +414,17 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return;
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException failure) {
+        } catch (ExecutionException | TimeoutException failure) {
             // Проверить нечем — не пускаем, как и на прокси.
-            refusal = active.messages.text("access.database");
+            refusal = Messages.ACCESS.DATABASE.text();
         }
-        event.disallow(org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
+        event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
             new AuthUiMessages(active.messages).renderText(refusal));
     }
 
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
-        if (bootstrap != null && !org.bukkit.Bukkit.getServer().getOnlineMode()) {
+        if (bootstrap != null && !Bukkit.getServer().getOnlineMode()) {
             // Без online-mode ник лицензионного игрока может взять любой.
             bootstrap.authService.premiumVerifiable(false);
         }
@@ -437,7 +453,8 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
                     boolean shown = coordinator != null
                         && coordinator.show(player.getUniqueId(), status, player.getProtocolVersion());
                     if (!shown && status != AuthStatus.AUTHENTICATED) {
-                        player.sendMessage(renderer.renderText(Objects.requireNonNull(bootstrap).messages.welcome(status, player.getName(), player.getUniqueId())));
+                        var texts = Objects.requireNonNull(bootstrap).messages;
+                        player.sendMessage(renderer.renderText(texts.welcome(status, player.getName(), player.getUniqueId())));
                     }
                 });
             });
@@ -528,7 +545,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
         }
         schedule(player, () -> {
             if (player.isConnected()) {
-                player.kick(MessageComponents.deserialize(messages.text("kick.timeout"), messages.format()));
+                player.kick(MessageComponents.deserialize(Messages.KICK.TIMEOUT.text(), messages.format()));
             }
         });
     }

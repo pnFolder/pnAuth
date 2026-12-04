@@ -23,6 +23,7 @@ import ru.privatenull.pnauth.storage.AuthRecord;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 /** Второй фактор (TOTP): настройка, проверка кода при входе и отключение. */
 public class SecondFactorService {
@@ -48,7 +49,7 @@ public class SecondFactorService {
                 }
                 try {
                     return Credentials.await(remote.beginSetup(uniqueId, password, issuer));
-                } catch (java.util.concurrent.CompletionException failure) {
+                } catch (CompletionException failure) {
                     // Отказ Hub (неверный пароль, блокировка) должен дойти до игрока как отказ, а не как сбой.
                     if (failure.getCause() instanceof AuthOperationRejectedException rejected) {
                         throw rejected;

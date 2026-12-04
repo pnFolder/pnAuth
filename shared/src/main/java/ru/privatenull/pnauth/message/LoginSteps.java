@@ -8,6 +8,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
 
 /**
  * Этапы входа: столбик в чате, дорожка в боссбаре и крупное действие на экране.
@@ -34,7 +38,7 @@ public final class LoginSteps {
     private final Map<UUID, Long> logins = new ConcurrentHashMap<>();
     /** Ошибка, которую сейчас показываем в боссбаре и на экране. */
     private final Map<UUID, Trouble> troubles = new ConcurrentHashMap<>();
-    private volatile java.util.function.Consumer<UUID> listener = id -> {
+    private volatile Consumer<UUID> listener = id -> {
     };
     private volatile boolean repeatPassword = true;
 
@@ -70,7 +74,7 @@ public final class LoginSteps {
     }
 
     /** Когда игрока отключат за то, что не вошёл: в карточке пишется, сколько осталось. */
-    public void deadline(UUID playerId, java.time.Duration left) {
+    public void deadline(UUID playerId, Duration left) {
         deadlines.put(playerId, System.nanoTime() + left.toNanos());
     }
 
@@ -84,7 +88,7 @@ public final class LoginSteps {
     }
 
     /** Кто сразу перерисует боссбар и надпись, когда появилась или пропала ошибка. */
-    public void onChange(java.util.function.Consumer<UUID> consumer) {
+    public void onChange(Consumer<UUID> consumer) {
         this.listener = consumer;
     }
 
@@ -113,7 +117,7 @@ public final class LoginSteps {
         return result;
     }
 
-    private void schedule(UUID playerId, java.time.Duration delay) {
+    private void schedule(UUID playerId, Duration delay) {
         if (delay.isZero()) {
             resendAt.remove(playerId);
         } else {
@@ -150,7 +154,7 @@ public final class LoginSteps {
         messages.views().remember(playerId, null);
         Map<String, String> values = messages.valuesFor(AuthStatus.AUTHENTICATED, player);
         StringBuilder card = new StringBuilder("\n ")
-            .append(messages.text(registered ? "steps.welcome_new" : "steps.welcome_back", values)).append("\n\n");
+            .append(say(registered ? Messages.STEPS.WELCOME_NEW : Messages.STEPS.WELCOME_BACK, values)).append("\n\n");
         List<String> passed = new ArrayList<>();
         passed.add(registered ? "register" : "login");
         if (registered && repeatPassword) {
@@ -159,8 +163,8 @@ public final class LoginSteps {
         for (String step : passed) {
             card.append(template("card.done", "step", messages.text("steps." + step + ".name", values))).append('\n');
         }
-        card.append(template("card.result", "step", messages.text("steps.join.done", values))).append('\n')
-            .append(template("card.result_hint", "hint", messages.text("steps.join.hint", values)));
+        card.append(template("card.result", "step", say(Messages.STEPS.JOIN.DONE, values))).append('\n')
+            .append(template("card.result_hint", "hint", say(Messages.STEPS.JOIN.HINT, values)));
         String result = beside(player, playerId, GhastCard.Mood.SUCCESS, card.toString());
         forget(playerId);
         return result;
@@ -241,10 +245,10 @@ public final class LoginSteps {
         if (playerId == null || !enabled() || !shown.contains(playerId) || !staged(status)) {
             return null;
         }
-        java.time.Duration show = style().afterError().isZero() ? style().repeatEvery() : style().afterError();
+        Duration show = style().afterError().isZero() ? style().repeatEvery() : style().afterError();
         schedule(playerId, show);
         troubles.put(playerId, new Trouble(problem, Map.copyOf(extra),
-            System.nanoTime() + (show.isZero() ? java.time.Duration.ofSeconds(3) : show).toNanos()));
+            System.nanoTime() + (show.isZero() ? Duration.ofSeconds(3) : show).toNanos()));
         listener.accept(playerId);
         messages.views().remember(playerId, () -> draw(status, player, playerId, problem, extra));
         return draw(status, player, playerId, problem, extra);
@@ -259,12 +263,12 @@ public final class LoginSteps {
         troubles.remove(playerId);
         Map<String, String> values = Map.of("service", service, "time", clock, "player", player);
         StepsStyle.Waiting shown = style().waiting();
-        String card = "\n " + messages.text("verification.heading", values) + "\n\n"
-            + template("card.done", "step", messages.text("verification.password", values)) + '\n'
-            + template("card.current", "step", messages.text("verification.step", values)) + '\n'
-            + (shown.showHint() ? template("card.hint", "hint", messages.text("verification.hint", values)) + '\n' : "")
-            + template("card.later", "step", messages.text("steps.join.name", values))
-            + (shown.showTime() ? "\n\n" + template("card.time", "text", messages.text("verification.time", values)) : "");
+        String card = "\n " + say(Messages.VERIFICATION.HEADING, values) + "\n\n"
+            + template("card.done", "step", say(Messages.VERIFICATION.PASSWORD, values)) + '\n'
+            + template("card.current", "step", say(Messages.VERIFICATION.STEP, values)) + '\n'
+            + (shown.showHint() ? template("card.hint", "hint", say(Messages.VERIFICATION.HINT, values)) + '\n' : "")
+            + template("card.later", "step", say(Messages.STEPS.JOIN.NAME, values))
+            + (shown.showTime() ? "\n\n" + template("card.time", "text", say(Messages.VERIFICATION.TIME, values)) : "");
         messages.views().remember(playerId, () -> beside(player, playerId, GhastCard.Mood.IDLE, card));
         return beside(player, playerId, GhastCard.Mood.IDLE, card);
     }
@@ -282,7 +286,7 @@ public final class LoginSteps {
             values.put("timeout_duration", messages.formats().duration(seconds));
             values.put("timeout", Long.toString(seconds));
         }
-        StringBuilder card = new StringBuilder("\n ").append(messages.text("steps.greeting", values)).append("\n\n");
+        StringBuilder card = new StringBuilder("\n ").append(say(Messages.STEPS.GREETING, values)).append("\n\n");
         for (int i = 0; i < steps.size(); i++) {
             String step = steps.get(i).name();
             String state = i < current ? "done" : i != current ? "later" : problem != null ? "failed" : "current";
@@ -301,7 +305,7 @@ public final class LoginSteps {
         if (problem == null) {
             card.append('\n');
         }
-        card.append(template(hurry ? "card.time_hurry" : "card.time", "text", messages.text("steps.time", values)));
+        card.append(template(hurry ? "card.time_hurry" : "card.time", "text", say(Messages.STEPS.TIME, values)));
         GhastCard.Mood mood = problem != null ? GhastCard.Mood.ERROR : hurry ? GhastCard.Mood.URGENT : GhastCard.Mood.IDLE;
         return beside(player, playerId, mood, card.toString());
     }
@@ -313,7 +317,7 @@ public final class LoginSteps {
             return gap + "\n" + card + "\n";
         }
         return gap + (messages.views().compact(playerId)
-            ? plain(card, messages.text("view.to_full"))
+            ? plain(card, say(Messages.VIEW.TO_FULL, Map.of()))
             : full(figure(player, playerId).style(style), mood, card));
     }
 
@@ -324,15 +328,15 @@ public final class LoginSteps {
             return body;
         }
         Figures.Figure figure = Figures.pick(style().figure(), "", playerId, System.nanoTime(),
-            java.time.LocalDate.now(messages.formats().zone()));
+            LocalDate.now(messages.formats().zone()));
         return messages.views().compact(playerId)
-            ? plain(body, messages.text("view.to_full"))
+            ? plain(body, say(Messages.VIEW.TO_FULL, Map.of()))
             : full(figure.style(style), mood, body);
     }
 
     private Figures.Figure figure(String player, UUID playerId) {
-        long login = logins.computeIfAbsent(playerId, id -> java.util.concurrent.ThreadLocalRandom.current().nextLong());
-        java.time.LocalDate today = java.time.LocalDate.now(messages.formats().zone());
+        long login = logins.computeIfAbsent(playerId, id -> ThreadLocalRandom.current().nextLong());
+        LocalDate today = LocalDate.now(messages.formats().zone());
         return Figures.pick(style().figure(), player, playerId, login, today);
     }
 
@@ -380,7 +384,7 @@ public final class LoginSteps {
 
     /** Без пустых строк сверху и снизу: иначе верх карточки уезжает из закрытого чата. */
     private String full(GhastStyle style, GhastCard.Mood mood, String body) {
-        return full(style, mood, body, messages.text("view.to_compact"));
+        return full(style, mood, body, say(Messages.VIEW.TO_COMPACT, Map.of()));
     }
 
     private static String full(GhastStyle style, GhastCard.Mood mood, String body, String button) {
@@ -471,5 +475,9 @@ public final class LoginSteps {
 
     private static String paint(String color, String text) {
         return "<color:" + color + ">" + text + "</color>";
+    }
+
+    private String say(Message message, Map<String, String> values) {
+        return messages.text(message.key(), values);
     }
 }

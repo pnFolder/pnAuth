@@ -12,6 +12,7 @@ import ru.privatenull.pnauth.storage.JdbcAuthRepository;
 
 import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
+import ru.privatenull.pnauth.hub.config.HubProxyFiles;
 
 public final class PnAuthHub {
     private PnAuthHub() {
@@ -49,7 +50,7 @@ public final class PnAuthHub {
             server.close();
             repository.close();
         }));
-        server.serveConfig(new ru.privatenull.pnauth.hub.config.HubProxyFiles(dataFolder.resolve("pnauth"))::bundle);
+        server.serveConfig(new HubProxyFiles(dataFolder.resolve("pnauth"))::bundle);
         server.start();
         System.out.println("pnAuth Hub запущен на " + config.host() + ":" + config.port()
                 + " (аддонов: " + addons.addons().size() + ")");

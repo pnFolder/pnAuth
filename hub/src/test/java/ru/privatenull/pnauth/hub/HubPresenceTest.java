@@ -25,6 +25,7 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Assertions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -61,7 +62,7 @@ class HubPresenceTest {
                 assertEquals("1.2.3.4", known.lastIp());
                 assertTrue(known.sessionAge() >= 60_000);
                 new HubCredentialAuthority(client).forgetSession(player).toCompletableFuture().get(5, TimeUnit.SECONDS);
-                org.junit.jupiter.api.Assertions.assertNull(new HubCredentialAuthority(client).lookup(player, "steve")
+                Assertions.assertNull(new HubCredentialAuthority(client).lookup(player, "steve")
                     .toCompletableFuture().get(5, TimeUnit.SECONDS).lastIp());
 
                 AccountProtection protection = new AccountProtection(local, Clock.systemUTC());

@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.Objects;
 
 /**
  * Картинки над сообщениями бота. Свои лежат в папке {@code banners/} плагина (png или jpg с именем картинки),
@@ -42,7 +43,7 @@ public final class Banners {
     public Banners(Path folder, boolean enabled, List<String> off) {
         this.folder = folder;
         this.enabled = enabled;
-        this.off = off == null ? Set.of() : off.stream().filter(java.util.Objects::nonNull)
+        this.off = off == null ? Set.of() : off.stream().filter(Objects::nonNull)
             .map(name -> name.trim().toLowerCase(Locale.ROOT).replaceAll("\\.(png|jpe?g)$", ""))
             .collect(Collectors.toUnmodifiableSet());
     }

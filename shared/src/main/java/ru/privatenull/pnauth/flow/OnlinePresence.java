@@ -18,6 +18,8 @@ import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
+import java.time.Duration;
+import ru.privatenull.pnauth.security.AccountProtection;
 
 /**
  * Один аккаунт — один прокси.
@@ -38,14 +40,14 @@ public final class OnlinePresence implements AutoCloseable {
     private static volatile long lifetime = LIFETIME_MILLIS;
 
     /** {@code network.yml → cluster.session-timeout}: через сколько ник упавшего прокси освобождается. */
-    public static void timeout(java.time.Duration value) {
+    public static void timeout(Duration value) {
         // Меньше 5 секунд отметка гасла бы между обновлениями.
         lifetime = value == null ? LIFETIME_MILLIS : Math.max(5_000L, value.toMillis());
     }
 
     /** Отметка обновляется трижды за свой срок. */
-    public static java.time.Duration refreshEvery() {
-        return java.time.Duration.ofMillis(lifetime / 3);
+    public static Duration refreshEvery() {
+        return Duration.ofMillis(lifetime / 3);
     }
 
     private final PresenceStore store;
@@ -167,10 +169,10 @@ public final class OnlinePresence implements AutoCloseable {
         run(this::refreshNow);
     }
 
-    private boolean frozen(java.util.UUID playerId) {
+    private boolean frozen(UUID playerId) {
         try {
-            return store.find(ru.privatenull.pnauth.security.AccountProtection.NAMESPACE,
-                playerId.toString(), ru.privatenull.pnauth.security.AccountProtection.FROZEN,
+            return store.find(AccountProtection.NAMESPACE,
+                playerId.toString(), AccountProtection.FROZEN,
                 System.currentTimeMillis()).isPresent();
         } catch (RuntimeException databaseDown) {
             return false;

@@ -99,7 +99,7 @@ class ConfigRelayoutTest extends ConfigTestSupport {
         assertTrue(main.contains("password-in-chat: false") && main.contains("timeout: 1m15s"), main);
         assertTrue(main.startsWith("# pnAuth: главные настройки."), main);
         assertEquals(main.indexOf("# pnAuth: главные настройки."), main.lastIndexOf("# pnAuth: главные настройки."), main);
-        assertTrue(main.contains("700ms.\n\n#") || main.contains("700ms.\r\n\r\n#"), "пустая строка после шапки:\n" + main);
+        assertTrue(main.contains("1h30m.\n\n#") || main.contains("1h30m.\r\n\r\n#"), "пустая строка после шапки:\n" + main);
         int login = main.indexOf("\nlogin:");
         int ui = main.indexOf("\ninterface:");
         int logs = main.indexOf("\nlogs:");
@@ -140,8 +140,8 @@ class ConfigRelayoutTest extends ConfigTestSupport {
         String messengers = Files.readString(dir.resolve("messengers.yml"));
         assertTrue(messengers.contains("code-lifetime: 7m"), messengers);
         assertFalse(messengers.contains("Привет из бота") || messengers.contains("buttons:"), messengers);
-        assertTrue(loaded.messengers().telegram.enabled);
-        assertEquals("t", loaded.messengers().telegram.token);
+        assertTrue(loaded.messengers().TELEGRAM.ENABLED);
+        assertEquals("t", loaded.messengers().TELEGRAM.TOKEN);
         String texts = Files.readString(dir.resolve("texts/telegram.yml"));
         assertTrue(texts.contains("messages:") && texts.contains("Привет из бота"), texts);
         assertTrue(texts.contains("buttons:") && texts.contains("Да, я"), texts);
@@ -152,7 +152,7 @@ class ConfigRelayoutTest extends ConfigTestSupport {
         devLayout(dir);
         configuration(dir.resolve("config.yml")).load();
         List<String> before = snapshot(dir);
-        try (java.util.stream.Stream<Path> files = java.nio.file.Files.walk(dir)) {
+        try (Stream<Path> files = Files.walk(dir)) {
             List<String> leftovers = files
                 .filter(path -> !dir.relativize(path).startsWith(ConfigRelayout.OLD_FOLDER))
                 .map(path -> dir.relativize(path).toString())

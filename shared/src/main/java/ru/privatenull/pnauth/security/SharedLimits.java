@@ -5,6 +5,12 @@ import ru.privatenull.pnauth.storage.AuthRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.Map;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import ru.privatenull.pnauth.security.authority.AddonDataAuthority;
 
 /**
  * Блокировки, общие для всех прокси с одной базой. Память прокси остаётся: она работает, даже когда база
@@ -19,7 +25,7 @@ public final class SharedLimits {
     private interface Store {
         void put(String namespace, String owner, String key, String value, long expiresAt, long now);
 
-        java.util.Map<String, String> entries(String namespace, String owner, long now);
+        Map<String, String> entries(String namespace, String owner, long now);
 
         String get(String namespace, String owner, String key, long now);
 
@@ -38,7 +44,7 @@ public final class SharedLimits {
             }
 
             @Override
-            public java.util.Map<String, String> entries(String namespace, String owner, long now) {
+            public Map<String, String> entries(String namespace, String owner, long now) {
                 return repository.findAddonEntries(namespace, owner, now);
             }
 
@@ -58,7 +64,7 @@ public final class SharedLimits {
      * Режим HUB: всё хранится в Hub. Запросы ждут не дольше трёх секунд; не ответил — действуют только
      * блокировки из памяти этого прокси.
      */
-    public void use(ru.privatenull.pnauth.security.authority.AddonDataAuthority hub) {
+    public void use(AddonDataAuthority hub) {
         this.store = new Store() {
             @Override
             public void put(String namespace, String owner, String key, String value, long expiresAt, long now) {
@@ -66,7 +72,7 @@ public final class SharedLimits {
             }
 
             @Override
-            public java.util.Map<String, String> entries(String namespace, String owner, long now) {
+            public Map<String, String> entries(String namespace, String owner, long now) {
                 return await(hub.entries(namespace, owner));
             }
 
@@ -82,13 +88,13 @@ public final class SharedLimits {
         };
     }
 
-    private static <T> T await(java.util.concurrent.CompletionStage<T> stage) {
+    private static <T> T await(CompletionStage<T> stage) {
         try {
-            return stage.toCompletableFuture().get(3, java.util.concurrent.TimeUnit.SECONDS);
+            return stage.toCompletableFuture().get(3, TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(interrupted);
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException failure) {
+        } catch (ExecutionException | TimeoutException failure) {
             throw new IllegalStateException(failure);
         }
     }

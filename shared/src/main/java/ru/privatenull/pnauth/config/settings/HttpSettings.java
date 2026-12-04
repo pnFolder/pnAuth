@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import ru.privatenull.pnauth.config.AuthConfig;
 
 /**
  * Исходящие HTTP-запросы pnAuth из {@code network.yml → proxy}: прокси и таймаут подключения.
@@ -259,7 +260,7 @@ public record HttpSettings(Optional<Proxy> proxy, Set<String> services, Map<Stri
                 flat.put("proxy", section.get("address"));
                 Object time = section.get("timeout");
                 flat.put("connect-timeout-seconds", time == null ? null
-                    : ru.privatenull.pnauth.config.AuthConfig.parseDuration(String.valueOf(time)).toSeconds());
+                    : AuthConfig.parseDuration(String.valueOf(time)).toSeconds());
                 flat.put("proxy-headers", section.get("headers"));
                 flat.put("services", section.get("services"));
                 map = flat;
@@ -337,7 +338,8 @@ public record HttpSettings(Optional<Proxy> proxy, Set<String> services, Map<Stri
     /**
      * Разбирает адрес прокси:
      * <ul>
-     *   <li>URL-формат: {@code http://}, {@code https://}, {@code socks5://} ({@code socks://}, {@code socks5h://}), {@code socks4://} ({@code socks4a://})</li>
+     *   <li>URL-формат: {@code http://}, {@code https://}, {@code socks5://} ({@code socks://}, {@code socks5h://}), 
+     *       {@code socks4://} ({@code socks4a://})</li>
      *   <li>Короткий формат из панелей прокси: {@code [схема://]хост:порт:логин:пароль} или {@code [схема://][ipv6]:порт:логин:пароль}</li>
      *   <li>Пусто / {@code none} / {@code direct} / {@code off} — напрямую</li>
      * </ul>
