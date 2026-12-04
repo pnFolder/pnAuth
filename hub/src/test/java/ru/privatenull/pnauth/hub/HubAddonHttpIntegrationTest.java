@@ -1,11 +1,11 @@
 package ru.privatenull.pnauth.hub;
 
+import ru.privatenull.pnauth.config.files.SecurityFile;
+import ru.privatenull.pnauth.config.files.NetworkFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.privatenull.pnauth.cluster.ClusterEvent;
 import ru.privatenull.pnauth.cluster.transport.HubClusterTransport;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
-import ru.privatenull.pnauth.config.settings.ClusterSettings;
 import ru.privatenull.pnauth.hub.client.HubApiClient;
 import ru.privatenull.pnauth.hub.client.HubCredentialAuthority;
 import ru.privatenull.pnauth.hub.config.HubConfig;
@@ -50,14 +50,14 @@ class HubAddonHttpIntegrationTest {
                      new HubCredentialService(
                              repository,
                              new TotpService(repository, TotpKeyStore.loadOrCreate(dir.resolve("totp.key"))),
-                             AuthSettings.defaults()
+                             SecurityFile.plain()
                      )
              )) {
             server.start();
             String baseUrl = "http://127.0.0.1:" + server.port();
 
-            try (HubApiClient clientA = new HubApiClient(new ClusterSettings.Hub(baseUrl, "proxy-a", secretA, 2000));
-                 HubApiClient clientB = new HubApiClient(new ClusterSettings.Hub(baseUrl, "proxy-b", secretB, 2000));
+            try (HubApiClient clientA = new HubApiClient(new NetworkFile.HubAddress(baseUrl, "proxy-a", secretA, 2000));
+                 HubApiClient clientB = new HubApiClient(new NetworkFile.HubAddress(baseUrl, "proxy-b", secretB, 2000));
                  HubClusterTransport transportA = new HubClusterTransport(clientA, "proxy-a");
                  HubClusterTransport transportB = new HubClusterTransport(clientB, "proxy-b")) {
                 HubCredentialAuthority authA = new HubCredentialAuthority(clientA);

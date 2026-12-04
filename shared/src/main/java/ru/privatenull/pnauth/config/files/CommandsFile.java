@@ -1,5 +1,8 @@
 package ru.privatenull.pnauth.config.files;
 
+import java.util.Optional;
+import java.util.Locale;
+import java.util.ArrayList;
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
 
 import java.time.Duration;
@@ -58,6 +61,74 @@ public class CommandsFile {
         "telegram", "link telegram",
         "discord", "link discord"));
 
+    /** Основные имена команд игроков в том порядке, в каком они регистрируются. */
+    public static final List<String> NAMES =
+        List.of("auth", "register", "login", "logout", "changepassword", "totp", "unregister", "status", "link");
+
+    public Command command(String name) {
+        return switch (name) {
+            case "auth" -> AUTH;
+            case "register" -> REGISTER;
+            case "login" -> LOGIN;
+            case "logout" -> LOGOUT;
+            case "changepassword" -> CHANGEPASSWORD;
+            case "totp" -> TOTP;
+            case "unregister" -> UNREGISTER;
+            case "status" -> STATUS;
+            case "link" -> LINK;
+            default -> null;
+        };
+    }
+
+    /** Основное имя команды по любому её имени или алиасу; пусто, если это не команда pnAuth. */
+    public Optional<String> canonical(String alias) {
+        String name = clean(alias);
+        if (NAMES.contains(name)) {
+            return Optional.of(name);
+        }
+        return NAMES.stream().filter(command -> command(command).aliases().contains(name)).findFirst();
+    }
+
+    /** Все имена и алиасы команды. */
+    public List<String> namesOf(String name) {
+        List<String> result = new ArrayList<>();
+        result.add(name);
+        Command command = command(name);
+        if (command != null) {
+            result.addAll(command.aliases());
+        }
+        return result;
+    }
+
+    /** Ярлыки без слеша и пустых записей. */
+    public Map<String, String> shortcuts() {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (SHORTCUTS != null) {
+            SHORTCUTS.forEach((name, target) -> {
+                if (name != null && !name.isBlank() && target != null && !target.isBlank()) {
+                    result.put(clean(name), target.trim().replaceFirst("^/", ""));
+                }
+            });
+        }
+        return result;
+    }
+
+    /** Все команды без кулдаунов, прав и ярлыков: только имена и алиасы по умолчанию. */
+    public static CommandsFile plain() {
+        CommandsFile file = new CommandsFile();
+        for (String name : NAMES) {
+            file.command(name).ENABLED = true;
+            file.command(name).COOLDOWN = Duration.ZERO;
+        }
+        file.SHORTCUTS = new LinkedHashMap<>();
+        return file;
+    }
+
+    private static String clean(String value) {
+        String text = value.trim().toLowerCase(Locale.ROOT);
+        return text.startsWith("/") ? text.substring(1) : text;
+    }
+
     public static class Command {
         public boolean ENABLED = true;
 
@@ -78,6 +149,22 @@ public class CommandsFile {
             this.ALIASES = aliases;
             this.COOLDOWN = Duration.ofMillis(cooldownMillis);
             this.ENABLED = enabled;
+        }
+
+        public List<String> aliases() {
+            return ALIASES == null ? List.of() : ALIASES.stream()
+                .filter(alias -> alias != null && !alias.isBlank())
+                .map(CommandsFile::clean)
+                .distinct()
+                .toList();
+        }
+
+        public Duration cooldown() {
+            return COOLDOWN == null || COOLDOWN.isNegative() ? Duration.ZERO : COOLDOWN;
+        }
+
+        public String permission() {
+            return PERMISSION == null ? "" : PERMISSION.trim();
         }
     }
 }

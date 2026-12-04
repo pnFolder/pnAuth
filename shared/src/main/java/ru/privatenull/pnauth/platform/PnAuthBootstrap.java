@@ -1,5 +1,8 @@
 package ru.privatenull.pnauth.platform;
 
+import java.util.function.Function;
+import ru.privatenull.pnauth.config.files.DatabaseFile;
+import ru.privatenull.pnauth.config.Config;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import org.pnfolder.pnlibrary.api.network.NetworkProxy;
 import org.pnfolder.pnlibrary.api.network.NetworkServer;
@@ -8,7 +11,6 @@ import ru.privatenull.pnauth.cluster.ClusterMode;
 import ru.privatenull.pnauth.command.AuthCommandService;
 import ru.privatenull.pnauth.command.AuthPlatformBridge;
 import ru.privatenull.pnauth.config.AuthConfig;
-import ru.privatenull.pnauth.config.settings.ProxySettings;
 import ru.privatenull.pnauth.dialog.PlayerDialogs;
 import ru.privatenull.pnauth.display.PlayerDisplay;
 import ru.privatenull.pnauth.extension.DefaultAuthExtensionRegistry;
@@ -33,7 +35,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import java.time.Clock;
 import ru.privatenull.pnauth.config.settings.HttpSettings;
@@ -50,7 +51,6 @@ public class PnAuthBootstrap implements AutoCloseable {
     public final Path dataFolder;
     public final PnLogger logger;
     public final AuthConfig config;
-    public final ProxySettings proxySettings;
     public final LimboServer limbo;
     public final JdbcAuthRepository repository;
     public final AuthService authService;
@@ -72,7 +72,6 @@ public class PnAuthBootstrap implements AutoCloseable {
         Path dataFolder,
         PnLogger logger,
         AuthConfig config,
-        ProxySettings proxySettings,
         LimboServer limbo,
         JdbcAuthRepository repository,
         AuthService authService,
@@ -87,7 +86,6 @@ public class PnAuthBootstrap implements AutoCloseable {
         this.dataFolder = dataFolder;
         this.logger = logger;
         this.config = config;
-        this.proxySettings = proxySettings;
         this.limbo = limbo;
         this.repository = repository;
         this.authService = authService;
@@ -121,7 +119,7 @@ public class PnAuthBootstrap implements AutoCloseable {
             closing.own(() -> {
                 try {
                     if (proxy != null) {
-                        NetworkServer server = proxy.server(config.limbo().serverName());
+                        NetworkServer server = proxy.server(Config.LIMBO.SERVER_NAME);
                         if (server != null) {
                             proxy.removeServer(server);
                         }
@@ -165,7 +163,7 @@ public class PnAuthBootstrap implements AutoCloseable {
         private PlayerDisplay displayAdapter;
         private PlayerDialogs dialogAdapter;
         private AuthPlatformBridge bridgeAdapter;
-        private BiFunction<ProxySettings, AuthMessages, AuthPlatformBridge> bridgeFactory;
+        private Function<AuthMessages, AuthPlatformBridge> bridgeFactory;
         private NetworkProxy proxyAdapter;
         private LimboServer retainedLimbo;
         private final List<LimboServerProvider> limboProviders = new ArrayList<>(List.of(new PicoLimboProvider(),
@@ -203,7 +201,7 @@ public class PnAuthBootstrap implements AutoCloseable {
             return this;
         }
 
-        public Builder authBridge(BiFunction<ProxySettings, AuthMessages, AuthPlatformBridge> bridgeFactory) {
+        public Builder authBridge(Function<AuthMessages, AuthPlatformBridge> bridgeFactory) {
             this.bridgeFactory = bridgeFactory;
             this.bridgeAdapter = null;
             return this;
@@ -234,6 +232,7 @@ public class PnAuthBootstrap implements AutoCloseable {
             AuthConfig config = Objects.requireNonNull(configuration, "A validated module configuration must be supplied");
             AuthEnvironment environment = Objects.requireNonNull(platformAdapter, "pnAuth requires its registered module context");
             // Активируем network.yml сразу — до запуска PicoLimbo, HubApiClient и ботов.
+            Config.use(config.files());
             HttpSettings.activate(config.http());
             PnLogger logger = environment.module().getLogger().with("component", "bootstrap");
             if (config.http().hasConfiguredProxy()) {
@@ -245,15 +244,14 @@ public class PnAuthBootstrap implements AutoCloseable {
             StartupResources resources = new StartupResources();
             Supplier<ScheduledExecutorService> background = () -> new ModuleExecutor(environment.module().getTasks());
             try {
-                ProxySettings proxySettings = config.proxy();
-
                 LimboServer limboServer = LimboStartup.start(config, dataFolder, proxyAdapter, retainedLimbo,
                     limboProviders, background, resources, logger);
 
+                DatabaseFile.Address database = Config.DATABASE.address(dataFolder);
                 JdbcAuthRepository repository = new JdbcAuthRepository(
-                    config.storage().url(),
-                    config.storage().username(),
-                    config.storage().password()
+                    database.url(),
+                    database.username(),
+                    database.password()
                 );
 
                 resources.own(repository);
@@ -265,9 +263,9 @@ public class PnAuthBootstrap implements AutoCloseable {
                         repository,
                         TotpKeyStore.loadOrCreate(dataFolder.resolve("totp.key"))
                     ),
-                    config.features(),
+                    config.files(),
                     environment.module().getEvents(),
-                    new DefaultAuthExtensionRegistry(),
+                    new DefaultAuthExtensionRegistry(logger),
                     background.get()
                 );
                 resources.forget(repository);
@@ -285,19 +283,19 @@ public class PnAuthBootstrap implements AutoCloseable {
 
                 AuthMessages messages = MessagesStartup.create(config, environment, authService);
                 AuthPlatformBridge bridge = bridgeFactory != null
-                    ? Objects.requireNonNull(bridgeFactory.apply(proxySettings, messages), "authBridge")
+                    ? Objects.requireNonNull(bridgeFactory.apply(messages), "authBridge")
                     : (bridgeAdapter != null ? bridgeAdapter : AuthPlatformBridge.NONE);
                 AuthMigrationService migration = resources.own(new AuthMigrationService(repository, authService::migrationWork));
                 AuthCommandService commandService = resources.own(
-                    new AuthCommandService(authService, messages, bridge, migration, config.features(), config.security())
-                ).commands(config.commands());
+                    new AuthCommandService(authService, messages, bridge, migration, config.files(), config.security())
+                ).commands(Config.COMMANDS);
                 List<ChatBot> bots = BotStartup.start(dataFolder, environment, config, authService, messages, commandService,
                     logger, background.get(), repository, closeable -> resources.own(closeable));
                 for (ChatBot bot : bots) {
                     resources.own(bot);
                 }
                 ScheduledExecutorService backupExecutor = background.get();
-                if (config.cluster().mode() == ClusterMode.HUB) {
+                if (Config.NETWORK.CLUSTER.mode() == ClusterMode.HUB) {
                     HubBotLink.connect(authService, environment, config, commandService, bots, backupExecutor,
                         closeable -> resources.own(closeable));
                 }
@@ -305,12 +303,12 @@ public class PnAuthBootstrap implements AutoCloseable {
                 AuthBackupService backups = hubClient != null
                     ? new HubBackupService(hubClient, repository, backupExecutor)
                     : new AuthBackupService(repository,
-                        dataFolder.resolve(config.backup().folder()), Clock.systemUTC(), backupExecutor);
+                        dataFolder.resolve(Config.DATABASE.BACKUP.folder()), Clock.systemUTC(), backupExecutor);
                 commandService.admin(repository, backups, backupExecutor);
-                commandService.limbo(limboServer, config.limbo().provider(), backupExecutor);
+                commandService.limbo(limboServer, Config.LIMBO.PROVIDER, backupExecutor);
                 commandService.configFolder(dataFolder);
                 AutoCloseable backupTask = hubClient != null ? null
-                    : BackupSchedule.start(backups, config.backup(), backupExecutor, logger.with("component", "backup"));
+                    : BackupSchedule.start(backups, backupExecutor, logger.with("component", "backup"));
                 if (backupTask != null) {
                     resources.own(backupTask);
                 }
@@ -323,7 +321,6 @@ public class PnAuthBootstrap implements AutoCloseable {
                     dataFolder,
                     logger,
                     config,
-                    proxySettings,
                     limboServer,
                     repository,
                     authService,

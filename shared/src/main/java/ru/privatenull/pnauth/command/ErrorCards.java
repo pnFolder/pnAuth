@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.api.AuthResult;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.message.GhastCard;
 
@@ -14,9 +14,9 @@ final class ErrorCards {
     private final CommandSupport support;
     private final AuthApi api;
     private final AuthMessages messages;
-    private final AuthSettings security;
+    private final SecurityFile security;
 
-    ErrorCards(CommandSupport support, AuthSettings security) {
+    ErrorCards(CommandSupport support, SecurityFile security) {
         this.support = support;
         this.api = support.api;
         this.messages = support.messages;
@@ -71,10 +71,10 @@ final class ErrorCards {
         }
         messages.play(uniqueId, key, Map.of());
         Map<String, String> values = Map.of(
-            "min", Integer.toString(security.minPasswordLength()),
-            "max", Integer.toString(security.maxPasswordLength()),
-            "digits", Integer.toString(security.passwordRules().minDigits()),
-            "letters", Integer.toString(security.passwordRules().minLetters()));
+            "min", Integer.toString(security.PASSWORD.MIN_LENGTH),
+            "max", Integer.toString(security.PASSWORD.MAX_LENGTH),
+            "digits", Integer.toString(security.PASSWORD.MIN_DIGITS),
+            "letters", Integer.toString(security.PASSWORD.MIN_LETTERS));
         String column = messages.steps().enabled()
             ? messages.steps().error(key.substring("auth.".length()), api.status(uniqueId), player, uniqueId, values)
             : null;

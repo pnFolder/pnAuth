@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.hub.bot;
 
+import ru.privatenull.pnauth.config.files.LoginMethodsFile;
+import ru.privatenull.pnauth.config.Config;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import org.pnfolder.pnlibrary.api.plugin.PluginId;
 import org.pnfolder.pnlibrary.config.YamlConfigurations;
@@ -47,8 +49,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import ru.privatenull.pnauth.event.ClusterMessageEvent;
 import ru.privatenull.pnauth.flow.LoginHistory;
 import ru.privatenull.pnauth.storage.AuthBackupService;
@@ -95,11 +96,12 @@ public final class HubBots implements AutoCloseable {
         this.logger = logger;
         AuthConfig config = configuration.load();
         this.config = config;
+        Config.use(config.files());
         HttpSettings.activate(config.http());
         var events = new EventDispatcher((listener, event, failure) ->
             logger.error("Ошибка обработчика события", failure)).scope(PluginId.of("pnauth-hub"));
-        this.auth = new AuthService(repository, config.security(), totp, config.features(), events,
-            new DefaultAuthExtensionRegistry(), executor);
+        this.auth = new AuthService(repository, config.security(), totp, config.files(), events,
+            new DefaultAuthExtensionRegistry(logger), executor);
         AuthMessages messages = AuthMessagesYamlConfig.compose(config.locale(), config.texts(), config.messageFormat());
         Messages.use(messages);
         messages.views(new ViewPreferences(repository));
@@ -108,13 +110,13 @@ public final class HubBots implements AutoCloseable {
         this.coordinator = new AuthClusterCoordinator("hub", auth, transport(server.events()),
             folder.resolve("cluster-outbox"), executor, logger);
         this.commands = new AuthCommandService(auth, messages, AuthPlatformBridge.NONE,
-            new AuthMigrationService(repository, auth::migrationWork), config.features(), config.security())
-            .commands(config.commands());
+            new AuthMigrationService(repository, auth::migrationWork), config.files(), config.security())
+            .commands(Config.COMMANDS);
         // Без этого боты не находят аккаунты по нику; заодно отсюда копии базы.
         this.backups = new AuthBackupService(repository,
-            folder.resolve(config.backup().folder()), Clock.systemUTC(), executor);
+            folder.resolve(Config.DATABASE.BACKUP.folder()), Clock.systemUTC(), executor);
         commands.admin(repository, backups, executor);
-        this.backupTask = BackupSchedule.start(backups, config.backup(), executor, logger);
+        this.backupTask = BackupSchedule.start(backups, executor, logger);
         BotNetwork network = new BotNetwork(repository, "hub", (target, playerId, payload) ->
             auth.publishClusterEvent(BotNetwork.CHANNEL, target, playerId, payload), Clock.systemUTC());
         this.players = new GamePlayers() {
@@ -220,16 +222,16 @@ public final class HubBots implements AutoCloseable {
     }
 
     /** Раз в 30 секунд перечитывает файлы: прокси получают правки сами, Hub не должен отставать от них. */
-    public void watchSecurity(BiConsumer<AuthSettings,
-        FeatureSettings> apply) {
-        var last = new AtomicReference<>(
-            List.of(config.security(), config.features()));
+    public void watchSecurity(BiConsumer<SecurityFile,
+        LoginMethodsFile> apply) {
+        var last = new AtomicReference<>(config);
         executor.scheduleWithFixedDelay(() -> {
             try {
                 AuthConfig fresh = configuration.reload();
-                var now = List.of(fresh.security(), fresh.features());
-                if (!now.equals(last.getAndSet(now))) {
-                    apply.accept(fresh.security(), fresh.features());
+                AuthConfig before = last.getAndSet(fresh);
+                if (!fresh.security().sameAs(before.security()) || !fresh.files().methods.sameAs(before.files().methods)) {
+                    Config.use(fresh.files());
+                    apply.accept(fresh.security(), fresh.files().methods);
                     logger.info("Hub: правила паролей и входа перечитаны");
                 }
             } catch (Exception broken) {

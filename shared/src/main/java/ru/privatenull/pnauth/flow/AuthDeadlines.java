@@ -1,5 +1,8 @@
 package ru.privatenull.pnauth.flow;
 
+import ru.privatenull.pnauth.config.files.MainFile;
+import ru.privatenull.pnauth.config.PnAuthYamlConfig;
+import ru.privatenull.pnauth.config.Config;
 import ru.privatenull.pnauth.display.Screen;
 import ru.privatenull.pnauth.display.ScreenAnimation;
 import ru.privatenull.pnauth.display.handle.TitleHandle;
@@ -15,14 +18,11 @@ import org.pnfolder.pnlibrary.api.tasks.TaskHandle;
 import org.pnfolder.pnlibrary.api.tasks.spec.TaskSpec;
 import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.api.AuthStatus;
-import ru.privatenull.pnauth.config.settings.AuthBossBarSettings;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
 import ru.privatenull.pnauth.display.model.ActionBarOptions;
 import ru.privatenull.pnauth.display.model.BossBarColor;
 import ru.privatenull.pnauth.display.model.BossBarOptions;
 import ru.privatenull.pnauth.display.model.TitleOptions;
 import ru.privatenull.pnauth.api.AuthResult;
-import ru.privatenull.pnauth.config.settings.LoginKicks;
 import ru.privatenull.pnauth.event.AuthenticationAttemptEvent;
 import ru.privatenull.pnauth.event.UserAuthenticatedEvent;
 import ru.privatenull.pnauth.event.UserQuitEvent;
@@ -54,7 +54,7 @@ public class AuthDeadlines implements AutoCloseable {
 
     private final AuthApi auth;
     private final AuthMessages messages;
-    private final FeatureSettings settings;
+    private final PnAuthYamlConfig settings;
     private final AuthEnvironment environment;
     private final Consumer<UUID> fallbackTimeout;
     private final EventSubscription authSubscription;
@@ -63,14 +63,14 @@ public class AuthDeadlines implements AutoCloseable {
     private final HashMap<UUID, Deadline> tasks = new HashMap<>();
     private boolean closed = false;
 
-    public AuthDeadlines(AuthApi auth, AuthMessages messages, FeatureSettings settings) {
+    public AuthDeadlines(AuthApi auth, AuthMessages messages, PnAuthYamlConfig settings) {
         this(auth, messages, settings, null);
     }
 
     public AuthDeadlines(
         AuthApi auth,
         AuthMessages messages,
-        FeatureSettings settings,
+        PnAuthYamlConfig settings,
         Consumer<UUID> fallbackTimeout
     ) {
         this.auth = auth;
@@ -109,16 +109,9 @@ public class AuthDeadlines implements AutoCloseable {
             : Character.toUpperCase(providerId.charAt(0)) + providerId.substring(1);
     }
 
-    private volatile LoginKicks kicks = LoginKicks.DEFAULTS;
     private volatile BiConsumer<UUID, Component> fallbackKick;
     /** Какой мессенджер подтверждает вход игрока: для текста кика. */
     private final Map<UUID, String> services = new ConcurrentHashMap<>();
-
-    /** Когда выгонять до входа: {@code config.yml → login.kick}. */
-    public AuthDeadlines kicks(LoginKicks value) {
-        this.kicks = value != null ? value : LoginKicks.DEFAULTS;
-        return this;
-    }
 
     /** Как выгнать игрока без прокси (Paper). */
     public AuthDeadlines fallbackKick(BiConsumer<UUID, Component> value) {
@@ -130,10 +123,11 @@ public class AuthDeadlines implements AutoCloseable {
     private void attempted(AuthenticationAttemptEvent event) {
         UUID id = event.uniqueId();
         if (event.result() != AuthResult.LOCKED_OUT && event.result() != AuthResult.TOO_MANY_ATTEMPTS
-                || !kicks.onLockout() || auth.isAuthenticated(id)) {
+                || !Config.MAIN.LOGIN.KICK.ON_LOCKOUT || auth.isAuthenticated(id)) {
             return;
         }
-        Duration lockout = event.operation() == AuthOperation.TOTP_VERIFY ? kicks.totpLockout() : kicks.lockout();
+        Duration lockout = event.operation() == AuthOperation.TOTP_VERIFY
+            ? Config.METHODS.TOTP.LOCKOUT : Config.SECURITY.ATTEMPTS.LOCKOUT;
         kick(id, Messages.KICK.LOCKED.text(Map.of(
             "duration", messages.formats().duration(lockout),
             "seconds", Long.toString(lockout.toSeconds()))));
@@ -268,7 +262,7 @@ public class AuthDeadlines implements AutoCloseable {
         if (denied && service == null) {
             service = reason.substring("Denied in ".length());
         }
-        if ((denied && kicks.onDenied() || expired && kicks.onExpired())
+        if ((denied && Config.MAIN.LOGIN.KICK.ON_DENIED || expired && Config.MAIN.LOGIN.KICK.ON_EXPIRED)
                 && isPlayerOnline(id) && !auth.isAuthenticated(id)) {
             kick(id, (denied ? Messages.KICK.DENIED : Messages.KICK.EXPIRED).text(Map.of("service", service != null ? service : "—")));
             return;
@@ -298,7 +292,7 @@ public class AuthDeadlines implements AutoCloseable {
 
     /** Время на вход этого игрока: новичку на регистрацию может даваться своё. */
     private Duration timeout(UUID id) {
-        return settings.authTimeout(auth.status(id) == AuthStatus.UNREGISTERED);
+        return settings.main.LOGIN.timeout(auth.status(id) == AuthStatus.UNREGISTERED);
     }
 
     public void start(UUID id, int protocol) {
@@ -313,12 +307,12 @@ public class AuthDeadlines implements AutoCloseable {
             messages.steps().deadline(id, timeout(id));
             try {
                 startBossBar(id, deadline);
-                if (!settings.reminderInterval().isZero() && tasks.get(id) == deadline) {
+                if (!settings.main.LOGIN.REMIND_EVERY.isZero() && tasks.get(id) == deadline) {
                     deadline.own(
                         environment.getTasks().schedule(
                             TaskSpec.builder()
-                                .delay(settings.reminderInterval())
-                                .interval(settings.reminderInterval())
+                                .delay(settings.main.LOGIN.REMIND_EVERY)
+                                .interval(settings.main.LOGIN.REMIND_EVERY)
                                 .action(context -> remind(id, protocol, deadline))
                                 .build()
                         )
@@ -344,15 +338,15 @@ public class AuthDeadlines implements AutoCloseable {
     }
 
     private void startBossBar(UUID id, Deadline deadline) {
-        AuthBossBarSettings bossBar = messages.steps().enabled() ? stepBar() : settings.bossBar();
+        MainFile.BossBar bossBar = messages.steps().enabled() ? stepBar() : settings.main.INTERFACE.BOSSBAR;
         long totalSeconds = timeout(id).toSeconds();
-        if (!(bossBar.enabled() || messages.steps().enabled()) || totalSeconds <= 0L) {
+        if (!(bossBar.ENABLED || messages.steps().enabled()) || totalSeconds <= 0L) {
             return;
         }
         long deadlineNanos = System.nanoTime() + timeout(id).toNanos();
         BossBarColor initialColor = bossBarColorFor(bossBar, totalSeconds, totalSeconds);
         BossBarColor[] activeColor = { initialColor };
-        if (bossBar.enabled()) {
+        if (bossBar.ENABLED) {
             environment.getDisplay().bossBar(
                 id,
                 AUTH_BOSS_BAR_ID,
@@ -386,7 +380,7 @@ public class AuthDeadlines implements AutoCloseable {
         Deadline deadline,
         long totalSeconds,
         long deadlineNanos,
-        AuthBossBarSettings bossBar,
+        MainFile.BossBar bossBar,
         BossBarColor[] activeColor
     ) {
         synchronized (lock) {
@@ -441,11 +435,14 @@ public class AuthDeadlines implements AutoCloseable {
         }
     }
 
-    private AuthBossBarSettings stepBar() {
+    private MainFile.BossBar stepBar() {
         StepsStyle.Bar bar = messages.steps().barStyle();
-        return new AuthBossBarSettings(bar.enabled(), named(BossBarColor.class, bar.color(), BossBarColor.BLUE),
-            named(BossBarOverlay.class, bar.overlay(),
-                BossBarOverlay.PROGRESS), bar.dynamicColor());
+        MainFile.BossBar shown = new MainFile.BossBar();
+        shown.ENABLED = bar.enabled();
+        shown.COLOR = named(BossBarColor.class, bar.color(), BossBarColor.BLUE).name();
+        shown.OVERLAY = named(BossBarOverlay.class, bar.overlay(), BossBarOverlay.PROGRESS).name();
+        shown.DYNAMIC_COLOR = bar.dynamicColor();
+        return shown;
     }
 
     private static <E extends Enum<E>> E named(Class<E> type, String name, E fallback) {
@@ -462,8 +459,8 @@ public class AuthDeadlines implements AutoCloseable {
         return messages.steps().enabled() && messages.steps().barStyle().fill() ? 1F - left : left;
     }
 
-    private static BossBarColor bossBarColorFor(AuthBossBarSettings bossBar, long remainingSeconds, long totalSeconds) {
-        if (!bossBar.dynamicColor()) {
+    private static BossBarColor bossBarColorFor(MainFile.BossBar bossBar, long remainingSeconds, long totalSeconds) {
+        if (!bossBar.DYNAMIC_COLOR) {
             return bossBar.color();
         }
         long redAt = totalSeconds > 15L ? 5L : Math.max(1L, totalSeconds / 4L);
@@ -542,7 +539,7 @@ public class AuthDeadlines implements AutoCloseable {
                 return;
             }
             String key = auth.status(id) == AuthStatus.UNREGISTERED ? "reminder.register" : "reminder.login";
-            boolean urgent = deadline.urgentNow(timeout(id), settings.reminderInterval());
+            boolean urgent = deadline.urgentNow(timeout(id), settings.main.LOGIN.REMIND_EVERY);
             messages.play(id, urgent ? "reminder.urgent" : key, Map.of());
             // С этапами время и действие уже на экране: чат не повторяем.
             // По этапам спешку показывает сам столбик (оранжевые время и глаза), отдельная карточка не нужна.
@@ -555,10 +552,10 @@ public class AuthDeadlines implements AutoCloseable {
             if (text != null) {
                 sendChat(id, proxyPlayer, MessageComponents.deserialize(text, messages.format()));
             }
-            if (settings.actionBarEnabled()) {
+            if (settings.main.INTERFACE.ACTIONBAR) {
                 environment.getDisplay().actionBar(id, "auth-reminder", ActionBarOptions.once(Messages.DISPLAY.ACTIONBAR.text()));
             }
-            if (settings.titleEnabled() && !messages.steps().onScreen(id)) {
+            if (settings.main.INTERFACE.TITLE && !messages.steps().onScreen(id)) {
                 waitingScreen(id);
             }
         }
@@ -632,7 +629,7 @@ public class AuthDeadlines implements AutoCloseable {
             if (removed != null) {
                 removed.close();
             }
-            if (settings.bossBar().enabled() || messages.steps().enabled()) {
+            if (settings.main.INTERFACE.BOSSBAR.ENABLED || messages.steps().enabled()) {
                 environment.getDisplay().removeBossBar(id, AUTH_BOSS_BAR_ID);
             }
         }

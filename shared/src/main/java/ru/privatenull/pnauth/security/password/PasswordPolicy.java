@@ -1,7 +1,7 @@
 package ru.privatenull.pnauth.security.password;
 
 import ru.privatenull.pnauth.api.AuthResult;
-import ru.privatenull.pnauth.config.settings.PasswordRules;
+import ru.privatenull.pnauth.config.files.SecurityFile;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import ru.privatenull.pnauth.config.settings.HttpSettings;
 
 /**
- * Проверяет пароль, который выбрал игрок, по {@link PasswordRules}. Длину проверяет {@code AuthSettings}.
+ * Проверяет пароль, который выбрал игрок, по {@link SecurityFile.Password}. Длину проверяет {@code SecurityFile}.
  * Вызывается в фоновом потоке: проверка утечек ходит в сеть.
  */
 public final class PasswordPolicy {
@@ -49,29 +49,29 @@ public final class PasswordPolicy {
     }
 
     /** {@code null}, если пароль подходит; иначе причина отказа. */
-    public static AuthResult check(PasswordRules rules, String username, String password) {
+    public static AuthResult check(SecurityFile.Password rules, String username, String password) {
         if (rules == null || password == null) {
             return null;
         }
         String lower = password.toLowerCase(Locale.ROOT);
         long digits = password.chars().filter(Character::isDigit).count();
         long letters = password.chars().filter(Character::isLetter).count();
-        if (rules.forbidOnlyDigits() && !password.isEmpty() && digits == password.length()) {
+        if (rules.FORBID_ONLY_DIGITS && !password.isEmpty() && digits == password.length()) {
             return AuthResult.PASSWORD_ONLY_DIGITS;
         }
-        if (digits < rules.minDigits()) {
+        if (digits < rules.MIN_DIGITS) {
             return AuthResult.PASSWORD_NEEDS_DIGITS;
         }
-        if (letters < rules.minLetters()) {
+        if (letters < rules.MIN_LETTERS) {
             return AuthResult.PASSWORD_NEEDS_LETTERS;
         }
-        if (rules.forbidUsername() && containsName(lower, username)) {
+        if (rules.FORBID_USERNAME && containsName(lower, username)) {
             return AuthResult.PASSWORD_CONTAINS_USERNAME;
         }
-        if (rules.forbidCommon() && (isCommon(lower) || containsWord(lower, rules))) {
+        if (rules.FORBID_COMMON && (isCommon(lower) || containsWord(lower, rules))) {
             return AuthResult.PASSWORD_TOO_COMMON;
         }
-        if (rules.checkLeaked() && isLeaked(rules, password)) {
+        if (rules.LEAKS.CHECK_ON_REGISTER && isLeaked(rules, password)) {
             return AuthResult.PASSWORD_LEAKED;
         }
         return null;
@@ -99,8 +99,8 @@ public final class PasswordPolicy {
         return lower.length() >= 4 && (sequence(lower, 1) || sequence(lower, -1));
     }
 
-    private static boolean containsWord(String lower, PasswordRules rules) {
-        for (String word : rules.forbiddenWords()) {
+    private static boolean containsWord(String lower, SecurityFile.Password rules) {
+        for (String word : rules.FORBIDDEN_WORDS) {
             if (word != null && word.trim().length() >= 3 && lower.contains(word.trim().toLowerCase(Locale.ROOT))) {
                 return true;
             }
@@ -131,38 +131,38 @@ public final class PasswordPolicy {
      * Если основной адрес не ответил, спрашивается запасной. Если не ответили оба, пароль пропускается:
      * игра не должна зависеть от чужого сайта.
      */
-    public static boolean isLeaked(PasswordRules rules, String password) {
+    public static boolean isLeaked(SecurityFile.Password rules, String password) {
         String hash = sha1(password);
-        String cacheKey = rules.leakCheckUrl() + hash;
+        String cacheKey = rules.LEAKS.URL + hash;
         Long cached = LEAKS.get(cacheKey);
         if (cached != null) {
-            return cached >= rules.leakMinCount();
+            return cached >= rules.LEAKS.MIN_COUNT;
         }
-        long count = leakCount(rules, rules.leakCheckUrl(), hash);
-        if (count < 0 && !rules.leakFallbackUrl().isEmpty()) {
-            count = leakCount(rules, rules.leakFallbackUrl(), hash);
+        long count = leakCount(rules, rules.LEAKS.URL, hash);
+        if (count < 0 && !rules.LEAKS.FALLBACK_URL.isEmpty()) {
+            count = leakCount(rules, rules.LEAKS.FALLBACK_URL, hash);
         }
-        if (count >= 0 && rules.leakCacheSize() > 0) {
-            if (LEAKS.size() >= rules.leakCacheSize()) {
+        if (count >= 0 && rules.LEAKS.CACHE_SIZE > 0) {
+            if (LEAKS.size() >= rules.LEAKS.CACHE_SIZE) {
                 LEAKS.clear();
             }
             LEAKS.put(cacheKey, count);
         }
-        return count >= rules.leakMinCount();
+        return count >= rules.LEAKS.MIN_COUNT;
     }
 
     /** Результаты проверки утечек: SHA-1 пароля → сколько раз он встречался. Ответ сайта не меняется часто. */
     private static final Map<String, Long> LEAKS = new ConcurrentHashMap<>();
 
     /** Сколько раз пароль встречался в утечках; -1, если сайт не ответил. */
-    private static long leakCount(PasswordRules rules, String url, String hash) {
+    private static long leakCount(SecurityFile.Password rules, String url, String hash) {
         String prefix = hash.substring(0, 5);
         String suffix = hash.substring(5);
         try {
             HttpClient httpClient = client(rules);
-            Duration requestTimeout = httpClient.connectTimeout().orElse(rules.leakCheckTimeout());
-            if (requestTimeout.compareTo(rules.leakCheckTimeout()) < 0) {
-                requestTimeout = rules.leakCheckTimeout();
+            Duration requestTimeout = httpClient.connectTimeout().orElse(rules.LEAKS.TIMEOUT);
+            if (requestTimeout.compareTo(rules.LEAKS.TIMEOUT) < 0) {
+                requestTimeout = rules.LEAKS.TIMEOUT;
             }
             HttpRequest request = HttpRequest.newBuilder(URI.create(url + prefix))
                 .timeout(requestTimeout)
@@ -198,12 +198,12 @@ public final class PasswordPolicy {
         }
     }
 
-    private static HttpClient client(PasswordRules rules) {
+    private static HttpClient client(SecurityFile.Password rules) {
         HttpSettings http = HttpSettings.active();
         Duration connectTimeout = http.proxyFor(HttpSettings.LEAK_CHECK).isPresent()
-            && http.connectTimeout().compareTo(rules.leakCheckTimeout()) > 0
+            && http.connectTimeout().compareTo(rules.LEAKS.TIMEOUT) > 0
             ? http.connectTimeout()
-            : rules.leakCheckTimeout();
+            : rules.LEAKS.TIMEOUT;
         ClientKey expected = new ClientKey(http, connectTimeout);
         HttpClient current = client;
         if (current != null && expected.equals(clientKey)) {

@@ -1,11 +1,11 @@
 package ru.privatenull.pnauth.verification;
 
+import ru.privatenull.pnauth.config.PnAuthYamlConfig;
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.api.AuthStatus;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
 import ru.privatenull.pnauth.event.AuthEvents;
 import ru.privatenull.pnauth.event.PreVerificationBindEvent;
 import ru.privatenull.pnauth.event.VerificationBoundEvent;
@@ -48,9 +48,9 @@ class VerificationServiceTest {
         try (JdbcAuthRepository repository = new JdbcAuthRepository(dbUrl, "", "");
              AuthService service = new AuthService(
                      repository,
-                     AuthSettings.defaults(),
+                     SecurityFile.plain(),
                      new TotpService(repository, TotpKeyStore.loadOrCreate(dir.resolve("totp.key"))),
-                     FeatureSettings.defaults(),
+                     PnAuthYamlConfig.plain(),
                      AuthEvents.authEvents(),
                      new DefaultAuthExtensionRegistry(),
                      executor

@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.platform;
 
+import ru.privatenull.pnauth.config.Config;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -74,7 +75,7 @@ public final class BotStartup {
     /** Картинки сообщений ботов: свои из banners/ или встроенные. */
     private static Banners banners(Path dataFolder, AuthConfig config,
                                                                           PnLogger logger) {
-        MessengersFile.Banners settings = config.messengers().BANNERS;
+        MessengersFile.Banners settings = Config.MESSENGERS.BANNERS;
         Banners banners = new Banners(
             dataFolder.resolve("banners"), settings == null || settings.ENABLED, settings == null ? null : settings.OFF);
         try {
@@ -153,7 +154,7 @@ public final class BotStartup {
         if (scope == null) {
             return List.of();
         }
-        String node = config.cluster().nodeId();
+        String node = Config.NETWORK.CLUSTER.nodeId();
         var network = new BotNetwork(repository, node,
             (target, playerId, payload) -> authService.publishClusterEvent(
                 BotNetwork.CHANNEL, target, playerId, payload),
@@ -232,15 +233,15 @@ public final class BotStartup {
         PnLogger logger,
         ScheduledExecutorService executor
     ) {
-        TelegramConfig telegram = TelegramConfig.of(config.messengers().TELEGRAM,
+        TelegramConfig telegram = TelegramConfig.of(Config.MESSENGERS.TELEGRAM,
             botConfig(scope, MessageLayout.TELEGRAM, BotTextsFile.class, () -> TelegramConfig.defaultTexts(config.locale())))
-            .miniApp(config.messengers().TELEGRAM_MINI_APP)
-            .widget(config.messengers().TELEGRAM_WIDGET)
-            .rich(config.messengers().TELEGRAM_RICH)
+            .miniApp(Config.MESSENGERS.TELEGRAM_MINI_APP)
+            .widget(Config.MESSENGERS.TELEGRAM_WIDGET)
+            .rich(Config.MESSENGERS.TELEGRAM_RICH)
             .banners(banners(dataFolder, config, logger));
-        VkConfig vk = VkConfig.of(config.messengers().VK,
+        VkConfig vk = VkConfig.of(Config.MESSENGERS.VK,
             botConfig(scope, MessageLayout.VK, BotTextsFile.class, () -> VkConfig.defaultTexts(config.locale())));
-        DiscordConfig discord = DiscordConfig.of(config.messengers().DISCORD,
+        DiscordConfig discord = DiscordConfig.of(Config.MESSENGERS.DISCORD,
             botConfig(scope, MessageLayout.DISCORD, BotTextsFile.class, () -> DiscordConfig.defaultTexts(config.locale())));
         List<ChatBot> bots = new ArrayList<>();
         if (TelegramBot.usable(telegram)) {
@@ -255,15 +256,13 @@ public final class BotStartup {
             bots.add(new DiscordBot(discord, authService, authService.addonStorage(DiscordBot.CHATS_NAMESPACE),
                 players, messages, logger.with("component", "discord"), executor));
         }
-        bots.forEach(bot -> bot.passwordRules(config.security().passwordRules()));
-        bots.forEach(bot -> bot.unlinkRules(config.links()));
-        commands.linkRules(config.links());
+        bots.forEach(bot -> bot.passwordRules(config.security().PASSWORD));
         for (ChatBot bot : bots) {
             bot.records(commands::account);
             MessengersFile.Bot settings = switch (bot.id()) {
-                case "vk" -> config.messengers().VK;
-                case "discord" -> config.messengers().DISCORD;
-                default -> config.messengers().TELEGRAM;
+                case "vk" -> Config.MESSENGERS.VK;
+                case "discord" -> Config.MESSENGERS.DISCORD;
+                default -> Config.MESSENGERS.TELEGRAM;
             };
             bot.admins(new BotAdmins(
                     settings.ADMINS == null ? null : new BotAdmins.Config(
@@ -271,7 +270,7 @@ public final class BotStartup {
                     authService.addonStorage("pnauth-bot-admins-" + bot.id())),
                 commands::accountId);
         }
-        MessengersFile.Protection rules = config.messengers().PROTECTION;
+        MessengersFile.Protection rules = Config.MESSENGERS.PROTECTION;
         if (rules != null) {
             authService.protection().settings(new AccountProtection.Settings(
                 rules.FREEZE, rules.NEW_PLACE_NOTICE, rules.REMEMBER_PLACE, rules.REMEMBER_BUTTON, rules.KNOWN_PLACE));

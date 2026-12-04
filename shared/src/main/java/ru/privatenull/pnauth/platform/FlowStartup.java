@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.platform;
 
+import ru.privatenull.pnauth.config.Config;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -10,7 +11,6 @@ import org.pnfolder.pnlibrary.api.network.NetworkProxy;
 import org.pnfolder.pnlibrary.api.tasks.spec.TaskSpec;
 import ru.privatenull.pnauth.cluster.ClusterMode;
 import ru.privatenull.pnauth.config.AuthConfig;
-import ru.privatenull.pnauth.config.settings.ProxySettings;
 import ru.privatenull.pnauth.event.UserJoinedEvent;
 import ru.privatenull.pnauth.flow.AuthJournal;
 import ru.privatenull.pnauth.flow.LinkRequirements;
@@ -38,20 +38,19 @@ final class FlowStartup {
     static ProxyAuthFlow start(AuthConfig config, Path dataFolder, NetworkProxy proxyAdapter, AuthService authService,
                                AuthMessages messages, JdbcAuthRepository repository, HubApiClient hubClient, List<ChatBot> bots,
                                ScheduledExecutorService backupExecutor, StartupResources resources, PnLogger logger) {
-        ProxySettings proxySettings = config.proxy();
-        ProxyAuthFlow proxyFlow = new ProxyAuthFlow(authService, proxySettings, config.access(), messages, proxyAdapter);
+        ProxyAuthFlow proxyFlow = new ProxyAuthFlow(authService, messages, proxyAdapter);
         LinkRequirements links = resources.own(new LinkRequirements(authService.events(), proxyAdapter,
-            authService.verification(), messages, config.links(),
-            !bots.isEmpty() || config.cluster().mode() == ClusterMode.HUB, backupExecutor));
+            authService.verification(), messages,
+            !bots.isEmpty() || Config.NETWORK.CLUSTER.mode() == ClusterMode.HUB, backupExecutor));
         proxyFlow.links(links);
         // Работает при любом режиме: два прокси с одной базой защищены, даже если network.yml забыли настроить.
-        if (config.singleSession() && proxyAdapter != null) {
+        if (Config.NETWORK.CLUSTER.SINGLE_SESSION && proxyAdapter != null) {
             // В режиме HUB у каждого прокси своя база, поэтому отметки «ник занят» лежат в Hub.
             var places = hubClient != null
                 ? new HubPresenceStore(hubClient)
                 : PresenceStore.of(repository);
             var presence = new OnlinePresence(authService.events(), places,
-                config.cluster().nodeId(), id -> proxyAdapter.player(id) != null, id -> {
+                Config.NETWORK.CLUSTER.nodeId(), id -> proxyAdapter.player(id) != null, id -> {
                     var player = proxyAdapter.player(id);
                     if (player != null) {
                         player.disconnect(MessageComponents.deserialize(
@@ -77,13 +76,13 @@ final class FlowStartup {
             logger.info("single-session: один аккаунт — один прокси, узел " + presence.instance());
         }
         PnLogger journalLogger = logger.with("component", "journal");
-        resources.own(new AuthJournal(authService.events(), dataFolder, config.journal(),
+        resources.own(new AuthJournal(authService.events(), dataFolder,
             config.formats(), backupExecutor, journalLogger::info,
             id -> authService.user(id).map(user -> user.lastIp()).orElse("")));
         List<ChatBot> alertBots = bots;
         alertBots.forEach(bot -> bot.securityAcknowledge(id -> LoginHistory
             .acknowledge(authService.sharedData(), id, System.currentTimeMillis())));
-        boolean botsInHub = config.cluster().mode() == ClusterMode.HUB;
+        boolean botsInHub = Config.NETWORK.CLUSTER.mode() == ClusterMode.HUB;
         resources.own(new NewPlaceNotice(authService.events(), authService.protection(),
             id -> authService.verification().bindings(id).thenApply(all -> all.stream().anyMatch(binding ->
                 !"false".equals(binding.metadata().get(
@@ -95,7 +94,7 @@ final class FlowStartup {
                 }
             }, backupExecutor));
         resources.own(new LoginHistory(authService.events(), proxyAdapter,
-            authService.sharedData(), messages, config.securityAlerts(), (id, ip, count) -> {
+            authService.sharedData(), messages, (id, ip, count) -> {
                 alertBots.forEach(bot -> bot.securityAlert(id, ip, count));
                 if (botsInHub) {
                     HubBotLink.tell(authService, id,
@@ -108,7 +107,7 @@ final class FlowStartup {
             event -> viewLoader.execute(() -> messages.views().preload(event.uniqueId())))::close);
         resources.own(new MultiAccountAlerts(authService.events(), proxyAdapter,
             authService.directory(),
-            messages, config.features(), backupExecutor, altsLogger::info));
+            messages, config.files(), backupExecutor, altsLogger::info));
         return proxyFlow;
     }
 }

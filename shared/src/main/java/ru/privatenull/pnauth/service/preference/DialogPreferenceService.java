@@ -1,8 +1,8 @@
 package ru.privatenull.pnauth.service.preference;
 
+import ru.privatenull.pnauth.config.files.MainFile;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.api.DialogPreference;
-import ru.privatenull.pnauth.config.settings.DialogSettings;
 import ru.privatenull.pnauth.event.DialogPreferenceChangedEvent;
 import ru.privatenull.pnauth.service.core.AuthState;
 import ru.privatenull.pnauth.service.core.Session;
@@ -23,8 +23,8 @@ public class DialogPreferenceService {
         this.state = state;
     }
 
-    private DialogSettings dialogs() {
-        return state.features.dialogs();
+    private MainFile.Dialogs dialogs() {
+        return state.files.main.INTERFACE.DIALOGS;
     }
 
     public DialogPreference dialogPreference(UUID uniqueId) {
@@ -34,7 +34,7 @@ public class DialogPreferenceService {
 
     public CompletableFuture<AuthResult> setDialogPreference(UUID uniqueId, DialogPreference preference) {
         return state.async(() -> {
-            if (!dialogs().allowPlayerPreference()) {
+            if (!dialogs().ALLOW_PLAYER_PREFERENCE) {
                 return AuthResult.DIALOG_PREFERENCE_DISABLED;
             }
             Session session = state.sessions.get(uniqueId);
@@ -59,13 +59,13 @@ public class DialogPreferenceService {
     }
 
     public boolean shouldUseDialog(UUID uniqueId, int clientProtocol, boolean platformSupportsDialogs) {
-        if (!platformSupportsDialogs || !dialogs().enabled() || clientProtocol < dialogs().minClientProtocol()) {
+        if (!platformSupportsDialogs || !dialogs().ENABLED || clientProtocol < dialogs().MIN_CLIENT_PROTOCOL) {
             return false;
         }
         return dialogPreference(uniqueId) != DialogPreference.DISABLED;
     }
 
     public boolean shouldUseCommandFallback(UUID uniqueId, int clientProtocol, boolean platformSupportsDialogs) {
-        return !shouldUseDialog(uniqueId, clientProtocol, platformSupportsDialogs) && dialogs().fallbackToCommands();
+        return !shouldUseDialog(uniqueId, clientProtocol, platformSupportsDialogs) && dialogs().FALLBACK_TO_COMMANDS;
     }
 }

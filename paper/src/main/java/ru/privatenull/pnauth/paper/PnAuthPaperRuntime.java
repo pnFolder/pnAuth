@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.paper;
 
+import ru.privatenull.pnauth.config.files.PaperFile;
+import ru.privatenull.pnauth.config.Config;
 import ru.privatenull.pnauth.service.session.ClientTraits;
 import ru.privatenull.pnauth.paper.listener.PaperAccessListener;
 
@@ -26,7 +28,6 @@ import ru.privatenull.pnauth.command.AuthCommands;
 import ru.privatenull.pnauth.config.AuthConfig;
 import ru.privatenull.pnauth.config.ConfigErrorNotice;
 import ru.privatenull.pnauth.config.PnAuthConfiguration;
-import ru.privatenull.pnauth.config.settings.PaperSettings;
 import ru.privatenull.pnauth.display.AuthDisplay;
 import ru.privatenull.pnauth.flow.AuthDeadlines;
 import ru.privatenull.pnauth.message.AuthMessages;
@@ -79,7 +80,6 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
     private AuthDisplay display;
     private AuthEnvironment platform;
     private PacketEventsPlayerDialogs dialogs;
-    private PaperSettings paperSettings;
     private PaperAccessListener accessListener;
     private AuthDeadlines deadlines;
     private AuthUiCoordinator uiCoordinator;
@@ -132,8 +132,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
             Path dataFolder = plugin.getDataFolder().toPath();
 
             AuthConfig config = acceptedConfig != null ? acceptedConfig : configuration.load();
-            this.paperSettings = config.paper();
-            StartupFailure.preflight(config.commands(),
+            StartupFailure.preflight(config.files().commands,
                 id -> plugin.getServer().getPluginManager().getPlugin(id) != null,
                 name -> false);
 
@@ -169,7 +168,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
                 .platform(paperPlatform)
                 .display(paperDisplay)
                 .dialogs(paperDialogs)
-                .authBridge((ignored, messages) -> new PaperAuthActions(
+                .authBridge(messages -> new PaperAuthActions(
                     messages,
                     Objects.requireNonNull(libraryContext),
                     this::teleportAfterAuthentication
@@ -206,14 +205,13 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
                 boot.authService,
                 boot.commandService,
                 boot.messages,
-                config.features(),
-                config.security().maxPasswordLength(),
+                config.files(),
+                Config.SECURITY.PASSWORD.MAX_LENGTH,
                 name -> name.equalsIgnoreCase(plugin.getServer().getName()),
                 paperPlatform,
                 new AuthUiMessages(boot.messages)
             );
-            this.deadlines = new AuthDeadlines(boot.authService, boot.messages, config.features(), this::kickTimedOutPlayer)
-                .kicks(config.loginKicks())
+            this.deadlines = new AuthDeadlines(boot.authService, boot.messages, config.files(), this::kickTimedOutPlayer)
                 .fallbackKick((playerId, reason) -> {
                     Player player = plugin.getServer().getPlayer(playerId);
                     if (player != null) {
@@ -242,7 +240,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
 
             // Listeners
             plugin.getServer().getPluginManager().registerEvents(this, plugin);
-            PaperAccessListener access = new PaperAccessListener(boot.authService, config.paper());
+            PaperAccessListener access = new PaperAccessListener(boot.authService);
             this.accessListener = access;
             plugin.getServer().getPluginManager().registerEvents(access, plugin);
 
@@ -517,22 +515,22 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
     }
 
     private void tryTeleport(Player player) {
-        PaperSettings settings = paperSettings;
-        if (settings == null || !settings.teleportEnabled()) {
+        PaperFile.Point point = Config.PAPER.WAITING_POINT;
+        if (!point.ENABLED) {
             return;
         }
-        World world = plugin.getServer().getWorld(settings.world());
+        World world = plugin.getServer().getWorld(point.WORLD);
         if (world == null) {
-            log().warning("Paper authentication world is not loaded: " + settings.world());
+            log().warning("Paper authentication world is not loaded: " + point.WORLD);
             return;
         }
         Location target = new Location(
             world,
-            settings.x(),
-            settings.y(),
-            settings.z(),
-            settings.yaw(),
-            settings.pitch()
+            point.X,
+            point.Y,
+            point.Z,
+            point.YAW,
+            point.PITCH
         );
         schedule(player, () -> player.teleportAsync(target));
     }
@@ -555,41 +553,41 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
             deadlines.cancel(playerId);
         }
         Player player = plugin.getServer().getPlayer(playerId);
-        PaperSettings settings = paperSettings;
-        if (player == null || settings == null) {
+        PaperFile.AfterLogin after = Config.PAPER.AFTER_LOGIN;
+        if (player == null) {
             return;
         }
-        Location target = switch (settings.successDestination()) {
+        Location target = switch (after.destination()) {
             case ORIGINAL -> originalLocations.remove(playerId);
             case SPAWN -> {
-                World world = plugin.getServer().getWorld(settings.successWorld());
+                World world = plugin.getServer().getWorld(after.WORLD);
                 yield world != null ? world.getSpawnLocation() : null;
             }
             case CUSTOM -> {
-                World world = plugin.getServer().getWorld(settings.successWorld());
+                World world = plugin.getServer().getWorld(after.WORLD);
                 yield world != null
                     ? new Location(
                         world,
-                        settings.successX(),
-                        settings.successY(),
-                        settings.successZ(),
-                        settings.successYaw(),
-                        settings.successPitch()
+                        after.X,
+                        after.Y,
+                        after.Z,
+                        after.YAW,
+                        after.PITCH
                     )
                     : null;
             }
             case NONE -> null;
         };
-        if (settings.successDestination() != PaperSettings.SuccessDestination.ORIGINAL) {
+        if (after.destination() != PaperFile.Destination.ORIGINAL) {
             originalLocations.remove(playerId);
         }
         if (target == null) {
-            if (settings.successDestination() != PaperSettings.SuccessDestination.NONE) {
+            if (after.destination() != PaperFile.Destination.NONE) {
                 log().warning("Paper success teleport destination is unavailable for " + player.getName() + ".");
             }
             return;
         }
-        long ticks = Math.max((settings.successDelayMillis() + 49L) / 50L, 1L);
+        long ticks = Math.max((after.DELAY.toMillis() + 49L) / 50L, 1L);
         schedule(player, Duration.ofMillis(ticks * 50), () -> player.teleportAsync(target));
     }
 }

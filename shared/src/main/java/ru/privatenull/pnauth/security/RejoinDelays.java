@@ -1,6 +1,6 @@
 package ru.privatenull.pnauth.security;
 
-import ru.privatenull.pnauth.config.settings.RejoinSettings;
+import ru.privatenull.pnauth.config.files.SecurityFile;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -47,12 +47,12 @@ public final class RejoinDelays {
     }
 
     /** Игрок вышел: ставит задержку его нику, если она включена и IP не в исключениях. */
-    public void left(UUID uniqueId, RejoinSettings settings, Predicate<String> excludedIp) {
+    public void left(UUID uniqueId, SecurityFile.RejoinDelay settings, Predicate<String> excludedIp) {
         Visit visit = uniqueId != null ? visits.remove(uniqueId) : null;
         if (visit == null || settings == null) {
             return;
         }
-        Duration delay = visit.authenticated() ? settings.afterPlay() : settings.afterUnfinishedLogin();
+        Duration delay = visit.authenticated() ? settings.AFTER_PLAY : settings.AFTER_FAILED_LOGIN;
         if (delay.isZero() || (visit.ip() != null && excludedIp.test(visit.ip()))) {
             return;
         }

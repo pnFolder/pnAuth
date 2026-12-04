@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.config;
 
+import java.util.List;
+import java.time.Duration;
 import ru.privatenull.pnauth.config.files.CommandsFile;
 import ru.privatenull.pnauth.config.files.DatabaseFile;
 import ru.privatenull.pnauth.config.files.LimboFile;
@@ -38,4 +40,15 @@ public class PnAuthYamlConfig {
 
     /** Тексты всех файлов {@code texts/}: ключ {@code a.b.c} в kebab-case → текст. */
     public Map<String, Object> texts = new LinkedHashMap<>();
+
+    /** Только основное: без дополнительных проверок, сессий и капчи. Для Hub без настроек и тестов. */
+    public static PnAuthYamlConfig plain() {
+        PnAuthYamlConfig files = new PnAuthYamlConfig();
+        files.security = SecurityFile.plain();
+        files.main.LOGIN.TIMEOUT = Duration.ofSeconds(60);
+        files.methods.SESSION.IGNORE_IPS = List.of();
+        files.methods.SESSION.CLIENT.ENABLED = false;
+        files.methods.CAPTCHA.MODES = List.of("chat");
+        return files;
+    }
 }

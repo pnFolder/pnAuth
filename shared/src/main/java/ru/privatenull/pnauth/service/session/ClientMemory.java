@@ -36,7 +36,7 @@ final class ClientMemory {
 
     void track(UUID uniqueId) {
         Session session = state.sessions.get(uniqueId);
-        if (session != null && state.features.sessionRules().clientCheck().enabled() && state.clientInfo != null) {
+        if (session != null && state.files.methods.SESSION.CLIENT.active() && state.clientInfo != null) {
             later(uniqueId, session.generation(), "", 1);
         }
     }

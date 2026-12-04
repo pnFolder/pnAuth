@@ -1,12 +1,12 @@
 package ru.privatenull.pnauth.flow;
 
+import ru.privatenull.pnauth.config.Config;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
 import org.pnfolder.pnlibrary.api.network.NetworkPlayer;
 import org.pnfolder.pnlibrary.api.network.NetworkProxy;
 import org.pnfolder.pnlibrary.api.network.NetworkServer;
 import ru.privatenull.pnauth.command.AuthPlatformBridge;
-import ru.privatenull.pnauth.config.settings.ProxySettings;
 import ru.privatenull.pnauth.display.Screen;
 import ru.privatenull.pnauth.display.ScreenAnimation;
 import ru.privatenull.pnauth.message.AuthMessages;
@@ -26,7 +26,6 @@ import ru.privatenull.pnauth.message.Messages;
 /** Authentication transitions use the library's network, independently of the native proxy. */
 public class ProxyAuthActions implements AuthPlatformBridge {
     private final NetworkProxy proxy;
-    private final ProxySettings settings;
     private final AuthMessages messages;
     private final Function<UUID, String> virtualHost;
     private volatile BackendProbe probe;
@@ -59,12 +58,10 @@ public class ProxyAuthActions implements AuthPlatformBridge {
     }
     public ProxyAuthActions(
         NetworkProxy proxy,
-        ProxySettings settings,
         AuthMessages messages,
         Function<UUID, String> virtualHost
     ) {
         this.proxy = proxy;
-        this.settings = settings;
         this.messages = messages;
         this.virtualHost = virtualHost;
     }
@@ -96,7 +93,7 @@ public class ProxyAuthActions implements AuthPlatformBridge {
                 return;
             }
             successScreen(current, messages.screen(type + "-success", Map.of()));
-            if (settings.hasBackendServer()) {
+            if (!Config.SERVERS.backendServers().isEmpty()) {
                 later(ScreenPacing.welcome(), () -> transfer(uniqueId));
             }
         });
@@ -116,7 +113,7 @@ public class ProxyAuthActions implements AuthPlatformBridge {
         if (player == null) {
             return;
         }
-        String selected = ProxyAuthFlow.selectBackendServer(settings, proxy, virtualHost.apply(uniqueId));
+        String selected = ProxyAuthFlow.selectBackendServer(proxy, virtualHost.apply(uniqueId));
         NetworkServer target = selected != null ? proxy.server(selected) : null;
         if (target == null) {
             player.disconnect(component("access.backend_missing"));
@@ -135,7 +132,7 @@ public class ProxyAuthActions implements AuthPlatformBridge {
 
     /** Переход не удался: сообщение сервера или своя карточка по причине. */
     private void refused(NetworkPlayer player, UUID uniqueId, String server, Component reason) {
-        if (reason != null && !settings.ownRefusal()) {
+        if (reason != null && !Config.SERVERS.ownRefusal()) {
             player.disconnect(reason);
             return;
         }

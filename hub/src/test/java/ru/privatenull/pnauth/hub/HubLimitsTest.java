@@ -1,9 +1,9 @@
 package ru.privatenull.pnauth.hub;
 
+import ru.privatenull.pnauth.config.files.SecurityFile;
+import ru.privatenull.pnauth.config.files.NetworkFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
-import ru.privatenull.pnauth.config.settings.ClusterSettings;
 import ru.privatenull.pnauth.hub.client.HubApiClient;
 import ru.privatenull.pnauth.hub.client.HubCredentialAuthority;
 import ru.privatenull.pnauth.hub.config.HubConfig;
@@ -38,11 +38,11 @@ class HubLimitsTest {
         Clock clock = Clock.systemUTC();
         try (JdbcAuthRepository hubRepo = new JdbcAuthRepository(url, "", "");
              HubHttpServer server = new HubHttpServer(runtime, new HubCredentialService(hubRepo,
-                 new TotpService(hubRepo, TotpKeyStore.loadOrCreate(dir.resolve("k"))), AuthSettings.defaults()));
+                 new TotpService(hubRepo, TotpKeyStore.loadOrCreate(dir.resolve("k"))), SecurityFile.plain()));
              JdbcAuthRepository first = new JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("a.db"), "", "");
              JdbcAuthRepository second = new JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("b.db"), "", "")) {
             server.start();
-            ClusterSettings.Hub settings = new ClusterSettings.Hub("http://127.0.0.1:" + server.port(), "proxy-1",
+            NetworkFile.HubAddress settings = new NetworkFile.HubAddress("http://127.0.0.1:" + server.port(), "proxy-1",
                 secret, 2000);
             try (HubApiClient client = new HubApiClient(settings, executor)) {
                 SharedLimits one = new SharedLimits(first, clock);

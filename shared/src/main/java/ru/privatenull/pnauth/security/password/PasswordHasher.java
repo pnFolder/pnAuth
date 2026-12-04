@@ -3,7 +3,7 @@ package ru.privatenull.pnauth.security.password;
 import at.favre.lib.crypto.bcrypt.BCrypt;
 import de.mkammerer.argon2.Argon2;
 import de.mkammerer.argon2.Argon2Factory;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import ru.privatenull.pnauth.storage.PasswordHash;
 
 import javax.crypto.SecretKeyFactory;
@@ -58,11 +58,11 @@ public final class PasswordHasher {
         }
     }
 
-    public static PasswordHash hash(String password, AuthSettings settings) {
-        return inTurn(() -> switch (settings.hashAlgorithm()) {
-            case BCRYPT -> hashBcrypt(password, settings.bcryptCost());
+    public static PasswordHash hash(String password, SecurityFile settings) {
+        return inTurn(() -> switch (settings.HASHING.algorithm()) {
+            case BCRYPT -> hashBcrypt(password, settings.HASHING.BCRYPT_COST);
             case ARGON2 -> hashArgon2(password, settings);
-            case PBKDF2 -> hashPbkdf2(password, settings.hashIterations());
+            case PBKDF2 -> hashPbkdf2(password, settings.HASHING.PBKDF2_ITERATIONS);
         });
     }
 
@@ -90,18 +90,18 @@ public final class PasswordHasher {
      * password scheme. This upgrades imported fast hashes without requiring every player
      * to reset a password.
      */
-    public static boolean needsRehash(PasswordHash hash, AuthSettings settings) {
+    public static boolean needsRehash(PasswordHash hash, SecurityFile settings) {
         if (hash == null || hash.algorithm().isBlank() || settings == null) {
             return false;
         }
-        String expectedAlgorithm = settings.hashAlgorithm().name();
+        String expectedAlgorithm = settings.HASHING.algorithm().name();
         if (!expectedAlgorithm.equalsIgnoreCase(hash.algorithm())) {
             return true;
         }
-        return switch (settings.hashAlgorithm()) {
-            case PBKDF2 -> hash.iterations() != settings.hashIterations();
-            case BCRYPT -> hash.iterations() != settings.bcryptCost();
-            case ARGON2 -> hash.iterations() != settings.argon2Iterations() || !hash.hash().startsWith("$argon2id$");
+        return switch (settings.HASHING.algorithm()) {
+            case PBKDF2 -> hash.iterations() != settings.HASHING.PBKDF2_ITERATIONS;
+            case BCRYPT -> hash.iterations() != settings.HASHING.BCRYPT_COST;
+            case ARGON2 -> hash.iterations() != settings.HASHING.ARGON2.ITERATIONS || !hash.hash().startsWith("$argon2id$");
         };
     }
 
@@ -140,17 +140,17 @@ public final class PasswordHasher {
         return MessageDigest.isEqual(actual, stored);
     }
 
-    private static PasswordHash hashArgon2(String password, AuthSettings settings) {
+    private static PasswordHash hashArgon2(String password, SecurityFile settings) {
         Argon2 argon2 = Argon2Factory.create(Argon2Factory.Argon2Types.ARGON2id);
         char[] chars = password.toCharArray();
         try {
             String hash = argon2.hash(
-                    settings.argon2Iterations(),
-                    settings.argon2Memory(),
-                    settings.argon2Parallelism(),
+                    settings.HASHING.ARGON2.ITERATIONS,
+                    settings.HASHING.ARGON2.MEMORY_KB,
+                    settings.HASHING.ARGON2.PARALLELISM,
                     chars
             );
-            return PasswordHash.argon2(hash, settings.argon2Iterations());
+            return PasswordHash.argon2(hash, settings.HASHING.ARGON2.ITERATIONS);
         } finally {
             argon2.wipeArray(chars);
         }

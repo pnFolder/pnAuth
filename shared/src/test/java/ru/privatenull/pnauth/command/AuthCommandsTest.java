@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.command;
 
+import ru.privatenull.pnauth.config.files.CommandsFile;
 import org.junit.jupiter.api.Test;
 import org.pnfolder.pnlibrary.api.commands.CommandRegistration;
 import org.pnfolder.pnlibrary.api.commands.definition.CommandBuilder;
@@ -34,7 +35,6 @@ import java.util.function.Predicate;
 import ru.privatenull.pnauth.api.AccessBlocks;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.config.ConfigLayout;
-import ru.privatenull.pnauth.config.settings.CommandSettings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -210,15 +210,13 @@ class AuthCommandsTest {
                     : method.getReturnType() == boolean.class ? Boolean.FALSE : null
         );
         AuthMessages messages = AuthMessages.load("en");
-        Map<String, CommandSettings.Command> commands = new LinkedHashMap<>();
-        commands.put("logout", new CommandSettings.Command(true, List.of("leave"),
-            Duration.ofSeconds(10), ""));
-        commands.put("unregister", new CommandSettings.Command(true, List.of(),
-            Duration.ZERO, "server.unregister"));
-        commands.put("status", new CommandSettings.Command(false, List.of(),
-            Duration.ZERO, ""));
-        CommandSettings settings = new CommandSettings(
-            commands, Map.of("bye", "logout", "login", "status", "web", "server web"));
+        CommandsFile settings = CommandsFile.plain();
+        settings.LOGOUT.ALIASES = List.of("leave");
+        settings.LOGOUT.COOLDOWN = Duration.ofSeconds(10);
+        settings.UNREGISTER.ALIASES = List.of();
+        settings.UNREGISTER.PERMISSION = "server.unregister";
+        settings.STATUS.ENABLED = false;
+        settings.SHORTCUTS = Map.of("bye", "logout", "login", "status", "web", "server web");
         AuthCommandService service = new AuthCommandService(api, messages).commands(settings);
 
         List<String> names = service.definitions().stream().map(CommandDefinition::getName).toList();

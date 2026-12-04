@@ -1,7 +1,7 @@
 package ru.privatenull.pnauth.config;
 
+import ru.privatenull.pnauth.config.files.NetworkFile;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
-import ru.privatenull.pnauth.config.settings.ClusterSettings;
 import ru.privatenull.pnauth.config.yaml.SafeYaml;
 import ru.privatenull.pnauth.hub.client.HubApiClient;
 import ru.privatenull.pnauth.hub.client.wire.HubConfigBundle;
@@ -15,7 +15,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import ru.privatenull.pnauth.cluster.ClusterMode;
 
 /**
  * Режим HUB: настройки и тексты берутся из Hub. Локально остаются только {@code network.yml} (как подключиться)
@@ -53,7 +52,7 @@ public final class HubConfigSync {
 
     /** Перед чтением настроек: в режиме HUB заменяет файлы теми, что в Hub. */
     public static void pull(Path folder, PnLogger logger) {
-        ClusterSettings.Hub settings = connection(folder);
+        NetworkFile.HubAddress settings = connection(folder);
         if (settings == null) {
             return;
         }
@@ -117,7 +116,7 @@ public final class HubConfigSync {
         return changed;
     }
 
-    private static ClusterSettings.Hub connection(Path folder) {
+    private static NetworkFile.HubAddress connection(Path folder) {
         try {
             Path network = folder.resolve(ConfigLayout.NETWORK);
             if (!Files.isRegularFile(network)
@@ -127,10 +126,10 @@ public final class HubConfigSync {
                 || !(cluster.get("hub") instanceof Map<?, ?> hub)) {
                 return null;
             }
-            ClusterSettings.Hub settings = new ClusterSettings.Hub(text(hub.get("url")), text(hub.get("client-id")),
+            NetworkFile.HubAddress settings = new NetworkFile.HubAddress(text(hub.get("url")), text(hub.get("client-id")),
                 SecretResolver.resolve(text(hub.get("client-secret"))), 5000);
             // Те же требования, что при обычной загрузке: без них ключ ушёл бы по открытой сети.
-            new ClusterSettings(ClusterMode.HUB, "node", null, settings);
+            settings.check();
             return settings;
         } catch (IOException | RuntimeException broken) {
             // Ошибку в network.yml покажет обычная загрузка.

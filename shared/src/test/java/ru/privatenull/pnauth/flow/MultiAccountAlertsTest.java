@@ -1,11 +1,10 @@
 package ru.privatenull.pnauth.flow;
 
+import ru.privatenull.pnauth.config.PnAuthYamlConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.privatenull.pnauth.api.AdmissionDecision;
 import ru.privatenull.pnauth.api.DialogPreference;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
-import ru.privatenull.pnauth.config.settings.MultiAccountSettings;
 import ru.privatenull.pnauth.event.AdmissionEvaluatedEvent;
 import ru.privatenull.pnauth.event.UserRegisteredEvent;
 import ru.privatenull.pnauth.message.AuthMessages;
@@ -45,7 +44,7 @@ class MultiAccountAlertsTest {
             List<String> console = new ArrayList<>();
             AtomicLong now = new AtomicLong(1_000_000L);
             try (MultiAccountAlerts alerts = new MultiAccountAlerts(events, null, repository, AuthMessages.load("en"),
-                FeatureSettings.defaults(), Runnable::run, console::add, now::get)) {
+                PnAuthYamlConfig.plain(), Runnable::run, console::add, now::get)) {
                 events.callEvent(new UserRegisteredEvent(steve.uniqueId(), "Steve", "1.1.1.1", false));
                 assertEquals(1, console.size());
                 assertTrue(console.get(0).contains("Steve") && console.get(0).contains("Alex")
@@ -85,13 +84,15 @@ class MultiAccountAlertsTest {
             repository.create(b);
             EventScope events = authEvents();
             List<String> console = new ArrayList<>();
-            FeatureSettings threeOrMore = FeatureSettings.defaults().withMultiAccounts(new MultiAccountSettings(true, true, 3));
+            PnAuthYamlConfig threeOrMore = PnAuthYamlConfig.plain();
+            threeOrMore.security.ACCOUNTS_PER_IP.ALERTS.FROM = 3;
             try (MultiAccountAlerts alerts = new MultiAccountAlerts(events, null, repository, AuthMessages.load("en"),
                 threeOrMore, Runnable::run, console::add)) {
                 events.callEvent(new UserRegisteredEvent(b.uniqueId(), "B", "1.1.1.1", false));
                 assertTrue(console.isEmpty(), "two accounts are below the threshold of three");
             }
-            FeatureSettings off = FeatureSettings.defaults().withMultiAccounts(new MultiAccountSettings(true, false, 2));
+            PnAuthYamlConfig off = PnAuthYamlConfig.plain();
+            off.security.ACCOUNTS_PER_IP.ALERTS.ENABLED = false;
             try (MultiAccountAlerts alerts = new MultiAccountAlerts(events, null, repository, AuthMessages.load("en"),
                 off, Runnable::run, console::add)) {
                 events.callEvent(new UserRegisteredEvent(b.uniqueId(), "B", "1.1.1.1", false));

@@ -1,10 +1,12 @@
 package ru.privatenull.pnauth.flow;
 
+import ru.privatenull.pnauth.config.files.MessengersFile;
+import ru.privatenull.pnauth.config.files.MainFile;
+import ru.privatenull.pnauth.config.Config;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.pnfolder.pnlibrary.api.events.bus.EventScope;
-import ru.privatenull.pnauth.config.settings.JournalSettings;
-import ru.privatenull.pnauth.config.settings.LinkSettings;
 import ru.privatenull.pnauth.event.PasswordChangedEvent;
 import ru.privatenull.pnauth.event.UserAuthenticatedEvent;
 import ru.privatenull.pnauth.event.UserRegisteredEvent;
@@ -12,10 +14,8 @@ import ru.privatenull.pnauth.message.DisplayFormats;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -28,12 +28,14 @@ class AuthJournalTest {
     void writesEnabledJournalsAndRotatesBigFiles(@TempDir Path dir) throws Exception {
         EventScope events = authEvents();
         List<String> console = new ArrayList<>();
-        JournalSettings settings = new JournalSettings("logs", 1L << 20,
-            new JournalSettings.Part(true, false),
-            new JournalSettings.Part(false, true),
-            JournalSettings.Part.OFF);
+        MainFile.Logs logs = new MainFile.Logs();
+        logs.ROTATE_SIZE_MB = 1;
+        logs.LOGINS.FILE = false;
+        logs.LOGINS.CONSOLE = true;
+        logs.PASSWORD_CHANGES.FILE = false;
+        Config.MAIN.LOGS = logs;
         UUID steve = UUID.randomUUID();
-        try (AuthJournal journal = new AuthJournal(events, dir, settings, DisplayFormats.defaults("ru"),
+        try (AuthJournal journal = new AuthJournal(events, dir, DisplayFormats.defaults("ru"),
             Runnable::run, console::add, id -> "203.0.113.7")) {
             events.callEvent(new UserRegisteredEvent(steve, "Steve", "203.0.113.7", false));
             events.callEvent(new UserAuthenticatedEvent(steve, "Steve", UserAuthenticatedEvent.Cause.PASSWORD));
@@ -56,11 +58,16 @@ class AuthJournalTest {
         }
     }
 
+    @AfterEach
+    void restore() {
+        Config.MAIN = new MainFile();
+    }
+
     @Test
     void linkServersAreCaseInsensitive() {
-        LinkSettings settings = new LinkSettings(true, Duration.ofSeconds(3), Set.of("Secure", " "), "bypass");
-        assertTrue(settings.requiresLink("secure"));
-        assertFalse(settings.requiresLink("lobby"));
-        assertEquals(Set.of("secure"), settings.servers());
+        MessengersFile.Link link = new MessengersFile.Link();
+        link.REQUIRED_ON_SERVERS = List.of("Secure", " ");
+        assertTrue(link.requiresLink("secure"));
+        assertFalse(link.requiresLink("lobby"));
     }
 }

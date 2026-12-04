@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.bungee;
 
+import ru.privatenull.pnauth.config.Config;
 import ru.privatenull.pnauth.service.session.ClientTraits;
 import com.github.retrooper.packetevents.PacketEvents;
 import net.md_5.bungee.api.ProxyServer;
@@ -170,7 +171,7 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
             if (acceptedConfig == null) {
                 validateServerTargets(config);
             }
-            StartupFailure.preflight(config.commands(),
+            StartupFailure.preflight(config.files().commands,
                 id -> proxyServer.getPluginManager().getPlugin(id) != null,
                 name -> proxyServer.getPluginManager().getCommands().stream()
                     .anyMatch(entry -> entry.getKey().equalsIgnoreCase(name)));
@@ -212,9 +213,8 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
                 .display(display)
                 .dialogs(dialogs)
                 .proxy(proxyFacade)
-                .authBridge((proxySettings, messages) -> new ProxyAuthActions(
+                .authBridge(messages -> new ProxyAuthActions(
                     proxyFacade,
-                    proxySettings,
                     messages,
                     uniqueId -> {
                         ProxiedPlayer player = proxyServer.getPlayer(uniqueId);
@@ -269,7 +269,7 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
             proxyServer.getPluginManager().registerListener(plugin, listener);
             this.movementBlocker = new PacketEventsMovementBlocker(
                 boot.authService,
-                config.access().blockHorizontalMovement(),
+                Config.MAIN.BEFORE_LOGIN.BLOCK_MOVEMENT,
                 log().with("component", "movement-blocker")
             );
 
@@ -326,7 +326,7 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
             AuthConfig reloaded = configuration.reload();
             validateServerTargets(reloaded);
             AuthConfig active = bootstrap != null ? bootstrap.config : null;
-            if (active != null && !reloaded.limbo().equals(active.limbo())) {
+            if (active != null && !reloaded.files().limbo.sameAs(active.files().limbo)) {
                 return Messages.CONFIG.RELOAD.RESTART_REQUIRED.text(Map.of("section", "limbo"));
             }
             candidate = reloaded;

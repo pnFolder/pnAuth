@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.bungee.listener;
 
+import ru.privatenull.pnauth.config.Config;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.event.ChatEvent;
@@ -69,14 +70,14 @@ public class BungeeAuthListener implements Listener, AutoCloseable {
         this.messages = messages;
         this.flow = flow;
         this.platform = platform;
-        this.deadlines = new AuthDeadlines(auth, messages, config.features()).kicks(config.loginKicks());
+        this.deadlines = new AuthDeadlines(auth, messages, config.files());
         this.ui = new AuthUiCoordinator(
             auth,
             commands,
             messages,
-            config.features(),
-            config.security().maxPasswordLength(),
-            config.proxy()::isAuthServer,
+            config.files(),
+            Config.SECURITY.PASSWORD.MAX_LENGTH,
+            Config.SERVERS::isAuthServer,
             platform,
             new AuthUiMessages(messages)
         );

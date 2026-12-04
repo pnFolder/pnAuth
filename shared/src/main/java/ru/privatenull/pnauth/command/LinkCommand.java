@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.command;
 
+import ru.privatenull.pnauth.config.Config;
 import static ru.privatenull.pnauth.command.CommandSupport.normalize;
 import static ru.privatenull.pnauth.command.CommandSupport.completed;
 import java.util.ArrayList;
@@ -13,7 +14,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Predicate;
 import ru.privatenull.pnauth.api.AuthApi;
-import ru.privatenull.pnauth.config.settings.LinkSettings;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.message.GhastCard;
 import ru.privatenull.pnauth.verification.VerificationBinding;
@@ -27,7 +27,6 @@ final class LinkCommand {
     private final AuthApi api;
     private final AuthMessages messages;
     private volatile Map<String, GameLink> bots = Map.of();
-    private volatile LinkSettings linkRules = LinkSettings.DEFAULTS;
 
     LinkCommand(CommandSupport support) {
         this.api = support.api;
@@ -47,14 +46,10 @@ final class LinkCommand {
         return bots;
     }
 
-    void rules(LinkSettings rules) {
-        this.linkRules = rules;
-    }
-
     /** Можно ли этому игроку отвязать мессенджер командой: настройка и право. */
     private boolean mayUnlink(String service, Predicate<String> permissions) {
-        String permission = linkRules.unlinkPermission(service);
-        return linkRules.unlinkInGame(service) && (permission.isEmpty() || permissions != null && permissions.test(permission));
+        String permission = Config.MESSENGERS.LINK.unlinkPermission(service);
+        return Config.MESSENGERS.LINK.unlinkInGame(service) && (permission.isEmpty() || permissions != null && permissions.test(permission));
     }
 
     /** Строка привязки: с кнопкой «Отвязать», только если это разрешено в игре. */
@@ -127,10 +122,10 @@ final class LinkCommand {
                 Map<String, String> values = Map.of("service", bot.displayName(), "id", bot.id());
                 if (!mayUnlink(bot.id(), permissions)) {
                     // Запрещено настройкой — говорим, где можно; не хватает права — обычный отказ.
-                    if (linkRules.unlinkInGame(bot.id())) {
+                    if (Config.MESSENGERS.LINK.unlinkInGame(bot.id())) {
                         return completed(Messages.NO_PERMISSION.text());
                     }
-                    Message where = linkRules.unlinkInBot(bot.id()) ? Messages.LINK.UNLINK_IN_BOT : Messages.LINK.UNLINK_BY_ADMIN;
+                    Message where = Config.MESSENGERS.LINK.unlinkInBot(bot.id()) ? Messages.LINK.UNLINK_IN_BOT : Messages.LINK.UNLINK_BY_ADMIN;
                     return completed(where.text(values));
                 }
                 return bot.unlink(uniqueId).thenApply(removed ->
@@ -151,7 +146,7 @@ final class LinkCommand {
                     }
                     String waiting = bot.pendingAccount(uniqueId);
                     if (waiting != null) {
-                        return CompletableFuture.completedFuture(List.of(Messages.LINK.CONFIRM.linkCard(uniqueId, GhastCard.Mood.IDLE, Map.of("account", waiting, "service", bot.displayName(), "id", bot.id()), linkRules.figure())));
+                        return CompletableFuture.completedFuture(List.of(Messages.LINK.CONFIRM.linkCard(uniqueId, GhastCard.Mood.IDLE, Map.of("account", waiting, "service", bot.displayName(), "id", bot.id()), Config.MESSENGERS.LINK.FIGURE)));
                     }
                     return bot.issueCode(uniqueId).thenApply(code -> List.of(Messages.LINK.CODE.linkCard(uniqueId, GhastCard.Mood.IDLE, Map.of(
                             "code", code,
@@ -159,7 +154,7 @@ final class LinkCommand {
                             "id", bot.id(),
                             "url", bot.openUrl(code),
                             "hint", bot.openHint(),
-                            "minutes", Integer.toString(bot.codeMinutesLeft(uniqueId))), linkRules.figure())));
+                            "minutes", Integer.toString(bot.codeMinutesLeft(uniqueId))), Config.MESSENGERS.LINK.FIGURE)));
                 });
             }
         }

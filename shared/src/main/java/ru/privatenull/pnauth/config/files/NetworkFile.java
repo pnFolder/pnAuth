@@ -1,5 +1,9 @@
 package ru.privatenull.pnauth.config.files;
 
+import ru.privatenull.pnauth.config.SecretResolver;
+import ru.privatenull.pnauth.cluster.ClusterMode;
+import java.util.regex.Pattern;
+import java.util.Locale;
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
 import org.pnfolder.pnlibrary.api.config.ConfigSecret;
 
@@ -15,6 +19,8 @@ import java.util.Map;
     "Время: 30s, 5m, 2h, 7d; ещё ms, w (недели), mo (месяцы), y (годы). Можно складывать: 1h30m.",
 })
 public class NetworkFile {
+    private static final Pattern NODE_ID_PATTERN = Pattern.compile("[A-Za-z0-9._-]{1,64}");
+
     @ConfigComment("Исходящий прокси. Нужен, если Telegram или Discord с сервера недоступны.")
     public Proxy PROXY = new Proxy();
 
@@ -102,6 +108,40 @@ public class NetworkFile {
 
         @ConfigComment("Только для mode: HUB.")
         public Hub HUB = new Hub();
+
+        /** {@link #MODE} как вариант; опечатка — ошибка настроек. */
+        public ClusterMode mode() {
+            try {
+                return ClusterMode.valueOf(MODE.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException error) {
+                throw new IllegalArgumentException(
+                    "network.yml → cluster.mode: неизвестный режим '" + MODE + "'. Можно: STANDALONE, SHARED_DATABASE, REDIS, HUB.", error);
+            }
+        }
+
+        /** Имя этого прокси без пробелов по краям. */
+        public String nodeId() {
+            return NODE_ID.trim();
+        }
+
+        /** Проверяет раздел целиком: ошибка видна при загрузке, а не при подключении. */
+        public void check() {
+            if (!NODE_ID_PATTERN.matcher(nodeId()).matches()) {
+                throw new IllegalArgumentException("cluster.node-id has invalid characters");
+            }
+            if (mode() == ClusterMode.REDIS) {
+                String uri = REDIS.uri();
+                if (!uri.startsWith("redis://") && !uri.startsWith("rediss://")) {
+                    throw new IllegalArgumentException("cluster.redis.uri must use redis:// or rediss://");
+                }
+                if (REDIS.stream().isBlank()) {
+                    throw new IllegalArgumentException("Redis stream is required");
+                }
+            }
+            if (mode() == ClusterMode.HUB) {
+                HUB.address().check();
+            }
+        }
     }
 
     public static class Redis {
@@ -111,6 +151,16 @@ public class NetworkFile {
 
         @ConfigComment("Имя потока событий; у разных сетей на одном Redis должно различаться.")
         public String STREAM = "pnauth:events";
+
+        /** Адрес с подставленной переменной окружения. */
+        public String uri() {
+            return SecretResolver.resolve(URI);
+        }
+
+        /** Имя потока без пробелов по краям. */
+        public String stream() {
+            return STREAM.trim();
+        }
     }
 
     public static class Hub {
@@ -129,5 +179,29 @@ public class NetworkFile {
 
         @ConfigComment("Как часто проверять, не изменились ли настройки в Hub. 0s — только при /pnauth reload.")
         public Duration CHECK_EVERY = Duration.ofSeconds(30);
+
+        /** Куда и с чем подключаться: адрес без косой черты в конце, секрет из переменной окружения. */
+        public HubAddress address() {
+            long timeout = TIMEOUT == null ? 0 : TIMEOUT.toMillis();
+            if (timeout < 0) {
+                throw new IllegalArgumentException("network.yml → cluster.hub.timeout не может быть отрицательным");
+            }
+            return new HubAddress(URL == null ? "" : URL.replaceAll("/+$", ""), CLIENT_ID.trim(),
+                SecretResolver.resolve(CLIENT_SECRET), (int) Math.min(Integer.MAX_VALUE, timeout));
+        }
+    }
+
+    /** Подключение к Hub. */
+    public record HubAddress(String url, String clientId, String clientSecret, int connectTimeoutMillis) {
+        /** Без шифрования — только когда Hub на этой же машине. */
+        public void check() {
+            if (url == null || !(url.startsWith("https://")
+                || url.matches("http://(127[.]0[.]0[.]1|localhost)(:[0-9]+)?(/.*)?"))) {
+                throw new IllegalArgumentException("cluster.hub.url must use HTTPS");
+            }
+            if (clientId == null || clientId.isBlank() || clientSecret == null || clientSecret.length() < 32) {
+                throw new IllegalArgumentException("Hub client-id and a client-secret of at least 32 characters are required");
+            }
+        }
     }
 }

@@ -1,9 +1,8 @@
 package ru.privatenull.pnauth.limbo.nanolimbo;
 
+import ru.privatenull.pnauth.config.files.LimboFile;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ru.privatenull.pnauth.config.settings.LimboForwarding;
-import ru.privatenull.pnauth.config.settings.LimboSettings;
-import ru.privatenull.pnauth.config.settings.LimboWorld;
 import ru.privatenull.pnauth.limbo.ForwardingDetector;
 import ru.privatenull.pnauth.limbo.LimboServer;
 import ru.privatenull.pnauth.limbo.LimboServerContext;
@@ -33,30 +32,30 @@ public final class NanoLimboProvider implements LimboServerProvider {
 
     @Override
     public LimboServer create(LimboServerContext context) {
-        LimboSettings settings = context.settings();
+        LimboFile settings = context.settings();
         Path pnAuth = context.dataDirectory().toAbsolutePath();
-        return new ProcessLimboServer(id(), pnAuth.resolve("limbo/nanolimbo"), settings.host(), settings.port(),
+        return new ProcessLimboServer(id(), pnAuth.resolve("limbo/nanolimbo"), settings.HOST, settings.PORT,
             (folder, host, port) -> {
                 Path jar = folder.resolve("NanoLimbo.jar");
                 Downloads.file(URL, SHA256, jar);
                 Path config = folder.resolve("settings.yml");
-                if (!settings.customToml() || Files.notExists(config)) {
+                if (!settings.CUSTOM_TOML || Files.notExists(config)) {
                     LimboForwarding forwarding = settings.forwarding().mode() == LimboForwarding.Mode.AUTO
                         ? ForwardingDetector.detect(pnAuth.getParent().getParent())
                         : settings.forwarding();
-                    Files.writeString(config, config(host, port, settings.world(), forwarding));
+                    Files.writeString(config, config(host, port, settings.WORLD, forwarding));
                 }
-                int memory = settings.process().memoryMb() == 0 ? 128 : settings.process().memoryMb();
+                int memory = settings.MEMORY_MB == 0 ? 128 : settings.MEMORY_MB;
                 List<String> flags = new ArrayList<>(List.of("-Xmx" + memory + "M"));
-                flags.addAll(settings.process().jvmFlags());
+                flags.addAll(settings.jvmFlags());
                 return new ProcessLimboServer.Launch(
-                    JavaRuntimes.resolve(settings.process().java(), JAVA, pnAuth.resolve("limbo/java")),
+                    JavaRuntimes.resolve(settings.java(), JAVA, pnAuth.resolve("limbo/java")),
                     flags, jar, List.of(), List.of());
             });
     }
 
     /** settings.yml в виде JSON: это тоже корректный YAML. */
-    private static String config(String host, int port, LimboWorld world, LimboForwarding forwarding)
+    private static String config(String host, int port, LimboFile.World world, LimboForwarding forwarding)
         throws IOException {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("bind", Map.of("ip", host, "port", port));

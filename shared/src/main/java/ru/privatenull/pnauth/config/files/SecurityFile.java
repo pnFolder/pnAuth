@@ -1,5 +1,10 @@
 package ru.privatenull.pnauth.config.files;
 
+import ru.privatenull.pnauth.security.IpRanges;
+import ru.privatenull.pnauth.config.FieldCompare;
+import java.util.Locale;
+import java.util.regex.Pattern;
+import ru.privatenull.pnauth.security.password.HashAlgorithm;
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
 
 import java.time.Duration;
@@ -31,7 +36,70 @@ public class SecurityFile {
     @ConfigComment("Как хранятся пароли. Меняйте, только если знаете зачем.")
     public Hashing HASHING = new Hashing();
 
+    /** Только длина пароля и шаблон ника, без дополнительных проверок и задержек: для Hub без настроек и тестов. */
+    public static SecurityFile plain() {
+        SecurityFile file = new SecurityFile();
+        file.PASSWORD.FORBID_USERNAME = false;
+        file.PASSWORD.FORBID_COMMON = false;
+        file.PASSWORD.LEAKS.CHECK_ON_REGISTER = false;
+        file.PASSWORD.LEAKS.WARN_ON_LOGIN = false;
+        file.REJOIN_DELAY.AFTER_FAILED_LOGIN = Duration.ZERO;
+        file.NICKNAME.CHECK_ON_JOIN = false;
+        file.NICKNAME.REQUIRE_ORIGINAL_CASE = false;
+        return file;
+    }
+
+    public boolean sameAs(SecurityFile other) {
+        return other != null && FieldCompare.same(this, other);
+    }
+
+    /** Приводит значения к допустимым и отклоняет то, с чем работать нельзя. */
+    public void check() {
+        PASSWORD.normalize();
+        if (PASSWORD.MIN_LENGTH < 1) {
+            throw new IllegalArgumentException("security.yml → password.min-length должен быть больше 0");
+        }
+        if (PASSWORD.MAX_LENGTH < PASSWORD.MIN_LENGTH) {
+            throw new IllegalArgumentException("security.yml → password.max-length меньше min-length");
+        }
+        if (ATTEMPTS.MAX < 1) {
+            throw new IllegalArgumentException("security.yml → attempts.max должен быть больше 0");
+        }
+        if (ATTEMPTS.LOCKOUT == null || ATTEMPTS.LOCKOUT.isZero() || ATTEMPTS.LOCKOUT.isNegative()) {
+            throw new IllegalArgumentException("security.yml → attempts.lockout должен быть больше 0");
+        }
+        REJOIN_DELAY.AFTER_FAILED_LOGIN = REJOIN_DELAY.delay(REJOIN_DELAY.AFTER_FAILED_LOGIN);
+        REJOIN_DELAY.AFTER_PLAY = REJOIN_DELAY.delay(REJOIN_DELAY.AFTER_PLAY);
+        if (NICKNAME.PATTERN == null || NICKNAME.PATTERN.isBlank()) {
+            throw new IllegalArgumentException("security.yml → nickname.pattern пуст");
+        }
+        try {
+            Pattern.compile(NICKNAME.PATTERN);
+        } catch (RuntimeException exception) {
+            throw new IllegalArgumentException("security.yml → nickname.pattern неверен", exception);
+        }
+        HASHING.check();
+        ACCOUNTS_PER_IP.check();
+        if (ATTEMPTS.IP_BAN_TIME == null) {
+            ATTEMPTS.IP_BAN_TIME = Duration.ZERO;
+        } else if (ATTEMPTS.IP_BAN_TIME.isNegative()) {
+            throw new IllegalArgumentException("security.yml → attempts.ip-ban-time не может быть отрицательным");
+        }
+    }
+
     public static class Password {
+        public boolean isValid(String password) {
+            return password != null && password.length() >= MIN_LENGTH && password.length() <= MAX_LENGTH;
+        }
+
+        public void normalize() {
+            FORBIDDEN_WORDS = FORBIDDEN_WORDS == null ? List.of() : List.copyOf(FORBIDDEN_WORDS);
+            MIN_DIGITS = Math.max(0, MIN_DIGITS);
+            MIN_LETTERS = Math.max(0, MIN_LETTERS);
+            LEAKS = LEAKS == null ? new Leaks() : LEAKS;
+            LEAKS.normalize();
+        }
+
         @ConfigComment("Длина от и до, включительно.")
         public int MIN_LENGTH = 8;
 
@@ -67,6 +135,18 @@ public class SecurityFile {
     }
 
     public static class Leaks {
+        public static final String HIBP_URL = "https://api.pwnedpasswords.com/range/";
+
+        public void normalize() {
+            URL = URL == null || URL.isBlank() ? HIBP_URL : URL;
+            FALLBACK_URL = FALLBACK_URL == null ? "" : FALLBACK_URL.trim();
+            if (TIMEOUT == null || TIMEOUT.compareTo(Duration.ofMillis(500)) < 0) {
+                TIMEOUT = Duration.ofMillis(500);
+            }
+            MIN_COUNT = Math.max(1, MIN_COUNT);
+            CACHE_SIZE = Math.max(0, CACHE_SIZE);
+        }
+
         @ConfigComment("Не давать поставить утёкший пароль.")
         public boolean CHECK_ON_REGISTER = true;
 
@@ -107,6 +187,11 @@ public class SecurityFile {
     }
 
     public static class RejoinDelay {
+        /** Целые секунды; пусто — не ждать. */
+        public Duration delay(Duration value) {
+            return value == null || value.isNegative() ? Duration.ZERO : Duration.ofSeconds(value.toSeconds());
+        }
+
         @ConfigComment("Вышел, так и не войдя (кик по времени, выход с экрана входа). Мешает ботам перебирать пароли.")
         public Duration AFTER_FAILED_LOGIN = Duration.ofSeconds(5);
 
@@ -115,6 +200,10 @@ public class SecurityFile {
     }
 
     public static class Nickname {
+        public boolean matches(String username) {
+            return username != null && Pattern.compile(PATTERN).matcher(username).matches();
+        }
+
         @ConfigComment("Какой ник можно: регулярное выражение.")
         public String PATTERN = "^[A-Za-z0-9_]{3,16}$";
 
@@ -129,6 +218,21 @@ public class SecurityFile {
     }
 
     public static class AccountsPerIp {
+        /** Не действуют ли на этот IP лимиты: точный адрес или подсеть из ignore-ips. */
+        public boolean ignores(String ip) {
+            return IpRanges.matches(IGNORE_IPS, ip);
+        }
+
+        public void check() {
+            IGNORE_IPS = IGNORE_IPS == null ? List.of() : List.copyOf(IGNORE_IPS);
+            ALERTS = ALERTS == null ? new Alerts() : ALERTS;
+            ALERTS.FROM = Math.max(2, ALERTS.FROM);
+            RECENT_DAYS = Math.max(0, RECENT_DAYS);
+            if (MAX_ONLINE < 1 || MAX_REGISTERED < 1) {
+                throw new IllegalArgumentException("security.yml → accounts-per-ip: max-online и max-registered должны быть больше 0");
+            }
+        }
+
         @ConfigComment("Сколько аккаунтов с одного IP одновременно в игре.")
         public int MAX_ONLINE = 10;
 
@@ -163,6 +267,32 @@ public class SecurityFile {
     }
 
     public static class Hashing {
+        public HashAlgorithm algorithm() {
+            if (ALGORITHM == null) {
+                return HashAlgorithm.PBKDF2;
+            }
+            try {
+                return HashAlgorithm.valueOf(ALGORITHM.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException exception) {
+                throw new IllegalArgumentException("security.yml → hashing.algorithm: '" + ALGORITHM
+                    + "'. Можно PBKDF2, BCRYPT или ARGON2.", exception);
+            }
+        }
+
+        public void check() {
+            ARGON2 = ARGON2 == null ? new Argon2() : ARGON2;
+            algorithm();
+            if (PBKDF2_ITERATIONS < 10_000) {
+                throw new IllegalArgumentException("security.yml → hashing.pbkdf2-iterations слишком мал (от 10000)");
+            }
+            if (BCRYPT_COST < 4 || BCRYPT_COST > 31) {
+                throw new IllegalArgumentException("security.yml → hashing.bcrypt-cost должен быть от 4 до 31");
+            }
+            if (ARGON2.ITERATIONS < 1 || ARGON2.MEMORY_KB < 8 || ARGON2.PARALLELISM < 1) {
+                throw new IllegalArgumentException("security.yml → hashing.argon2: неверные значения");
+            }
+        }
+
         @ConfigComment("PBKDF2 (по умолчанию, совместим со всем), BCRYPT или ARGON2.")
         public String ALGORITHM = "PBKDF2";
 

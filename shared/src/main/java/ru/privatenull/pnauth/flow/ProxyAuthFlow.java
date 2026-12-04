@@ -1,5 +1,8 @@
 package ru.privatenull.pnauth.flow;
 
+import ru.privatenull.pnauth.config.files.LimboFile;
+import ru.privatenull.pnauth.config.files.ServersFile;
+import ru.privatenull.pnauth.config.Config;
 import org.pnfolder.pnlibrary.api.chat.style.ChatTone;
 import org.pnfolder.pnlibrary.api.logging.LogLevel;
 import org.pnfolder.pnlibrary.api.network.NetworkProxy;
@@ -8,8 +11,6 @@ import ru.privatenull.pnauth.api.AdmissionDecision;
 import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.api.AuthUser;
 import ru.privatenull.pnauth.config.AuthConfig;
-import ru.privatenull.pnauth.config.settings.AccessSettings;
-import ru.privatenull.pnauth.config.settings.ProxySettings;
 import ru.privatenull.pnauth.config.settings.ServerTargetType;
 import ru.privatenull.pnauth.event.PreAuthOperationEvent;
 import ru.privatenull.pnauth.extension.AuthOperation;
@@ -39,8 +40,6 @@ import ru.privatenull.pnauth.message.Messages;
  */
 public final class ProxyAuthFlow {
     private final AuthApi auth;
-    private final ProxySettings proxySettings;
-    private final AccessSettings accessSettings;
     private final AuthMessages messages;
     private final NetworkProxy proxy;
     private volatile LinkRequirements links;
@@ -52,14 +51,10 @@ public final class ProxyAuthFlow {
 
     public ProxyAuthFlow(
         AuthApi auth,
-        ProxySettings proxySettings,
-        AccessSettings accessSettings,
         AuthMessages messages,
         NetworkProxy proxy
     ) {
         this.auth = auth;
-        this.proxySettings = proxySettings;
-        this.accessSettings = accessSettings;
         this.messages = messages;
         this.proxy = proxy;
     }
@@ -156,10 +151,10 @@ public final class ProxyAuthFlow {
     public void serverConnect(ServerRequest request) {
         String serverName = request.getServerName() != null ? request.getServerName() : "";
         boolean allowed = !firePreAuthEvent(AuthOperation.SERVER_ACCESS, request.getUniqueId(), Map.of("server", serverName))
-            && (!proxySettings.requireServerAuth() || auth.isAuthenticated(request.getUniqueId()) || proxySettings.isAuthServer(serverName));
+            && (!Config.SERVERS.REQUIRE_AUTH_BEFORE_SERVER || auth.isAuthenticated(request.getUniqueId()) || Config.SERVERS.isAuthServer(serverName));
         if (allowed) {
             LinkRequirements requirements = links;
-            if (requirements != null && !proxySettings.isAuthServer(serverName)
+            if (requirements != null && !Config.SERVERS.isAuthServer(serverName)
                 && !requirements.mayEnter(request.getUniqueId(), serverName)) {
                 request.deny(Messages.LINK.REQUIRED_SERVER.text(Map.of("server", serverName)));
             }
@@ -172,7 +167,7 @@ public final class ProxyAuthFlow {
     }
 
     public void kicked(KickRequest request) {
-        if (!proxySettings.isAuthServer(request.getServerName())) {
+        if (!Config.SERVERS.isAuthServer(request.getServerName())) {
             return;
         }
         if (auth.isAuthenticated(request.getUniqueId())) {
@@ -185,23 +180,20 @@ public final class ProxyAuthFlow {
     }
 
     public boolean isAuthServer(String serverName) {
-        return proxySettings.isAuthServer(serverName);
+        return Config.SERVERS.isAuthServer(serverName);
     }
 
     public String selectBackendServer(String virtualHost) {
-        return selectBackendServer(proxySettings, proxy, virtualHost);
+        return selectBackendServer(proxy, virtualHost);
     }
 
-    public static String selectBackendServer(ProxySettings settings, NetworkProxy proxy, String virtualHost) {
-        if (!settings.hasBackendServer() && settings.forcedHosts().isEmpty()) {
-            return null;
-        }
-        List<String> targets = settings.getEffectiveBackendServers();
-        String forced = virtualHost != null ? settings.forcedHosts().get(virtualHost.toLowerCase(Locale.ROOT)) : null;
+    public static String selectBackendServer(NetworkProxy proxy, String virtualHost) {
+        List<String> targets = Config.SERVERS.backendServers();
+        String forced = virtualHost != null ? Config.SERVERS.forcedHosts().get(virtualHost.toLowerCase(Locale.ROOT)) : null;
         if (forced != null && !forced.isBlank()) {
             targets = List.of(forced);
         }
-        return targets.isEmpty() ? null : selectFrom(settings, proxy, targets);
+        return targets.isEmpty() ? null : selectFrom(proxy, targets);
     }
 
     public static void warnUnregisteredServers(
@@ -218,7 +210,7 @@ public final class ProxyAuthFlow {
         List<String> steps = new ArrayList<>();
         steps.add("Укажите реальные серверы из " + proxyConfigName + " в config.yml");
         if (hasAuthWarning) {
-            steps.add("Или включите встроенный Limbo: limbo.enabled: true (server-name: " + config.limbo().serverName() + ")");
+            steps.add("Или включите встроенный Limbo: limbo.enabled: true (server-name: " + config.files().limbo.SERVER_NAME + ")");
         }
         messages.card(ChatTone.FAILURE, "ПРОВЕРКА МАРШРУТИЗАЦИИ")
             .solid()
@@ -246,20 +238,21 @@ public final class ProxyAuthFlow {
         String proxyConfigName
     ) {
         List<String> warnings = new ArrayList<>();
-        ProxySettings settings = config.proxy();
+        ServersFile servers = config.files().servers;
+        LimboFile limbo = config.files().limbo;
 
-        for (String target : settings.getEffectiveAuthServers()) {
-            boolean providedByEmbeddedLimbo = settings.serverType(target) == ServerTargetType.LIMBO;
+        for (String target : servers.authServers()) {
+            boolean providedByEmbeddedLimbo = servers.serverType(target, limbo) == ServerTargetType.LIMBO;
             if (!providedByEmbeddedLimbo && !serverRegistered.test(target)) {
                 warnings.add("Сервер авторизации '" + target + "' (servers.auth) не найден в " + proxyConfigName);
             }
         }
-        for (String target : settings.getEffectiveBackendServers()) {
+        for (String target : servers.backendServers()) {
             if (!serverRegistered.test(target)) {
                 warnings.add("Основной сервер '" + target + "' (servers.backend) не найден в " + proxyConfigName);
             }
         }
-        for (Map.Entry<String, String> entry : settings.forcedHosts().entrySet()) {
+        for (Map.Entry<String, String> entry : servers.forcedHosts().entrySet()) {
             String host = entry.getKey();
             String target = entry.getValue();
             if (!serverRegistered.test(target)) {
@@ -271,17 +264,17 @@ public final class ProxyAuthFlow {
     }
 
     private String selectAuthServer() {
-        return selectFrom(proxySettings, proxy, proxySettings.getEffectiveAuthServers());
+        return selectFrom(proxy, Config.SERVERS.authServers());
     }
 
-    private static String selectFrom(ProxySettings settings, NetworkProxy proxy, List<String> targets) {
+    private static String selectFrom(NetworkProxy proxy, List<String> targets) {
         if (targets.isEmpty()) {
             return null;
         }
         return ServerBalancerFactory.create(
-            settings.balancerMode(),
-            settings.maxPlayersPerServer(),
-            settings.serverLimits()
+            Config.SERVERS.balancer(),
+            Config.SERVERS.defaultLimit(),
+            Config.SERVERS.limits()
         ).selectServer(targets, proxy).orElse(targets.get(0));
     }
 
@@ -290,7 +283,7 @@ public final class ProxyAuthFlow {
         if (firePreAuthEvent(AuthOperation.COMMAND, uniqueId, Map.of("command", root))) {
             return false;
         }
-        return auth.isAuthenticated(uniqueId) || accessSettings.unauthenticatedCommands().contains(root)
+        return auth.isAuthenticated(uniqueId) || Config.MAIN.BEFORE_LOGIN.allowedCommands(Config.COMMANDS).contains(root)
             || CommandRoots.CAPTCHA.equals(root);
     }
 
@@ -298,7 +291,7 @@ public final class ProxyAuthFlow {
         if (firePreAuthEvent(AuthOperation.CHAT, uniqueId, Map.of())) {
             return false;
         }
-        return !accessSettings.blockChat() || auth.isAuthenticated(uniqueId);
+        return !Config.MAIN.BEFORE_LOGIN.BLOCK_CHAT || auth.isAuthenticated(uniqueId);
     }
 
     private boolean firePreAuthEvent(AuthOperation operation, UUID uniqueId, Map<String, String> attributes) {
@@ -317,7 +310,7 @@ public final class ProxyAuthFlow {
     }
 
     private String authServerMissingMessage() {
-        return Messages.ACCESS.AUTH_SERVER_MISSING.text(Map.of("server", String.join(", ", proxySettings.authServers())));
+        return Messages.ACCESS.AUTH_SERVER_MISSING.text(Map.of("server", String.join(", ", Config.SERVERS.authServers())));
     }
 
     /** Отказ по лимиту регистраций называет аккаунты с этого IP, чтобы игрок зашёл в свой. */

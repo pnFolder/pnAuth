@@ -1,9 +1,9 @@
 package ru.privatenull.pnauth.hub;
 
+import ru.privatenull.pnauth.config.files.SecurityFile;
+import ru.privatenull.pnauth.config.files.NetworkFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
-import ru.privatenull.pnauth.config.settings.ClusterSettings;
 import ru.privatenull.pnauth.flow.PresenceStore;
 import ru.privatenull.pnauth.hub.client.HubApiClient;
 import ru.privatenull.pnauth.hub.client.HubCredentialAuthority;
@@ -39,10 +39,10 @@ class HubPresenceTest {
         try (JdbcAuthRepository hub = new JdbcAuthRepository(url, "", "");
              HubHttpServer server = new HubHttpServer(new HubConfig.Runtime("127.0.0.1", 0, 65_536, 30, 100, url, "", "",
                  Map.of("a", secret)), new HubCredentialService(hub,
-                 new TotpService(hub, TotpKeyStore.loadOrCreate(dir.resolve("k"))), AuthSettings.defaults()));
+                 new TotpService(hub, TotpKeyStore.loadOrCreate(dir.resolve("k"))), SecurityFile.plain()));
              JdbcAuthRepository local = new JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("a.db"), "", "")) {
             server.start();
-            try (HubApiClient client = new HubApiClient(new ClusterSettings.Hub(
+            try (HubApiClient client = new HubApiClient(new NetworkFile.HubAddress(
                     "http://127.0.0.1:" + server.port(), "a", secret, 2000), executor)) {
                 PresenceStore store = new HubPresenceStore(client);
                 long now = System.currentTimeMillis();

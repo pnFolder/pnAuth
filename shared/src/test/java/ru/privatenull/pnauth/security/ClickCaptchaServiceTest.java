@@ -1,7 +1,8 @@
 package ru.privatenull.pnauth.security;
 
+import ru.privatenull.pnauth.config.files.LoginMethodsFile;
+import java.util.List;
 import org.junit.jupiter.api.Test;
-import ru.privatenull.pnauth.config.settings.CaptchaSettings;
 
 import java.time.Duration;
 import java.util.UUID;
@@ -18,7 +19,7 @@ class ClickCaptchaServiceTest {
     @Test
     void acceptsOnlyThePlayerBoundOneTimeAnswer() {
         ClickCaptchaService captcha = new ClickCaptchaService(
-            new CaptchaSettings(true, Duration.ofSeconds(30))
+            chatCaptcha()
         );
         UUID player = UUID.randomUUID();
         ClickCaptchaService.Challenge challenge = captcha.issue(player);
@@ -35,7 +36,7 @@ class ClickCaptchaServiceTest {
     @Test
     void wrongAnswerBurnsTheChallenge() {
         ClickCaptchaService captcha = new ClickCaptchaService(
-            new CaptchaSettings(true, Duration.ofSeconds(30))
+            chatCaptcha()
         );
         UUID player = UUID.randomUUID();
         String correct = captcha.issue(player).answer();
@@ -48,7 +49,7 @@ class ClickCaptchaServiceTest {
     @Test
     void acceptsConcurrentCorrectAnswerOnlyOnce() throws Exception {
         ClickCaptchaService captcha = new ClickCaptchaService(
-            new CaptchaSettings(true, Duration.ofSeconds(30))
+            chatCaptcha()
         );
         UUID player = UUID.randomUUID();
         String correct = captcha.issue(player).answer();
@@ -65,5 +66,13 @@ class ClickCaptchaServiceTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    private static LoginMethodsFile.Captcha chatCaptcha() {
+        LoginMethodsFile.Captcha captcha = new LoginMethodsFile.Captcha();
+        captcha.ENABLED = true;
+        captcha.ANSWER_TIME = Duration.ofSeconds(30);
+        captcha.MODES = List.of("chat");
+        return captcha;
     }
 }

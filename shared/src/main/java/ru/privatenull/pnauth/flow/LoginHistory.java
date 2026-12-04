@@ -1,11 +1,12 @@
 package ru.privatenull.pnauth.flow;
 
+import ru.privatenull.pnauth.config.files.MainFile;
+import ru.privatenull.pnauth.config.Config;
 import org.pnfolder.pnlibrary.api.events.bus.EventScope;
 import org.pnfolder.pnlibrary.api.events.listener.EventSubscription;
 import org.pnfolder.pnlibrary.api.network.NetworkPlayer;
 import org.pnfolder.pnlibrary.api.network.NetworkProxy;
 import ru.privatenull.pnauth.api.AuthResult;
-import ru.privatenull.pnauth.config.settings.SecurityAlertSettings;
 import ru.privatenull.pnauth.event.AuthenticationAttemptEvent;
 import ru.privatenull.pnauth.event.PasswordChangedEvent;
 import ru.privatenull.pnauth.event.UserAuthenticatedEvent;
@@ -63,7 +64,6 @@ public final class LoginHistory implements AutoCloseable {
 
     private final AddonStore repository;
     private final AuthMessages messages;
-    private final SecurityAlertSettings settings;
     private final NetworkProxy proxy;
     private final Messenger messenger;
     private final Executor executor;
@@ -74,23 +74,22 @@ public final class LoginHistory implements AutoCloseable {
     private final Duration showAfter;
 
     public LoginHistory(EventScope events, NetworkProxy proxy, AddonStore repository, AuthMessages messages,
-                        SecurityAlertSettings settings, Messenger messenger, Executor executor) {
-        this(events, proxy, repository, messages, settings, messenger, executor, System::currentTimeMillis,
+                        Messenger messenger, Executor executor) {
+        this(events, proxy, repository, messages, messenger, executor, System::currentTimeMillis,
             Duration.ofSeconds(3));
     }
 
     LoginHistory(EventScope events, NetworkProxy proxy, AddonStore repository, AuthMessages messages,
-                 SecurityAlertSettings settings, Messenger messenger, Executor executor, LongSupplier clock,
+                 Messenger messenger, Executor executor, LongSupplier clock,
                  Duration showAfter) {
         this.proxy = proxy;
         this.repository = repository;
         this.messages = messages;
-        this.settings = settings != null ? settings : SecurityAlertSettings.DEFAULTS;
         this.messenger = messenger;
         this.executor = executor;
         this.clock = clock;
         this.showAfter = showAfter;
-        if (!this.settings.enabled()) {
+        if (!alerts().ENABLED) {
             return;
         }
         subscriptions.add(events.subscribe(AuthenticationAttemptEvent.class, event -> {
@@ -116,7 +115,7 @@ public final class LoginHistory implements AutoCloseable {
         }));
         subscriptions.add(events.subscribe(UserAuthenticatedEvent.class, event -> {
             UUID id = event.uniqueId();
-            if (this.settings.onJoin()) {
+            if (alerts().ON_JOIN) {
                 CompletableFuture.delayedExecutor(this.showAfter.toMillis(), TimeUnit.MILLISECONDS)
                     .execute(() -> run(() -> show(id)));
             }
@@ -179,7 +178,7 @@ public final class LoginHistory implements AutoCloseable {
             Entry merged = null;
             for (Entry entry : entries) {
                 if (!entry.seen() && entry.kind() == kind && entry.ip().equals(from)
-                        && now - entry.last().toEpochMilli() < settings.mergeWithin().toMillis()) {
+                        && now - entry.last().toEpochMilli() < alerts().MERGE_WITHIN.toMillis()) {
                     merged = entry;
                     break;
                 }
@@ -189,16 +188,16 @@ public final class LoginHistory implements AutoCloseable {
             }
             entries.add(0, new Entry(merged != null ? merged.first() : Instant.ofEpochMilli(now),
                 Instant.ofEpochMilli(now), from, merged != null ? merged.count() + 1 : 1, kind, false));
-            write(repository, playerId, entries.subList(0, Math.min(entries.size(), settings.keep())), now);
+            write(repository, playerId, entries.subList(0, Math.min(entries.size(), alerts().keep())), now);
             unseen = entries.stream().filter(entry -> !entry.seen() && entry.kind() != Kind.DENIED)
                 .mapToInt(Entry::count).sum();
         }
         // Про отказ «Не я» игрок знает: он сам его нажал.
-        if (kind == Kind.DENIED || !settings.messenger() || messenger == null || unseen < settings.notifyFrom()) {
+        if (kind == Kind.DENIED || !alerts().MESSENGER || messenger == null || unseen < alerts().notifyFrom()) {
             return;
         }
         Long last = told.get(playerId);
-        if (last == null || now - last >= settings.repeatEvery().toMillis()) {
+        if (last == null || now - last >= alerts().REPEAT_EVERY.toMillis()) {
             told.put(playerId, now);
             messenger.alert(playerId, from, unseen);
         }
@@ -216,7 +215,7 @@ public final class LoginHistory implements AutoCloseable {
             boolean denied = unseen.stream().anyMatch(entry -> entry.kind() == Kind.DENIED);
             int foreign = unseen.stream().filter(entry -> !entry.ip().equals(ownIp)).mapToInt(Entry::count).sum();
             int total = unseen.stream().mapToInt(Entry::count).sum();
-            if (denied || foreign >= settings.notifyFrom() || total >= settings.notifyFrom() * 3) {
+            if (denied || foreign >= alerts().notifyFrom() || total >= alerts().notifyFrom() * 3) {
                 return unseen;
             }
             if (foreign == 0) {
@@ -270,5 +269,9 @@ public final class LoginHistory implements AutoCloseable {
     @Override
     public void close() {
         subscriptions.forEach(EventSubscription::close);
+    }
+
+    private static MainFile.PasswordAlerts alerts() {
+        return Config.MAIN.LOGIN.PASSWORD_ALERTS;
     }
 }

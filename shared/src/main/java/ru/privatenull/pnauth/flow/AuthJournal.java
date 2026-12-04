@@ -1,8 +1,9 @@
 package ru.privatenull.pnauth.flow;
 
+import ru.privatenull.pnauth.config.files.MainFile;
+import ru.privatenull.pnauth.config.Config;
 import org.pnfolder.pnlibrary.api.events.bus.EventScope;
 import org.pnfolder.pnlibrary.api.events.listener.EventSubscription;
-import ru.privatenull.pnauth.config.settings.JournalSettings;
 import ru.privatenull.pnauth.event.PasswordChangedEvent;
 import ru.privatenull.pnauth.event.UserAuthenticatedEvent;
 import ru.privatenull.pnauth.event.UserRegisteredEvent;
@@ -40,7 +41,7 @@ public final class AuthJournal implements AutoCloseable {
     private static final DateTimeFormatter ARCHIVE = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss").withZone(ZoneId.systemDefault());
 
     private final Path folder;
-    private final JournalSettings settings;
+    private final MainFile.Logs settings = Config.MAIN.LOGS;
     private final DisplayFormats formats;
     private final Executor executor;
     private final Consumer<String> console;
@@ -48,41 +49,40 @@ public final class AuthJournal implements AutoCloseable {
     private final List<EventSubscription> subscriptions = new ArrayList<>();
     private final Object lock = new Object();
 
-    public AuthJournal(EventScope events, Path dataFolder, JournalSettings settings, DisplayFormats formats,
+    public AuthJournal(EventScope events, Path dataFolder, DisplayFormats formats,
                        Executor executor, Consumer<String> console, Function<UUID, String> ipOf) {
-        this.settings = settings != null ? settings : JournalSettings.OFF;
         this.folder = dataFolder.resolve(this.settings.folder());
         this.formats = formats != null ? formats : DisplayFormats.defaults("ru");
         this.executor = executor != null ? executor : Runnable::run;
         this.console = console != null ? console : line -> {
         };
         this.ipOf = ipOf != null ? ipOf : id -> "";
-        if (this.settings.registrations().any()) {
-            subscriptions.add(events.subscribe(UserRegisteredEvent.class, event -> write(this.settings.registrations(),
+        if (this.settings.REGISTRATIONS.any()) {
+            subscriptions.add(events.subscribe(UserRegisteredEvent.class, event -> write(this.settings.REGISTRATIONS,
                 REGISTRATIONS, () -> "регистрация " + event.username() + " (" + event.uniqueId() + ") IP " + event.ip()
                     + (event.administrative() ? ", админом" : ""))));
         }
-        if (this.settings.logins().any()) {
-            subscriptions.add(events.subscribe(UserAuthenticatedEvent.class, event -> write(this.settings.logins(),
+        if (this.settings.LOGINS.any()) {
+            subscriptions.add(events.subscribe(UserAuthenticatedEvent.class, event -> write(this.settings.LOGINS,
                 LOGINS, () -> "вход " + event.username() + " (" + event.uniqueId() + ") IP " + this.ipOf.apply(event.uniqueId())
                     + ", способ " + event.cause().name().toLowerCase(Locale.ROOT))));
         }
-        if (this.settings.passwords().any()) {
-            subscriptions.add(events.subscribe(PasswordChangedEvent.class, event -> write(this.settings.passwords(),
+        if (this.settings.PASSWORD_CHANGES.any()) {
+            subscriptions.add(events.subscribe(PasswordChangedEvent.class, event -> write(this.settings.PASSWORD_CHANGES,
                 PASSWORDS, () -> "смена пароля " + event.username() + " (" + event.uniqueId() + ")"
                     + (event.administrative() ? ", админом" : ", игроком"))));
         }
     }
 
     /** Текст собирается в фоне: для входа нужен IP из базы. */
-    private void write(JournalSettings.Part part, String file, Supplier<String> text) {
+    private void write(MainFile.LogPart part, String file, Supplier<String> text) {
         Instant time = Instant.now();
         executor.execute(() -> {
             String line = "[" + formats.date(time) + "] " + text.get();
-            if (part.console()) {
+            if (part.CONSOLE) {
                 console.accept(line);
             }
-            if (part.file()) {
+            if (part.FILE) {
                 append(file, line);
             }
         });

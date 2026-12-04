@@ -1,8 +1,8 @@
 package ru.privatenull.pnauth.service.session;
 
+import ru.privatenull.pnauth.config.files.LoginMethodsFile;
 import ru.privatenull.pnauth.api.AuthResult;
-import ru.privatenull.pnauth.config.settings.ClientCheck;
-import ru.privatenull.pnauth.config.settings.PasswordRules;
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import ru.privatenull.pnauth.message.GhastCard;
 import ru.privatenull.pnauth.security.password.PasswordPolicy;
 import ru.privatenull.pnauth.message.render.MessageComponents;
@@ -87,21 +87,21 @@ public class SessionService {
         String normalizedUsername = Credentials.normalizeUsername(username);
         return state.async(() -> {
             AuthRecord record = loadRecord(uniqueId, username, normalizedUsername);
-            boolean trusted = record != null && record.premium() && state.features.premiumEnabled()
+            boolean trusted = record != null && record.premium() && state.files.methods.PREMIUM.ENABLED
                 && state.premiumVerifiable;
             boolean byIp = !trusted && record != null && canRestoreByIp(record, ip);
             // Настройки клиент присылает позже входа: сначала обычный вход, пароль снимет проверка клиента.
             boolean frozen = record != null && (trusted || byIp) && state.protection.frozen(record.uniqueId());
             boolean trustedPremium = trusted && !frozen;
             boolean sameIp = byIp && !frozen;
-            boolean checkClient = sameIp && state.features.sessionRules().clientCheck().enabled();
+            boolean checkClient = sameIp && state.files.methods.SESSION.CLIENT.active();
             boolean restored = trustedPremium || (sameIp && !checkClient);
             AuthStatus status;
             if (record == null) {
                 status = AuthStatus.UNREGISTERED;
             } else if (!restored) {
                 status = AuthStatus.UNAUTHENTICATED;
-            } else if (state.features.totpEnabled() && record.totpSecret() != null && !record.totpSecret().isBlank()) {
+            } else if (state.files.methods.TOTP.ENABLED && record.totpSecret() != null && !record.totpSecret().isBlank()) {
                 status = AuthStatus.TOTP_PENDING;
             } else {
                 status = AuthStatus.AUTHENTICATED;
@@ -115,7 +115,7 @@ public class SessionService {
             if (install(uniqueId, generation, new Session(generation, record, status, ip), username, cause)) {
                 if (checkClient) {
                     awaitClient(uniqueId, generation, state.clock.millis()
-                        + state.features.sessionRules().clientCheck().timeout().toMillis());
+                        + state.files.methods.SESSION.CLIENT.WAIT.toMillis());
                 }
                 return status;
             } else {
@@ -131,7 +131,7 @@ public class SessionService {
             state.closeChallenge(uniqueId);
             return state.sessions.remove(uniqueId);
         });
-        Runnable delay = () -> state.rejoin.left(uniqueId, state.settings.rejoin(), state.features::isExcludedIp);
+        Runnable delay = () -> state.rejoin.left(uniqueId, state.settings.REJOIN_DELAY, state.settings.ACCOUNTS_PER_IP::ignores);
         if (state.addonDataAuthority != null) {
             // Запись в Hub идёт по сети, а выход приходит в потоке событий прокси.
             CompletableFuture.runAsync(delay);
@@ -193,9 +193,9 @@ public class SessionService {
 
     /** Отдельно от входа: ответ сайта может идти секунды, игрок ждать не должен. */
     private void warnIfLeaked(UUID uniqueId, String password) {
-        PasswordRules rules = state.settings.passwordRules();
+        SecurityFile.Password rules = state.settings.PASSWORD;
         AuthEnvironment env = state.platform;
-        if (!rules.warnLeakedOnLogin() || env == null) {
+        if (!rules.LEAKS.WARN_ON_LOGIN || env == null) {
             return;
         }
         CompletableFuture.runAsync(() -> {
@@ -237,21 +237,21 @@ public class SessionService {
 
     /** Тот же клиент — вход без пароля. Время прошлого входа не продлевается, как и при обычной сессии. */
     private void checkClient(UUID uniqueId, Session session, Map<String, String> current) {
-        ClientCheck check = state.features.sessionRules().clientCheck();
+        LoginMethodsFile.Client check = state.files.methods.SESSION.CLIENT;
         AuthRecord record = session.record();
         Map<String, String> saved = clients.saved(record);
         List<String> different = ClientTraits.differences(check.traits(), saved, current);
-        if (saved.isEmpty() || different.size() > check.allowed()) {
+        if (saved.isEmpty() || different.size() > check.ALLOWED_DIFFERENCES) {
             if (!saved.isEmpty()) {
                 System.getLogger("pnAuth").log(System.Logger.Level.INFO, "Вход без пароля отклонён для "
                     + record.realName() + ": другой клиент (" + String.join(", ", different) + ")");
-                if (check.announce()) {
+                if (check.NOTIFY_PLAYER) {
                     tell(uniqueId, "session.client_changed");
                 }
             }
             return;
         }
-        boolean totp = state.features.totpEnabled() && record.totpSecret() != null && !record.totpSecret().isBlank();
+        boolean totp = state.files.methods.TOTP.ENABLED && record.totpSecret() != null && !record.totpSecret().isBlank();
         boolean applied = state.withSession(uniqueId, () -> state.sessions.replace(uniqueId, session,
             session.with(record, totp ? AuthStatus.TOTP_PENDING : AuthStatus.AUTHENTICATED)));
         if (!applied) {
@@ -266,7 +266,7 @@ public class SessionService {
             return;
         }
         state.rejoin.authenticated(uniqueId);
-        if (check.announce()) {
+        if (check.NOTIFY_PLAYER) {
             tell(uniqueId, "session.restored");
         }
         state.events.callEvent(new UserAuthenticatedEvent(uniqueId, record.realName(), UserAuthenticatedEvent.Cause.SESSION));
@@ -323,12 +323,12 @@ public class SessionService {
         if (lastLoginAt == null) {
             return false;
         }
-        if (!state.features.restoreSessionOnSameIp() || ip == null || !ip.equals(record.lastIp())
-            || !state.features.sessionAllowedFrom(ip)) {
+        if (!state.files.methods.SESSION.ENABLED || ip == null || !ip.equals(record.lastIp())
+            || !state.files.methods.SESSION.allowedFrom(ip)) {
             return false;
         }
         long age = state.clock.millis() - lastLoginAt;
-        return age >= 0 && age <= state.features.sessionLifetime().toMillis();
+        return age >= 0 && age <= state.files.methods.SESSION.LIFETIME.toMillis();
     }
 
     /** Ставит сессию, только если игрок не переподключился, пока грузился аккаунт. */
@@ -404,7 +404,7 @@ public class SessionService {
         }
         session = authenticator.upgradePasswordHash(uniqueId, session, password);
         AuthRecord current = session.record() != null ? session.record() : record;
-        if (state.features.totpEnabled() && current.totpSecret() != null && !current.totpSecret().isBlank()) {
+        if (state.files.methods.TOTP.ENABLED && current.totpSecret() != null && !current.totpSecret().isBlank()) {
             state.replaceSession(uniqueId, session, session.with(current, AuthStatus.TOTP_PENDING));
             return Prepared.done(AuthResult.TOTP_REQUIRED);
         }

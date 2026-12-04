@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.config.files;
 
+import java.util.Locale;
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
 
 import java.time.Duration;
@@ -68,6 +69,26 @@ public class PaperFile {
 
         @ConfigComment("Наклон головы вверх-вниз.")
         public float PITCH = 0.0f;
+
+        /** {@link #DESTINATION} как вариант; опечатка — ошибка настроек. */
+        public Destination destination() {
+            if (DESTINATION == null) {
+                return Destination.ORIGINAL;
+            }
+            try {
+                return Destination.valueOf(DESTINATION.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException error) {
+                throw new IllegalArgumentException("paper.yml → after-login.destination: неизвестный вариант '" + DESTINATION
+                    + "'. Можно: ORIGINAL, SPAWN, CUSTOM, NONE.", error);
+            }
+        }
+    }
+
+    public enum Destination {
+        ORIGINAL,
+        SPAWN,
+        CUSTOM,
+        NONE
     }
 
     public static class Block {

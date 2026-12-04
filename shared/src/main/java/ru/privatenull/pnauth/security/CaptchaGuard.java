@@ -1,7 +1,7 @@
 package ru.privatenull.pnauth.security;
 
-import ru.privatenull.pnauth.config.settings.CaptchaProtection;
 
+import ru.privatenull.pnauth.config.files.LoginMethodsFile;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Каждая следующая блокировка длиннее прежней. Хранится в памяти: перезапуск всё снимает.
  */
 public final class CaptchaGuard {
-    private final CaptchaProtection settings;
+    private final LoginMethodsFile.Protection settings;
     private final Clock clock;
     private final Map<String, Record> records = new ConcurrentHashMap<>();
 
@@ -26,7 +26,7 @@ public final class CaptchaGuard {
         return this;
     }
 
-    public CaptchaGuard(CaptchaProtection settings, Clock clock) {
+    public CaptchaGuard(LoginMethodsFile.Protection settings, Clock clock) {
         this.settings = settings;
         this.clock = clock;
     }
@@ -46,7 +46,7 @@ public final class CaptchaGuard {
 
     public long blockedSeconds(String ip) {
         SharedLimits network = shared;
-        long there = network == null || ip == null || !settings.enabled() || settings.exemptIps().contains(ip)
+        long there = network == null || ip == null || !settings.ENABLED || settings.IGNORE_IPS.contains(ip)
             ? 0 : network.seconds("captcha", ip);
         return Math.max(there, blockedHere(ip));
     }
@@ -63,11 +63,11 @@ public final class CaptchaGuard {
         if (record == null) {
             return false;
         }
-        if (++record.failures < settings.maxFailures()) {
+        if (++record.failures < settings.MAX_FAILURES) {
             return false;
         }
-        int step = Math.min(record.strikes, settings.blocks().size() - 1);
-        record.blockedUntil = clock.millis() + settings.blocks().get(step).toMillis();
+        int step = Math.min(record.strikes, settings.blockTimes().size() - 1);
+        record.blockedUntil = clock.millis() + settings.blockTimes().get(step).toMillis();
         record.strikes++;
         record.failures = 0;
         record.rerolls = 0;
@@ -80,13 +80,13 @@ public final class CaptchaGuard {
     /** Задание брошено без ответа: первые несколько раз бесплатно, дальше это ошибка. */
     public synchronized boolean reroll(String ip, String name) {
         Record record = record(ip, name);
-        return record != null && ++record.rerolls > settings.freeRerolls() && failure(ip, name);
+        return record != null && ++record.rerolls > settings.FREE_REROLLS && failure(ip, name);
     }
 
     /** Сколько ошибок осталось до блокировки. */
     public synchronized int left(String ip) {
         Record record = ip == null ? null : records.get(ip);
-        return settings.maxFailures() - (record == null ? 0 : record.failures);
+        return settings.MAX_FAILURES - (record == null ? 0 : record.failures);
     }
 
     /** Капча пройдена: ошибки прощаются, но номер следующей блокировки помнится. */
@@ -126,15 +126,15 @@ public final class CaptchaGuard {
     }
 
     private Record record(String ip, String name) {
-        if (!settings.enabled() || ip == null || settings.exemptIps().contains(ip)) {
+        if (!settings.ENABLED || ip == null || settings.IGNORE_IPS.contains(ip)) {
             return null;
         }
         long now = clock.millis();
         // Старые записи убираются здесь же, чтобы память не росла от ботов.
         records.values().removeIf(old -> now - Math.max(old.windowStart, old.blockedUntil)
-            > Math.max(settings.forgetAfter().toMillis(), settings.window().toMillis()));
+            > Math.max(settings.FORGET_AFTER.toMillis(), settings.WINDOW.toMillis()));
         Record record = records.computeIfAbsent(ip, key -> new Record());
-        if (now - record.windowStart > settings.window().toMillis()) {
+        if (now - record.windowStart > settings.WINDOW.toMillis()) {
             record.windowStart = now;
             record.failures = 0;
             record.rerolls = 0;

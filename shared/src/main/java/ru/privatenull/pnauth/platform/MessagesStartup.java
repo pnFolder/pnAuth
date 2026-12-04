@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.platform;
 
+import ru.privatenull.pnauth.config.Config;
 import java.util.HashMap;
 import java.util.Map;
 import org.pnfolder.pnlibrary.api.audience.Audiences;
@@ -23,10 +24,10 @@ final class MessagesStartup {
         messages.views(new ViewPreferences(authService.sharedData()));
         messages.formats(config.formats());
         messages.cardValues(Map.of(
-            "timeout", Long.toString(config.features().authTimeout().toSeconds()),
-            "register_timeout", Long.toString(config.features().authTimeout(true).toSeconds()),
-            "min", Integer.toString(config.security().minPasswordLength()),
-            "max", Integer.toString(config.security().maxPasswordLength())));
+            "timeout", Long.toString(config.files().main.LOGIN.TIMEOUT.toSeconds()),
+            "register_timeout", Long.toString(config.files().main.LOGIN.timeout(true).toSeconds()),
+            "min", Integer.toString(Config.SECURITY.PASSWORD.MIN_LENGTH),
+            "max", Integer.toString(Config.SECURITY.PASSWORD.MAX_LENGTH)));
         // Действия из texts (звук, титул, команда) выполняет pnLibrary.
         messages.effectRunner((playerId, actions, values) -> {
             Audiences audiences = environment.getAudiences();
@@ -36,8 +37,8 @@ final class MessagesStartup {
                     .execute(actions);
             }
         });
-        messages.passwordInChat(config.commands().passwordInChat());
-        messages.steps().repeatPassword(config.features().repeatPasswordWhenRegister());
+        messages.passwordInChat(config.files().main.LOGIN.PASSWORD_IN_CHAT);
+        messages.steps().repeatPassword(Config.SECURITY.PASSWORD.REPEAT_ON_REGISTER);
         authService.installMessages(messages);
         Messages.use(messages);
         return messages;

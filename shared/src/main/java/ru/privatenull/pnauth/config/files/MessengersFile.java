@@ -5,6 +5,7 @@ import org.pnfolder.pnlibrary.api.config.ConfigSecret;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 
 /** Файл {@code messengers.yml}: привязка аккаунта к Telegram, VK и Discord и боты. */
 @ConfigComment({
@@ -110,6 +111,34 @@ public class MessengersFile {
 
         @ConfigComment("Фигура слева от карточек привязки, как при входе (какая — interface.steps.figure). false — без неё.")
         public boolean FIGURE = true;
+
+        /** Мессенджер, которого нет в настройке, отвязывается и в игре, и в боте. */
+        private boolean allows(String service, String place) {
+            List<String> places = UNLINK.places(service);
+            return places == null || places.stream().anyMatch(value -> value.trim().equalsIgnoreCase(place));
+        }
+
+        public boolean unlinkInGame(String service) {
+            return allows(service, "game");
+        }
+
+        public boolean unlinkInBot(String service) {
+            return allows(service, "bot");
+        }
+
+        /** Право на отвязку этого мессенджера в игре; пусто — не нужно. */
+        public String unlinkPermission(String service) {
+            return UNLINK_PERMISSION == null ? "" : UNLINK_PERMISSION.trim().replace("{service}", service);
+        }
+
+        public String bypassPermission() {
+            return BYPASS_PERMISSION == null ? "" : BYPASS_PERMISSION.trim();
+        }
+
+        public boolean requiresLink(String server) {
+            return server != null && REQUIRED_ON_SERVERS != null && REQUIRED_ON_SERVERS.stream()
+                .anyMatch(name -> name != null && name.trim().equalsIgnoreCase(server));
+        }
     }
 
     public static class Unlink {
@@ -121,6 +150,16 @@ public class MessengersFile {
 
         @ConfigComment("Discord: game, bot, оба или пусто.")
         public List<String> DISCORD = List.of("game", "bot");
+
+        /** Пустой список в настройке — нигде; {@code null} — мессенджер нам не знаком. */
+        List<String> places(String service) {
+            return switch (service.toLowerCase(Locale.ROOT)) {
+                case "telegram" -> TELEGRAM == null ? List.of() : TELEGRAM;
+                case "vk" -> VK == null ? List.of() : VK;
+                case "discord" -> DISCORD == null ? List.of() : DISCORD;
+                default -> null;
+            };
+        }
     }
 
     public static class Admins {

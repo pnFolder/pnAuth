@@ -1,11 +1,11 @@
 package ru.privatenull.pnauth.limbo.picolimbo;
 
+import ru.privatenull.pnauth.config.files.LimboFile;
 import com.sun.jna.Library;
 import com.sun.jna.Native;
 import com.sun.jna.Platform;
 import com.sun.jna.Pointer;
 import ru.privatenull.pnauth.config.settings.HttpSettings;
-import ru.privatenull.pnauth.config.settings.LimboSettings;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -35,14 +35,14 @@ final class PicoLimboLibrary {
     private PicoLimboLibrary() {
     }
 
-    static NativeApi load(Path dataDirectory, LimboSettings settings) throws Exception {
+    static NativeApi load(Path dataDirectory, LimboFile settings) throws Exception {
         String wrapperName = "pico_limbo_java_wrapper.jar";
         Path wrapper = dataDirectory.resolve(wrapperName);
         Files.createDirectories(dataDirectory);
         boolean wrapperChanged = Files.notExists(wrapper)
-            || (settings.autoDownload() && !sha256(wrapper).equalsIgnoreCase(settings.downloadSha256()));
+            || (settings.AUTO_DOWNLOAD && !sha256(wrapper).equalsIgnoreCase(settings.DOWNLOAD_SHA256));
         if (wrapperChanged) {
-            downloadAndVerify(wrapper, settings.downloadBaseUrl() + wrapperName, settings.downloadSha256());
+            downloadAndVerify(wrapper, settings.DOWNLOAD_BASE_URL + wrapperName, settings.DOWNLOAD_SHA256);
         }
         Path nativeLibrary = dataDirectory.resolve(nativeFileName());
         if (wrapperChanged || Files.notExists(nativeLibrary)) {

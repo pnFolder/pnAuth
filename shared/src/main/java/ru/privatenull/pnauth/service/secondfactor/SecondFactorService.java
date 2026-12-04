@@ -64,7 +64,7 @@ public class SecondFactorService {
             if (session == null || record == null || session.status() != AuthStatus.AUTHENTICATED) {
                 throw new IllegalStateException("Player is not authenticated");
             }
-            if (!state.features.totpEnabled()) {
+            if (!state.files.methods.TOTP.ENABLED) {
                 throw new IllegalStateException("TOTP is disabled");
             }
             if (record.totpSecret() != null && !record.totpSecret().isBlank()) {
@@ -81,9 +81,9 @@ public class SecondFactorService {
             TotpSetup setup = new TotpSetup(
                     secret,
                     state.totp.provisioningUri(issuer, record.realName(), secret),
-                    state.totp.generateRecoveryCodes(state.features.recoveryCodesAmount())
+                    state.totp.generateRecoveryCodes(state.files.methods.TOTP.RECOVERY_CODES)
             );
-            long expiresAt = state.clock.millis() + state.features.totpSetupLifetime().toMillis();
+            long expiresAt = state.clock.millis() + state.files.methods.TOTP.SETUP_TIME.toMillis();
             state.pendingTotpSetups.put(uniqueId, new PendingTotpSetup(session.generation(), setup, expiresAt));
             state.events.callEvent(new TotpSetupStartedEvent(uniqueId, record.realName()));
             return setup;

@@ -3,7 +3,6 @@ package ru.privatenull.pnauth.flow;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.pnfolder.pnlibrary.api.events.bus.EventScope;
-import ru.privatenull.pnauth.config.settings.SecurityAlertSettings;
 import ru.privatenull.pnauth.event.UserAuthenticatedEvent;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.storage.JdbcAuthRepository;
@@ -31,7 +30,7 @@ class LoginSecurityTest {
             List<Integer> alerts = new ArrayList<>();
             UUID id = UUID.randomUUID();
             try (LoginHistory history = new LoginHistory(authEvents(), null, repository, AuthMessages.load("ru"),
-                SecurityAlertSettings.DEFAULTS, (player, ip, count) -> alerts.add(count), Runnable::run, now::get,
+                (player, ip, count) -> alerts.add(count), Runnable::run, now::get,
                 Duration.ZERO)) {
                 // Две свои опечатки с того же IP: молчим и забываем.
                 history.record(id, "1.1.1.1", LoginHistory.Kind.PASSWORD);

@@ -1,13 +1,11 @@
 package ru.privatenull.pnauth.security.password;
 
+import ru.privatenull.pnauth.config.PnAuthYamlConfig;
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.privatenull.pnauth.api.AuthResult;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
-import ru.privatenull.pnauth.config.settings.HashSettings;
-import ru.privatenull.pnauth.config.settings.PasswordRules;
 import ru.privatenull.pnauth.event.AuthEvents;
 import ru.privatenull.pnauth.extension.DefaultAuthExtensionRegistry;
 import ru.privatenull.pnauth.security.totp.TotpKeyStore;
@@ -34,13 +32,31 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PasswordPolicyTest {
-    private static final PasswordRules LOCAL = new PasswordRules(true, true, List.of("PnCraft"), false,
-        PasswordRules.HIBP_URL, Duration.ofSeconds(1));
+    private static final SecurityFile.Password LOCAL = local();
+
+    private static SecurityFile.Password local() {
+        SecurityFile.Password rules = SecurityFile.plain().PASSWORD;
+        rules.FORBID_USERNAME = true;
+        rules.FORBID_COMMON = true;
+        rules.FORBIDDEN_WORDS = List.of("PnCraft");
+        return rules;
+    }
+
+    private static SecurityFile.Password leakCheck(String url, Duration timeout) {
+        SecurityFile.Password rules = SecurityFile.plain().PASSWORD;
+        rules.LEAKS.CHECK_ON_REGISTER = true;
+        rules.LEAKS.URL = url;
+        rules.LEAKS.FALLBACK_URL = "";
+        rules.LEAKS.TIMEOUT = timeout;
+        return rules;
+    }
 
     @Test
     void requiresDigitsAndLettersWhenConfigured() {
-        PasswordRules strict = new PasswordRules(false, false, List.of(), false, PasswordRules.HIBP_URL,
-            Duration.ofSeconds(1), true, 2, 3, 1, 0, false);
+        SecurityFile.Password strict = SecurityFile.plain().PASSWORD;
+        strict.FORBID_ONLY_DIGITS = true;
+        strict.MIN_DIGITS = 2;
+        strict.MIN_LETTERS = 3;
         assertEquals(AuthResult.PASSWORD_ONLY_DIGITS, PasswordPolicy.check(strict, "Alex", "20081999"));
         assertEquals(AuthResult.PASSWORD_NEEDS_DIGITS, PasswordPolicy.check(strict, "Alex", "garden7lamp"));
         assertEquals(AuthResult.PASSWORD_NEEDS_LETTERS, PasswordPolicy.check(strict, "Alex", "go-77-99"));
@@ -60,7 +76,7 @@ class PasswordPolicyTest {
         assertEquals(AuthResult.PASSWORD_TOO_COMMON, PasswordPolicy.check(LOCAL, "Alex", "ilovepncraft"));
         assertNull(PasswordPolicy.check(LOCAL, "Alex", "KotletaBoom42"));
         assertNull(PasswordPolicy.check(LOCAL, "Al", "Al-is-short-name-7"));
-        assertNull(PasswordPolicy.check(PasswordRules.OFF, "Alex", "alex"));
+        assertNull(PasswordPolicy.check(SecurityFile.plain().PASSWORD, "Alex", "alex"));
     }
 
     @Test
@@ -81,7 +97,7 @@ class PasswordPolicyTest {
         });
         server.start();
         try {
-            PasswordRules rules = new PasswordRules(false, false, List.of(), true,
+            SecurityFile.Password rules = leakCheck(
                 "http://127.0.0.1:" + server.getAddress().getPort() + "/range/", Duration.ofSeconds(2));
             assertEquals(AuthResult.PASSWORD_LEAKED, PasswordPolicy.check(rules, "Alex", leaked));
             assertNull(PasswordPolicy.check(rules, "Alex", "Another-Strong-77"));
@@ -91,15 +107,15 @@ class PasswordPolicyTest {
             server.stop(0);
         }
 
-        PasswordRules offline = new PasswordRules(false, false, List.of(), true, "http://127.0.0.1:1/range/",
-            Duration.ofMillis(500));
+        SecurityFile.Password offline = leakCheck("http://127.0.0.1:1/range/", Duration.ofMillis(500));
         assertNull(PasswordPolicy.check(offline, "Alex", leaked), "без ответа сайта пароль пропускается");
     }
 
     @Test
     void registrationAndPasswordChangeFollowTheRules(@TempDir Path dir) throws Exception {
-        AuthSettings settings = new AuthSettings(6, 64, 5, Duration.ofSeconds(60), "^[A-Za-z0-9_]{3,16}$",
-            HashSettings.defaults(), LOCAL);
+        SecurityFile settings = SecurityFile.plain();
+        settings.PASSWORD = LOCAL;
+        settings.PASSWORD.MIN_LENGTH = 6;
         ScheduledExecutorService executor = Executors.newScheduledThreadPool(2);
         UUID playerId = UUID.randomUUID();
         try (JdbcAuthRepository repository = new JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("p.db"), "", "");
@@ -107,7 +123,7 @@ class PasswordPolicyTest {
                  repository,
                  settings,
                  new TotpService(repository, TotpKeyStore.loadOrCreate(dir.resolve("totp.key"))),
-                 FeatureSettings.defaults(),
+                 PnAuthYamlConfig.plain(),
                  AuthEvents.authEvents(),
                  new DefaultAuthExtensionRegistry(),
                  executor)) {

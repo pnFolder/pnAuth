@@ -1,5 +1,8 @@
 package ru.privatenull.pnauth.hub;
 
+import ru.privatenull.pnauth.config.PnAuthYamlConfig;
+import ru.privatenull.pnauth.config.files.SecurityFile;
+import ru.privatenull.pnauth.config.files.NetworkFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.pnfolder.pnlibrary.api.plugin.PluginId;
@@ -8,9 +11,6 @@ import ru.privatenull.pnauth.api.AddonStorage;
 import ru.privatenull.pnauth.api.AuthClusterApi;
 import ru.privatenull.pnauth.cluster.AuthClusterCoordinator;
 import ru.privatenull.pnauth.cluster.transport.HubClusterTransport;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
-import ru.privatenull.pnauth.config.settings.ClusterSettings;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
 import ru.privatenull.pnauth.extension.DefaultAuthExtensionRegistry;
 import ru.privatenull.pnauth.hub.addon.HubAddon;
 import ru.privatenull.pnauth.hub.addon.HubAddonContext;
@@ -68,7 +68,7 @@ class HubMessengerIntegrationTest {
                      new HubCredentialService(
                              hubRepo,
                              new TotpService(hubRepo, TotpKeyStore.loadOrCreate(dir.resolve("hub.key"))),
-                             AuthSettings.defaults()
+                             SecurityFile.plain()
                      )
              )) {
             HubAddonManager addonManager = new HubAddonManager(dir.resolve("addons"), hubRepo, server);
@@ -99,9 +99,9 @@ class HubMessengerIntegrationTest {
             AuthRepository emptyRepo = emptyRepo();
             AuthService proxyAuth = new AuthService(
                     emptyRepo,
-                    AuthSettings.defaults(),
+                    SecurityFile.plain(),
                     new TotpService(emptyRepo, TotpKeyStore.loadOrCreate(dir.resolve("proxy.key"))),
-                    FeatureSettings.defaults(),
+                    PnAuthYamlConfig.plain(),
                     dispatcher.scope(PluginId.of("proxy-msg-test")),
                     new DefaultAuthExtensionRegistry(),
                     proxyExec
@@ -109,7 +109,7 @@ class HubMessengerIntegrationTest {
 
             try (addonManager;
                  proxyAuth;
-                 HubApiClient hubClient = new HubApiClient(new ClusterSettings.Hub(baseUrl, "proxy-1", secret, 2000));
+                 HubApiClient hubClient = new HubApiClient(new NetworkFile.HubAddress(baseUrl, "proxy-1", secret, 2000));
                  HubClusterTransport transport = new HubClusterTransport(hubClient, "proxy-1");
                  AuthClusterCoordinator coordinator = new AuthClusterCoordinator("proxy-1", proxyAuth, transport, dir.resolve("outbox"), proxyExec)) {
                 proxyAuth.installAddonDataAuthority(new HubCredentialAuthority(hubClient));

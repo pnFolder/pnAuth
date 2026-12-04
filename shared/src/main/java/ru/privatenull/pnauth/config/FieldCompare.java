@@ -1,0 +1,39 @@
+package ru.privatenull.pnauth.config;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.Objects;
+
+/** Сравнение разделов настроек по всем полям: нужно, чтобы заметить правку файла при {@code /auth reload}. */
+public final class FieldCompare {
+    private FieldCompare() {
+    }
+
+    public static boolean same(Object first, Object second) {
+        if (first == null || second == null || !section(first.getClass())) {
+            return Objects.equals(first, second);
+        }
+        for (Field field : first.getClass().getFields()) {
+            if (Modifier.isStatic(field.getModifiers())) {
+                continue;
+            }
+            try {
+                if (!same(field.get(first), field.get(second))) {
+                    return false;
+                }
+            } catch (IllegalAccessException error) {
+                throw new IllegalStateException(error);
+            }
+        }
+        return true;
+    }
+
+    /** Класс файла настроек или раздел внутри него. */
+    private static boolean section(Class<?> type) {
+        Class<?> outer = type;
+        while (outer.getDeclaringClass() != null) {
+            outer = outer.getDeclaringClass();
+        }
+        return !type.isEnum() && outer.getPackageName().equals(FieldCompare.class.getPackageName() + ".files");
+    }
+}

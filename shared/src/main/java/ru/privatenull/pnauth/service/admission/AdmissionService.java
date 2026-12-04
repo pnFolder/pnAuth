@@ -1,8 +1,8 @@
 package ru.privatenull.pnauth.service.admission;
 
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import ru.privatenull.pnauth.api.AccessBlocks;
 import ru.privatenull.pnauth.api.AdmissionDecision;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
 import ru.privatenull.pnauth.event.AdmissionEvaluatedEvent;
 import ru.privatenull.pnauth.event.PreAuthOperationEvent;
 import ru.privatenull.pnauth.extension.AuthOperation;
@@ -44,11 +44,11 @@ public class AdmissionService {
             if (!(policy instanceof AuthPolicyDecision.Allow)) {
                 return completed(username, ip, denied(AdmissionDecision.Reason.POLICY_DENIED));
             }
-            if (state.settings.names().checkOnJoin() && !state.settings.isUsernameValid(username)) {
+            if (state.settings.NICKNAME.CHECK_ON_JOIN && !state.settings.NICKNAME.matches(username)) {
                 return completed(username, ip, denied(AdmissionDecision.Reason.INVALID_NAME));
             }
             long wait = state.rejoin.remainingSeconds(username);
-            if (wait > 0 && !state.features.isExcludedIp(ip)) {
+            if (wait > 0 && !state.settings.ACCOUNTS_PER_IP.ignores(ip)) {
                 return completed(username, ip,
                     new AdmissionDecision(false, false, AdmissionDecision.Reason.REJOIN_DELAY, List.of(), wait));
             }
@@ -73,15 +73,15 @@ public class AdmissionService {
             String ip,
             int onlineAccountsFromIp
     ) {
-        FeatureSettings features = state.features;
-        boolean excluded = features.isExcludedIp(ip);
+        SecurityFile.AccountsPerIp perIp = state.settings.ACCOUNTS_PER_IP;
+        boolean excluded = perIp.ignores(ip);
         if (central != null) {
             return central.checkAdmission(
                     username,
                     ip,
                     onlineAccountsFromIp,
-                    features.maxOnlineAccountsPerIp(),
-                    features.maxRegisteredAccountsPerIp(),
+                    perIp.MAX_ONLINE,
+                    perIp.MAX_REGISTERED,
                     excluded
             ).toCompletableFuture();
         }
@@ -89,18 +89,18 @@ public class AdmissionService {
             if (state.bans.isBanned(ip)) {
                 return denied(AdmissionDecision.Reason.BANNED);
             }
-            if (!excluded && onlineAccountsFromIp >= features.maxOnlineAccountsPerIp()) {
+            if (!excluded && onlineAccountsFromIp >= perIp.MAX_ONLINE) {
                 return denied(AdmissionDecision.Reason.ONLINE_IP_LIMIT);
             }
             AuthRecord record = state.repository.findByUsername(Credentials.normalizeUsername(username)).orElse(null);
-            if (record == null && !excluded && registeredFrom(ip, features) >= features.maxRegisteredAccountsPerIp()) {
-                List<String> accounts = !features.multiAccounts().showAccountNames() ? List.of()
-                    : recentFrom(ip, features).stream()
+            if (record == null && !excluded && registeredFrom(ip, perIp) >= perIp.MAX_REGISTERED) {
+                List<String> accounts = !perIp.SHOW_NAMES ? List.of()
+                    : recentFrom(ip, perIp).stream()
                         .map(other -> other.realName() != null && !other.realName().isBlank() ? other.realName() : other.username())
                         .toList();
                 return new AdmissionDecision(false, false, AdmissionDecision.Reason.REGISTERED_IP_LIMIT, accounts);
             }
-            if (record != null && state.settings.names().originalCase() && record.realName() != null
+            if (record != null && state.settings.NICKNAME.REQUIRE_ORIGINAL_CASE && record.realName() != null
                 && !record.realName().isBlank() && !record.realName().equals(username)) {
                 return new AdmissionDecision(false, false, AdmissionDecision.Reason.WRONG_NAME_CASE,
                     List.of(record.realName()));
@@ -113,20 +113,20 @@ public class AdmissionService {
             if (locked > 0) {
                 return new AdmissionDecision(false, false, AdmissionDecision.Reason.LOCKED_OUT, List.of(), locked);
             }
-            boolean premium = record != null && record.premium() && features.premiumEnabled();
+            boolean premium = record != null && record.premium() && state.files.methods.PREMIUM.ENABLED;
             return new AdmissionDecision(true, premium, AdmissionDecision.Reason.ALLOWED);
         });
     }
 
     /** Сколько аккаунтов зарегистрировано с IP; при recent-days — только тех, кто заходил недавно. */
-    private long registeredFrom(String ip, FeatureSettings features) {
-        return features.multiAccounts().recentDays() == 0
+    private long registeredFrom(String ip, SecurityFile.AccountsPerIp perIp) {
+        return perIp.RECENT_DAYS == 0
             ? state.repository.countRegisteredIp(ip)
-            : recentFrom(ip, features).size();
+            : recentFrom(ip, perIp).size();
     }
 
-    private List<AuthRecord> recentFrom(String ip, FeatureSettings features) {
-        int days = features.multiAccounts().recentDays();
+    private List<AuthRecord> recentFrom(String ip, SecurityFile.AccountsPerIp perIp) {
+        int days = perIp.RECENT_DAYS;
         long since = days == 0 ? Long.MIN_VALUE : state.clock.millis() - days * 86_400_000L;
         return state.repository.findByIp(ip).stream()
             .filter(other -> ip.equals(other.registeredIp()))

@@ -1,7 +1,8 @@
 package ru.privatenull.pnauth.security.password;
 
+import ru.privatenull.pnauth.security.TestSecurity;
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import org.junit.jupiter.api.Test;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
 import ru.privatenull.pnauth.storage.PasswordHash;
 
 import java.time.Duration;
@@ -21,10 +22,11 @@ class PasswordHasherTest {
     @Test
     void supportsConfiguredPasswordAlgorithms() {
         for (HashAlgorithm algorithm : HashAlgorithm.values()) {
-            AuthSettings settings = new AuthSettings(
-                4, 64, 5, Duration.ofMinutes(1), 10_000,
-                "^[A-Za-z0-9_]{3,16}$", algorithm, 4, 1, 8_192, 1
-            );
+            SecurityFile settings = TestSecurity.of(4, 64, 5, Duration.ofMinutes(1), 10_000);
+            settings.HASHING.ALGORITHM = algorithm.name();
+            settings.HASHING.BCRYPT_COST = 4;
+            settings.HASHING.ARGON2.ITERATIONS = 1;
+            settings.HASHING.ARGON2.MEMORY_KB = 8_192;
             PasswordHash hash = PasswordHasher.hash("correct-password", settings);
             assertTrue(PasswordHasher.matches("correct-password", hash), algorithm.name());
             assertFalse(PasswordHasher.matches("wrong-password", hash), algorithm.name());
@@ -42,7 +44,7 @@ class PasswordHasherTest {
 
     @Test
     void marksLegacyHashesForUpgradeAfterTheyAreVerified() {
-        AuthSettings settings = new AuthSettings(4, 64, 5, Duration.ofMinutes(1), 10_000);
+        SecurityFile settings = TestSecurity.of(4, 64, 5, Duration.ofMinutes(1), 10_000);
         assertTrue(PasswordHasher.needsRehash(PasswordHash.legacy("SHA256", "hash"), settings));
         assertFalse(PasswordHasher.needsRehash(PasswordHasher.hash("password", settings), settings));
     }

@@ -1,7 +1,7 @@
 package ru.privatenull.pnauth.security.password;
 
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import org.junit.jupiter.api.Test;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
 import ru.privatenull.pnauth.storage.PasswordHash;
 
 import java.util.List;
@@ -15,7 +15,7 @@ class PasswordHasherQueueTest {
     void everyQueuedCheckStillGetsItsAnswer() {
         PasswordHasher.parallelism(1);
         try {
-            PasswordHash hash = PasswordHasher.hash("secret123", AuthSettings.defaults());
+            PasswordHash hash = PasswordHasher.hash("secret123", SecurityFile.plain());
             List<CompletableFuture<Boolean>> checks = IntStream.range(0, 8)
                 .mapToObj(i -> CompletableFuture.supplyAsync(() -> PasswordHasher.matches("secret123", hash))).toList();
             assertTrue(checks.stream().allMatch(CompletableFuture::join));

@@ -1,8 +1,8 @@
 package ru.privatenull.pnauth.config;
 
+import ru.privatenull.pnauth.config.files.MessengersFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import ru.privatenull.pnauth.config.settings.LinkSettings;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,7 +16,7 @@ class UnlinkRulesTest extends ConfigTestSupport {
     void eachMessengerHasItsOwnPlaces(@TempDir Path dir) throws Exception {
         Files.writeString(dir.resolve("messengers.yml"),
             "link:\n  unlink:\n    vk: [game]\n    discord: []\n  unlink-permission: 'pnauth.unlink.{service}'\n");
-        LinkSettings links = configuration(dir.resolve("config.yml")).load().links();
+        MessengersFile.Link links = configuration(dir.resolve("config.yml")).load().files().messengers.LINK;
         assertTrue(links.unlinkInGame("telegram") && links.unlinkInBot("telegram"));
         assertTrue(links.unlinkInGame("vk"));
         assertFalse(links.unlinkInBot("vk"));

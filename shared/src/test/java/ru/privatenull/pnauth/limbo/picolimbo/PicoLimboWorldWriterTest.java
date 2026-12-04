@@ -1,10 +1,10 @@
 package ru.privatenull.pnauth.limbo.picolimbo;
 
+import ru.privatenull.pnauth.config.files.LimboFile;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.privatenull.pnauth.config.settings.LimboForwarding;
-import ru.privatenull.pnauth.config.settings.LimboWorld;
 import ru.privatenull.pnauth.limbo.ForwardingDetector;
 
 import java.nio.file.Files;
@@ -23,7 +23,12 @@ class PicoLimboWorldWriterTest {
     void writesWorldAndKeepsForeignKeys() throws Exception {
         Path toml = dir.resolve("pico_limbo.toml");
         Files.writeString(toml, "welcome_message = 'hi'\nforwarding.method = 'NONE'\n[server_list]\nmax_players = 7\n");
-        LimboWorld world = new LimboWorld("NETHER", "missing.schem", 1, 2, 3, 90, 0, "creative", false, true, 4, "23000", true);
+        LimboFile.World world = new LimboFile.World();
+        world.DIMENSION = "NETHER";
+        world.SCHEMATIC = "missing.schem";
+        world.GAME_MODE = "creative";
+        world.VIEW_DISTANCE = 4;
+        world.TIME = "23000";
 
         String warning = PicoLimboWorldWriter.apply(toml, "127.0.0.1:1234", world,
             new LimboForwarding(LimboForwarding.Mode.MODERN, "s3cret", null), dir);
@@ -54,8 +59,9 @@ class PicoLimboWorldWriterTest {
 
     @Test
     void explainsWrongValues() {
-        assertThrows(IllegalArgumentException.class,
-            () -> new LimboWorld("moon", "", 0, 0, 0, 0, 0, "adventure", false, true, 2, "day", true));
+        LimboFile.World moon = new LimboFile.World();
+        moon.DIMENSION = "moon";
+        assertThrows(IllegalArgumentException.class, moon::check);
         assertThrows(IllegalArgumentException.class, () -> LimboForwarding.of("modern", "", null));
     }
 }

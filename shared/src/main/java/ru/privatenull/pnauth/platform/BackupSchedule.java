@@ -5,7 +5,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
-import ru.privatenull.pnauth.config.settings.BackupSettings;
+import ru.privatenull.pnauth.config.Config;
 import ru.privatenull.pnauth.storage.AuthBackupService;
 
 /** Копии базы по расписанию: на прокси и в Hub. */
@@ -19,14 +19,13 @@ public final class BackupSchedule {
      */
     public static AutoCloseable start(
         AuthBackupService backups,
-        BackupSettings settings,
         ScheduledExecutorService executor,
         PnLogger logger
     ) {
-        if (!settings.automatic()) {
+        if (!Config.DATABASE.BACKUP.ENABLED) {
             return null;
         }
-        long interval = settings.interval().toMillis();
+        long interval = Config.DATABASE.BACKUP.interval().toMillis();
         long delay = interval;
         try {
             List<AuthBackupService.Backup> existing = backups.list().join();
@@ -37,7 +36,7 @@ public final class BackupSchedule {
             delay = 60_000L;
         }
         ScheduledFuture<?> task = executor.scheduleAtFixedRate(() -> backups.create()
-            .thenCompose(backup -> backups.prune(settings.keep()).thenApply(removed -> backup))
+            .thenCompose(backup -> backups.prune(Config.DATABASE.BACKUP.keep()).thenApply(removed -> backup))
             .whenComplete((backup, error) -> {
                 if (error != null) {
                     logger.warning("Автокопия базы не удалась: " + error.getMessage());

@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.platform;
 
+import ru.privatenull.pnauth.config.Config;
+import ru.privatenull.pnauth.config.files.DatabaseFile;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Objects;
@@ -29,8 +31,8 @@ final class ClusterStartup {
     static HubApiClient hub(AuthConfig config, AuthService authService, Supplier<ScheduledExecutorService> background,
                             StartupResources resources) {
         HubApiClient hubClient = null;
-        if (config.cluster().mode() == ClusterMode.HUB) {
-            hubClient = resources.own(new HubApiClient(config.cluster().hub(), background.get()));
+        if (Config.NETWORK.CLUSTER.mode() == ClusterMode.HUB) {
+            hubClient = resources.own(new HubApiClient(Config.NETWORK.CLUSTER.HUB.address(), background.get()));
             HubCredentialAuthority authority = new HubCredentialAuthority(hubClient);
             authService.installCredentialAuthority(authority);
             authService.installSecondFactorAuthority(authority);
@@ -56,33 +58,34 @@ final class ClusterStartup {
 
         AuthClusterCoordinator clusterCoordinator;
         try {
-            ClusterTransport clusterTransport = switch (config.cluster().mode()) {
+            DatabaseFile.Address database = Config.DATABASE.address(dataFolder);
+            ClusterTransport clusterTransport = switch (Config.NETWORK.CLUSTER.mode()) {
                 case STANDALONE -> NoopClusterTransport.INSTANCE;
                 case SHARED_DATABASE -> new DatabaseClusterTransport(
-                    config.storage().url(),
-                    config.storage().username(),
-                    config.storage().password(),
-                    config.cluster().nodeId(),
+                    database.url(),
+                    database.username(),
+                    database.password(),
+                    Config.NETWORK.CLUSTER.nodeId(),
                     Duration.ofMillis(500),
                     background.get(),
                     logger.with("component", "cluster")
                 );
                 case REDIS -> new RedisClusterTransport(
-                    config.cluster().redis().uri(),
-                    config.cluster().redis().stream(),
-                    config.cluster().nodeId(),
+                    Config.NETWORK.CLUSTER.REDIS.uri(),
+                    Config.NETWORK.CLUSTER.REDIS.stream(),
+                    Config.NETWORK.CLUSTER.nodeId(),
                     background.get(),
                     logger.with("component", "cluster")
                 );
                 case HUB -> new HubClusterTransport(
                     Objects.requireNonNull(hubClient),
-                    config.cluster().nodeId(),
+                    Config.NETWORK.CLUSTER.nodeId(),
                     background.get(),
                     logger.with("component", "cluster")
                 );
             };
             clusterCoordinator = new AuthClusterCoordinator(
-                config.cluster().nodeId(),
+                Config.NETWORK.CLUSTER.nodeId(),
                 authService,
                 clusterTransport,
                 dataFolder.resolve("cluster-outbox"),

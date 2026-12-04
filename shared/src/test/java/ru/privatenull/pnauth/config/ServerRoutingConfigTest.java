@@ -16,7 +16,6 @@ import org.pnfolder.pnlibrary.spi.platform.PlatformIdentity;
 import org.pnfolder.pnlibrary.spi.platform.diagnostics.PlatformSnapshotProvider;
 import org.pnfolder.pnlibrary.spi.platform.logging.PlatformLogging;
 import org.pnfolder.pnlibrary.spi.platform.plugin.PlatformOwnership;
-import ru.privatenull.pnauth.config.settings.ProxySettings;
 import ru.privatenull.pnauth.config.settings.ServerTargetType;
 import ru.privatenull.pnauth.flow.ProxyAuthFlow;
 
@@ -42,10 +41,10 @@ class ServerRoutingConfigTest extends ConfigTestSupport {
 
         AuthConfig config = loadConfig(configFile);
 
-        assertEquals(List.of("auth"), config.proxy().authServers());
-        assertEquals(List.of("hub"), config.proxy().backendServers());
-        assertEquals(100, config.proxy().serverLimits().get("auth"));
-        assertEquals(200, config.proxy().serverLimits().get("hub"));
+        assertEquals(List.of("auth"), config.files().servers.authServers());
+        assertEquals(List.of("hub"), config.files().servers.backendServers());
+        assertEquals(100, config.files().servers.limits().get("auth"));
+        assertEquals(200, config.files().servers.limits().get("hub"));
 
         String generated = Files.readString(directory.resolve("servers.yml"));
         assertTrue(generated.contains("auth:"));
@@ -81,14 +80,14 @@ class ServerRoutingConfigTest extends ConfigTestSupport {
 
         AuthConfig config = loadConfig(configFile);
 
-        assertEquals(List.of("auth-1", "auth-2"), config.proxy().authServers());
-        assertEquals(List.of("lobby-1", "lobby-2"), config.proxy().backendServers());
-        assertEquals(80, config.proxy().serverLimits().get("auth-1"));
-        assertEquals(120, config.proxy().serverLimits().get("auth-2"));
-        assertEquals(200, config.proxy().serverLimits().get("lobby-1"));
-        assertEquals(250, config.proxy().serverLimits().get("lobby-2"));
-        assertTrue(config.proxy().isAuthServer("AUTH-2"));
-        assertTrue(config.proxy().isBackendServer("Lobby-2"));
+        assertEquals(List.of("auth-1", "auth-2"), config.files().servers.authServers());
+        assertEquals(List.of("lobby-1", "lobby-2"), config.files().servers.backendServers());
+        assertEquals(80, config.files().servers.limits().get("auth-1"));
+        assertEquals(120, config.files().servers.limits().get("auth-2"));
+        assertEquals(200, config.files().servers.limits().get("lobby-1"));
+        assertEquals(250, config.files().servers.limits().get("lobby-2"));
+        assertTrue(config.files().servers.isAuthServer("AUTH-2"));
+        assertTrue(config.files().servers.isBackendServer("Lobby-2"));
         String synced = Files.readString(directory.resolve("servers.yml"));
         assertTrue(synced.contains("auth-1"));
         assertTrue(synced.contains("lobby-2"));
@@ -121,12 +120,12 @@ class ServerRoutingConfigTest extends ConfigTestSupport {
 
         AuthConfig config = loadConfig(configFile);
 
-        assertEquals(List.of("auth-a", "auth-b"), config.proxy().authServers());
-        assertEquals(List.of("lobby-a", "lobby-b"), config.proxy().backendServers());
-        assertEquals(75, config.proxy().serverLimits().get("auth-a"));
-        assertEquals(150, config.proxy().serverLimits().get("auth-b"));
-        assertEquals(150, config.proxy().serverLimits().get("lobby-a"));
-        assertEquals(300, config.proxy().serverLimits().get("lobby-b"));
+        assertEquals(List.of("auth-a", "auth-b"), config.files().servers.authServers());
+        assertEquals(List.of("lobby-a", "lobby-b"), config.files().servers.backendServers());
+        assertEquals(75, config.files().servers.limits().get("auth-a"));
+        assertEquals(150, config.files().servers.limits().get("auth-b"));
+        assertEquals(150, config.files().servers.limits().get("lobby-a"));
+        assertEquals(300, config.files().servers.limits().get("lobby-b"));
 
         String migrated = Files.readString(directory.resolve("servers.yml"));
         assertFalse(migrated.contains("auth-server:"));
@@ -159,9 +158,9 @@ class ServerRoutingConfigTest extends ConfigTestSupport {
 
         AuthConfig config = loadConfig(configFile);
 
-        assertEquals(ServerTargetType.LIMBO, config.proxy().serverType("auth"));
-        assertEquals(ServerTargetType.SERVER, config.proxy().serverType("auth-2"));
-        assertEquals(ServerTargetType.SERVER, config.proxy().serverType("lobby"));
+        assertEquals(ServerTargetType.LIMBO, config.files().servers.serverType("auth", config.files().limbo));
+        assertEquals(ServerTargetType.SERVER, config.files().servers.serverType("auth-2", config.files().limbo));
+        assertEquals(ServerTargetType.SERVER, config.files().servers.serverType("lobby", config.files().limbo));
     }
 
     @Test
@@ -186,8 +185,8 @@ class ServerRoutingConfigTest extends ConfigTestSupport {
 
         AuthConfig config = loadConfig(configFile);
 
-        assertEquals(ServerTargetType.LIMBO, config.proxy().serverType("auth"));
-        assertEquals(ServerTargetType.SERVER, config.proxy().serverType("lobby"));
+        assertEquals(ServerTargetType.LIMBO, config.files().servers.serverType("auth", config.files().limbo));
+        assertEquals(ServerTargetType.SERVER, config.files().servers.serverType("lobby", config.files().limbo));
         String synced = Files.readString(directory.resolve("servers.yml"));
         assertTrue(synced.contains("type: LIMBO"));
         assertTrue(synced.contains("type: SERVER"));
@@ -379,14 +378,6 @@ class ServerRoutingConfigTest extends ConfigTestSupport {
             new Class<?>[]{type},
             (proxy, method, args) -> null
         );
-    }
-
-    @Test
-    void keepsLegacyProxySettingsConstructorForInternalCompatibility() {
-        ProxySettings settings = new ProxySettings(true, "auth", "hub", Map.of());
-
-        assertEquals(List.of("auth"), settings.authServers());
-        assertEquals(List.of("hub"), settings.backendServers());
     }
 
     private static String readString(Path path) {

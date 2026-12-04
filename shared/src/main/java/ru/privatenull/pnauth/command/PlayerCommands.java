@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.command;
 
+import ru.privatenull.pnauth.config.PnAuthYamlConfig;
 import static ru.privatenull.pnauth.command.CommandSupport.normalize;
 import static ru.privatenull.pnauth.command.CommandSupport.completed;
 import java.util.List;
@@ -13,7 +14,6 @@ import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.api.DialogPreference;
 import ru.privatenull.pnauth.api.TotpSetup;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
 import ru.privatenull.pnauth.extension.AuthOperationRejectedException;
 import ru.privatenull.pnauth.flow.AuthDeadlines;
 import ru.privatenull.pnauth.message.AuthMessages;
@@ -24,16 +24,16 @@ final class PlayerCommands {
     private final CommandSupport support;
     private final AuthApi api;
     private final AuthMessages messages;
-    private final FeatureSettings features;
+    private final PnAuthYamlConfig files;
     private final LinkCommand links;
     private final SecurityCommand securityCommand;
     private volatile Predicate<UUID> passwordGate = id -> true;
 
-    PlayerCommands(CommandSupport support, FeatureSettings features, LinkCommand links, SecurityCommand securityCommand) {
+    PlayerCommands(CommandSupport support, PnAuthYamlConfig files, LinkCommand links, SecurityCommand securityCommand) {
         this.support = support;
         this.api = support.api;
         this.messages = support.messages;
-        this.features = features;
+        this.files = files;
         this.links = links;
         this.securityCommand = securityCommand;
     }
@@ -54,17 +54,17 @@ final class PlayerCommands {
         CompletionStage<AuthResult> operation;
         switch (command) {
             case "register", "reg" -> {
-                int expectedArguments = features.repeatPasswordWhenRegister() ? 2 : 1;
+                int expectedArguments = files.security.PASSWORD.REPEAT_ON_REGISTER ? 2 : 1;
                 if (args.size() != expectedArguments) {
                     return completed(
-                        (features.repeatPasswordWhenRegister() ? Messages.USAGE.REGISTER : Messages.USAGE.REGISTER_SINGLE).text()
+                        (files.security.PASSWORD.REPEAT_ON_REGISTER ? Messages.USAGE.REGISTER : Messages.USAGE.REGISTER_SINGLE).text()
                     );
                 }
                 operation = api.register(
                     uniqueId,
                     username,
                     args.get(0),
-                    features.repeatPasswordWhenRegister() ? args.get(1) : args.get(0)
+                    files.security.PASSWORD.REPEAT_ON_REGISTER ? args.get(1) : args.get(0)
                 );
             }
             case "login", "l" -> {
@@ -122,7 +122,7 @@ final class PlayerCommands {
                         return completed(Messages.USAGE.TOTP.text());
                     }
                     String password = args.get(1);
-                    return api.beginTotpSetup(uniqueId, password, features.totpIssuer())
+                    return api.beginTotpSetup(uniqueId, password, files.methods.TOTP.ISSUER)
                         .thenApply(this::totpSetupMessages)
                         .exceptionally(error -> {
                             Throwable cause = (error instanceof CompletionException) ? error.getCause() : error;

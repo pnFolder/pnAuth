@@ -1,8 +1,8 @@
 package ru.privatenull.pnauth.config;
 
+import ru.privatenull.pnauth.config.files.LimboFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import ru.privatenull.pnauth.config.settings.LimboSettings;
 import ru.privatenull.pnauth.display.model.BossBarColor;
 import ru.privatenull.pnauth.display.model.BossBarOverlay;
 import ru.privatenull.pnauth.message.MessageFormat;
@@ -77,13 +77,13 @@ class AuthConfigTest extends ConfigTestSupport {
         AuthConfig config = loadConfig(directory.resolve("config.yml"));
 
         assertEquals("ru", config.locale());
-        assertTrue(config.storage().url().endsWith("auth.db"));
-        assertTrue(config.security().isUsernameValid("Player_123"));
-        assertFalse(config.security().isUsernameValid("bad name"));
-        assertFalse(config.security().isPasswordValid("1234567"));
-        assertTrue(config.proxy().requireServerAuth());
-        assertTrue(config.security().passwordRules().forbidCommon());
-        assertFalse(config.features().dialogs().reopenOnFailure());
+        assertTrue(config.files().database.address(directory).url().endsWith("auth.db"));
+        assertTrue(config.security().NICKNAME.matches("Player_123"));
+        assertFalse(config.security().NICKNAME.matches("bad name"));
+        assertFalse(config.security().PASSWORD.isValid("1234567"));
+        assertTrue(config.files().servers.REQUIRE_AUTH_BEFORE_SERVER);
+        assertTrue(config.security().PASSWORD.FORBID_COMMON);
+        assertFalse(config.files().main.INTERFACE.DIALOGS.REOPEN_ON_FAILURE);
         assertEquals(MessageFormat.MINI_MESSAGE, config.messageFormat());
 
         Set<String> top;
@@ -116,7 +116,7 @@ class AuthConfigTest extends ConfigTestSupport {
     void numberWithoutUnitIsSeconds(@TempDir Path directory) throws Exception {
         Files.writeString(directory.resolve("login-methods.yml"), "totp:\n  lockout: 90\n");
         AuthConfig config = loadConfig(directory.resolve("config.yml"));
-        assertEquals(90, config.features().totpLockoutDuration().toSeconds());
+        assertEquals(90, config.files().methods.TOTP.LOCKOUT.toSeconds());
     }
 
     @Test
@@ -191,17 +191,17 @@ class AuthConfigTest extends ConfigTestSupport {
         AuthConfig loaded = manager.load();
 
         assertEquals("en", loaded.locale());
-        assertTrue(loaded.storage().url().endsWith("old.db"), loaded.storage().url());
-        assertFalse(loaded.security().isPasswordValid("123456789"));
-        assertTrue(loaded.security().isPasswordValid("1234567890"));
-        assertEquals(List.of("custom-auth"), loaded.proxy().authServers());
-        assertEquals(List.of("custom-hub"), loaded.proxy().backendServers());
-        assertFalse(loaded.features().totpEnabled());
-        assertEquals(420L, loaded.features().totpSetupLifetime().toSeconds());
-        assertTrue(loaded.features().reminderInterval().isZero());
-        assertTrue(loaded.security().isUsernameValid("player_42"));
-        assertTrue(loaded.features().actionBarEnabled());
-        assertFalse(loaded.access().blockHorizontalMovement());
+        assertTrue(loaded.files().database.address(configFile.getParent()).url().endsWith("old.db"), loaded.files().database.address(configFile.getParent()).url());
+        assertFalse(loaded.security().PASSWORD.isValid("123456789"));
+        assertTrue(loaded.security().PASSWORD.isValid("1234567890"));
+        assertEquals(List.of("custom-auth"), loaded.files().servers.authServers());
+        assertEquals(List.of("custom-hub"), loaded.files().servers.backendServers());
+        assertFalse(loaded.files().methods.TOTP.ENABLED);
+        assertEquals(420L, loaded.files().methods.TOTP.SETUP_TIME.toSeconds());
+        assertTrue(loaded.files().main.LOGIN.REMIND_EVERY.isZero());
+        assertTrue(loaded.security().NICKNAME.matches("player_42"));
+        assertTrue(loaded.files().main.INTERFACE.ACTIONBAR);
+        assertFalse(loaded.files().main.BEFORE_LOGIN.BLOCK_MOVEMENT);
 
         String main = Files.readString(configFile);
         assertFalse(main.contains("config-version") || main.contains("database:") || main.contains("security:"), main);
@@ -239,7 +239,7 @@ class AuthConfigTest extends ConfigTestSupport {
                   host: db.example.test
                   database: pnauth
                 """);
-        String mysql = loadConfig(configFile).storage().url();
+        String mysql = loadConfig(configFile).files().database.address(configFile.getParent()).url();
         assertTrue(mysql.contains("sslMode=VERIFY_IDENTITY") && mysql.contains(":3306/"), mysql);
 
         Files.writeString(database, """
@@ -248,7 +248,7 @@ class AuthConfigTest extends ConfigTestSupport {
                   host: db.example.test
                   database: pnauth
                 """);
-        String postgresUrl = loadConfig(configFile).storage().url();
+        String postgresUrl = loadConfig(configFile).files().database.address(configFile.getParent()).url();
         assertTrue(postgresUrl.contains("sslmode=verify-full") && postgresUrl.contains(":5432/"), postgresUrl);
         assertFalse(postgresUrl.contains("serverTimezone"));
     }
@@ -262,8 +262,8 @@ class AuthConfigTest extends ConfigTestSupport {
 
         AuthConfig config = loadConfig(directory.resolve("config.yml"));
 
-        assertEquals(LimboSettings.OFFICIAL_DOWNLOAD_BASE_URL, config.limbo().downloadBaseUrl());
-        assertEquals(LimboSettings.OFFICIAL_DOWNLOAD_SHA256, config.limbo().downloadSha256());
+        assertEquals(LimboFile.OFFICIAL_DOWNLOAD_BASE_URL, config.files().limbo.DOWNLOAD_BASE_URL);
+        assertEquals(LimboFile.OFFICIAL_DOWNLOAD_SHA256, config.files().limbo.DOWNLOAD_SHA256);
     }
 
     @Test
@@ -271,10 +271,10 @@ class AuthConfigTest extends ConfigTestSupport {
         Path defaultsDir = directory.resolve("defaults");
         Files.createDirectories(defaultsDir);
         AuthConfig defaults = loadConfig(defaultsDir.resolve("config.yml"));
-        assertFalse(defaults.features().bossBar().enabled());
-        assertEquals(BossBarColor.GREEN, defaults.features().bossBar().color());
-        assertEquals(BossBarOverlay.PROGRESS, defaults.features().bossBar().overlay());
-        assertTrue(defaults.features().bossBar().dynamicColor());
+        assertFalse(defaults.files().main.INTERFACE.BOSSBAR.ENABLED);
+        assertEquals(BossBarColor.GREEN, defaults.files().main.INTERFACE.BOSSBAR.color());
+        assertEquals(BossBarOverlay.PROGRESS, defaults.files().main.INTERFACE.BOSSBAR.overlay());
+        assertTrue(defaults.files().main.INTERFACE.BOSSBAR.DYNAMIC_COLOR);
 
         Path customDir = directory.resolve("custom");
         Files.createDirectories(customDir);
@@ -288,10 +288,10 @@ class AuthConfigTest extends ConfigTestSupport {
                 dynamic-color: false
             """);
         AuthConfig custom = loadConfig(customFile);
-        assertTrue(custom.features().bossBar().enabled());
-        assertEquals(BossBarColor.RED, custom.features().bossBar().color());
-        assertEquals(BossBarOverlay.NOTCHED_10, custom.features().bossBar().overlay());
-        assertFalse(custom.features().bossBar().dynamicColor());
+        assertTrue(custom.files().main.INTERFACE.BOSSBAR.ENABLED);
+        assertEquals(BossBarColor.RED, custom.files().main.INTERFACE.BOSSBAR.color());
+        assertEquals(BossBarOverlay.NOTCHED_10, custom.files().main.INTERFACE.BOSSBAR.overlay());
+        assertFalse(custom.files().main.INTERFACE.BOSSBAR.DYNAMIC_COLOR);
     }
 
     @Test

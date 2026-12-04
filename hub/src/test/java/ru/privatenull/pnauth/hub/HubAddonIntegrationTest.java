@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.hub;
 
+import ru.privatenull.pnauth.config.files.SecurityFile;
+import ru.privatenull.pnauth.config.files.NetworkFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
@@ -8,8 +10,6 @@ import ru.privatenull.pnauth.api.AddonStorage;
 import ru.privatenull.pnauth.api.AuthClusterApi;
 import ru.privatenull.pnauth.cluster.ClusterEvent;
 import ru.privatenull.pnauth.cluster.transport.HubClusterTransport;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
-import ru.privatenull.pnauth.config.settings.ClusterSettings;
 import ru.privatenull.pnauth.hub.addon.HubAccountInfo;
 import ru.privatenull.pnauth.hub.addon.HubAddon;
 import ru.privatenull.pnauth.hub.addon.HubAddonContext;
@@ -73,7 +73,7 @@ class HubAddonIntegrationTest {
                      new HubCredentialService(
                              repository,
                              new TotpService(repository, TotpKeyStore.loadOrCreate(dir.resolve("totp.key"))),
-                             AuthSettings.defaults()
+                             SecurityFile.plain()
                      )
              )) {
             repository.create(new AuthRecord(playerId, "steve", new PasswordHash("s", "h", 10), 1000L, null));
@@ -122,8 +122,8 @@ class HubAddonIntegrationTest {
             server.start();
 
             try (addonManager;
-                 HubApiClient clientA = new HubApiClient(new ClusterSettings.Hub("http://127.0.0.1:" + server.port(), "proxy-a", secretA, 2000));
-                 HubApiClient clientB = new HubApiClient(new ClusterSettings.Hub("http://127.0.0.1:" + server.port(), "proxy-b", secretB, 2000));
+                 HubApiClient clientA = new HubApiClient(new NetworkFile.HubAddress("http://127.0.0.1:" + server.port(), "proxy-a", secretA, 2000));
+                 HubApiClient clientB = new HubApiClient(new NetworkFile.HubAddress("http://127.0.0.1:" + server.port(), "proxy-b", secretB, 2000));
                  HubClusterTransport transportA = new HubClusterTransport(clientA, "proxy-a");
                  HubClusterTransport transportB = new HubClusterTransport(clientB, "proxy-b")) {
                 new HubCredentialAuthority(clientA)

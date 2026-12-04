@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.verification.telegram;
 
+import ru.privatenull.pnauth.config.PnAuthYamlConfig;
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -10,11 +12,10 @@ import org.junit.jupiter.api.io.TempDir;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.api.AuthStatus;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
 import ru.privatenull.pnauth.event.AuthEvents;
 import ru.privatenull.pnauth.extension.DefaultAuthExtensionRegistry;
 import ru.privatenull.pnauth.message.AuthMessages;
+import ru.privatenull.pnauth.message.Messages;
 import ru.privatenull.pnauth.message.MessageFormat;
 import ru.privatenull.pnauth.security.totp.TotpKeyStore;
 import ru.privatenull.pnauth.security.totp.TotpService;
@@ -66,6 +67,8 @@ class TelegramBotTest {
 
     @Test
     void linksByCodeAndConfirmsLoginWithButton(@TempDir Path dir) throws Exception {
+        // Игровые карточки берут действующие тексты: тест не должен ждать, что их загрузил кто-то до него.
+        Messages.use(AuthMessages.load("ru"));
         HttpServer server = fakeTelegram();
         ScheduledExecutorService executor = Executors.newScheduledThreadPool(4);
         List<String> inGame = new CopyOnWriteArrayList<>();
@@ -73,9 +76,9 @@ class TelegramBotTest {
         try (JdbcAuthRepository repository = new JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("tg.db"), "", "");
              AuthService service = new AuthService(
                  repository,
-                 AuthSettings.defaults(),
+                 SecurityFile.plain(),
                  new TotpService(repository, TotpKeyStore.loadOrCreate(dir.resolve("totp.key"))),
-                 FeatureSettings.defaults(),
+                 PnAuthYamlConfig.plain(),
                  AuthEvents.authEvents(),
                  new DefaultAuthExtensionRegistry(),
                  executor)) {

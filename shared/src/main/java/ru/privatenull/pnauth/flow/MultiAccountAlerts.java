@@ -1,13 +1,13 @@
 package ru.privatenull.pnauth.flow;
 
+import ru.privatenull.pnauth.config.files.SecurityFile;
+import ru.privatenull.pnauth.config.PnAuthYamlConfig;
 import org.pnfolder.pnlibrary.api.audience.AudienceExtensions;
 import org.pnfolder.pnlibrary.api.events.bus.EventScope;
 import org.pnfolder.pnlibrary.api.events.listener.EventSubscription;
 import org.pnfolder.pnlibrary.api.network.NetworkPlayer;
 import org.pnfolder.pnlibrary.api.network.NetworkProxy;
 import ru.privatenull.pnauth.api.AdmissionDecision;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
-import ru.privatenull.pnauth.config.settings.MultiAccountSettings;
 import ru.privatenull.pnauth.event.AdmissionEvaluatedEvent;
 import ru.privatenull.pnauth.event.UserRegisteredEvent;
 import ru.privatenull.pnauth.message.AuthMessages;
@@ -40,7 +40,7 @@ public final class MultiAccountAlerts implements AutoCloseable {
     private final NetworkProxy proxy;
     private final AccountDirectory repository;
     private final AuthMessages messages;
-    private final FeatureSettings features;
+    private final PnAuthYamlConfig files;
     private final Executor executor;
     private final Consumer<String> console;
     private final LongSupplier clock;
@@ -52,11 +52,11 @@ public final class MultiAccountAlerts implements AutoCloseable {
         NetworkProxy proxy,
         AccountDirectory repository,
         AuthMessages messages,
-        FeatureSettings features,
+        PnAuthYamlConfig files,
         Executor executor,
         Consumer<String> console
     ) {
-        this(events, proxy, repository, messages, features, executor, console, System::currentTimeMillis);
+        this(events, proxy, repository, messages, files, executor, console, System::currentTimeMillis);
     }
 
     MultiAccountAlerts(
@@ -64,7 +64,7 @@ public final class MultiAccountAlerts implements AutoCloseable {
         NetworkProxy proxy,
         AccountDirectory repository,
         AuthMessages messages,
-        FeatureSettings features,
+        PnAuthYamlConfig files,
         Executor executor,
         Consumer<String> console,
         LongSupplier clock
@@ -72,7 +72,7 @@ public final class MultiAccountAlerts implements AutoCloseable {
         this.proxy = proxy;
         this.repository = repository;
         this.messages = messages;
-        this.features = features;
+        this.files = files;
         this.executor = executor;
         this.console = console;
         this.clock = clock;
@@ -114,15 +114,15 @@ public final class MultiAccountAlerts implements AutoCloseable {
     }
 
     void registered(UUID uniqueId, String username, String ip) {
-        MultiAccountSettings settings = features.multiAccounts();
-        if (!settings.notifyAdmins() || !settings.notifyOnRegister() || ip == null || ip.isBlank() || features.isExcludedIp(ip)) {
+        SecurityFile.AccountsPerIp settings = files.security.ACCOUNTS_PER_IP;
+        if (!settings.ALERTS.ENABLED || !settings.ALERTS.ON_REGISTER || ip == null || ip.isBlank() || settings.ignores(ip)) {
             return;
         }
         List<AuthRecord> others = repository.findByIp(ip).stream()
             .filter(record -> !record.uniqueId().equals(uniqueId))
             .toList();
         int total = others.size() + 1;
-        if (others.isEmpty() || total < settings.notifyFrom()) {
+        if (others.isEmpty() || total < settings.ALERTS.FROM) {
             return;
         }
         send("admin.alts.registered", Map.of(
@@ -133,7 +133,7 @@ public final class MultiAccountAlerts implements AutoCloseable {
     }
 
     void blocked(String username, String ip, List<String> accounts) {
-        if (!features.multiAccounts().notifyAdmins() || !features.multiAccounts().notifyOnRefused() || ip == null || ip.isBlank()) {
+        if (!files.security.ACCOUNTS_PER_IP.ALERTS.ENABLED || !files.security.ACCOUNTS_PER_IP.ALERTS.ON_REFUSED || ip == null || ip.isBlank()) {
             return;
         }
         long now = clock.getAsLong();

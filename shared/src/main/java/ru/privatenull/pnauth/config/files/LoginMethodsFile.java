@@ -1,5 +1,12 @@
 package ru.privatenull.pnauth.config.files;
 
+import java.util.Locale;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import ru.privatenull.pnauth.config.FieldCompare;
+import ru.privatenull.pnauth.config.AuthConfig;
+import ru.privatenull.pnauth.security.CaptchaImage;
+import ru.privatenull.pnauth.security.IpRanges;
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
 
 import java.time.Duration;
@@ -28,7 +35,59 @@ public class LoginMethodsFile {
     @ConfigComment("Капча до пароля: проверить, что зашёл человек.")
     public Captcha CAPTCHA = new Captcha();
 
+    /** Приводит значения к допустимым и отклоняет то, с чем работать нельзя. */
+    public void check() {
+        SESSION = SESSION == null ? new Session() : SESSION;
+        PREMIUM = PREMIUM == null ? new Premium() : PREMIUM;
+        TOTP = TOTP == null ? new Totp() : TOTP;
+        CAPTCHA = CAPTCHA == null ? new Captcha() : CAPTCHA;
+        SESSION.check();
+        TOTP.check();
+        CAPTCHA.check();
+    }
+
+    public boolean sameAs(LoginMethodsFile other) {
+        return other != null && FieldCompare.same(this, other);
+    }
+
+    private static Duration time(Duration value, String key) {
+        if (value == null) {
+            return Duration.ZERO;
+        }
+        if (value.isNegative()) {
+            throw new IllegalArgumentException("login-methods.yml → " + key + " не может быть отрицательным");
+        }
+        return value;
+    }
+
+    private static List<String> words(List<String> values) {
+        return values == null ? List.of() : values.stream().map(value -> value.trim().toLowerCase(Locale.ROOT)).distinct().toList();
+    }
+
+    private static List<String> known(String key, List<String> values, List<String> allowed) {
+        List<String> result = words(values);
+        if (result.isEmpty() || !allowed.containsAll(result)) {
+            throw new IllegalArgumentException("login-methods.yml → captcha." + key + ": " + result + ", можно " + allowed);
+        }
+        return result;
+    }
+
     public static class Session {
+        public void check() {
+            LIFETIME = time(LIFETIME, "session.lifetime");
+            IGNORE_IPS = IGNORE_IPS == null ? List.of() : List.copyOf(IGNORE_IPS);
+            CLIENT = CLIENT == null ? new Client() : CLIENT;
+            CLIENT.ALLOWED_DIFFERENCES = Math.max(0, CLIENT.ALLOWED_DIFFERENCES);
+            if (CLIENT.WAIT == null || CLIENT.WAIT.compareTo(Duration.ofSeconds(1)) < 0) {
+                CLIENT.WAIT = Duration.ofSeconds(1);
+            }
+        }
+
+        /** Можно ли восстановить сессию для входа с этого IP (не из списка ignore-ips). */
+        public boolean allowedFrom(String ip) {
+            return !IpRanges.matches(IGNORE_IPS, ip);
+        }
+
         @ConfigComment("Включить вход без пароля по IP.")
         public boolean ENABLED = false;
 
@@ -47,6 +106,26 @@ public class LoginMethodsFile {
     }
 
     public static class Client {
+        /** Какие признаки сравнивать; пусто — проверка выключена. */
+        public Set<String> traits() {
+            Set<String> traits = new LinkedHashSet<>();
+            if (!ENABLED) {
+                return traits;
+            }
+            if (VERSION) traits.add("version");
+            if (BRAND) traits.add("brand");
+            if (LANGUAGE) traits.add("language");
+            if (VIEW_DISTANCE) traits.add("view-distance");
+            if (MAIN_HAND) traits.add("main-hand");
+            if (SKIN_PARTS) traits.add("skin-parts");
+            if (ADDRESS) traits.add("address");
+            return traits;
+        }
+
+        public boolean active() {
+            return !traits().isEmpty();
+        }
+
         @ConfigComment("Сравнивать клиента.")
         public boolean ENABLED = true;
 
@@ -87,6 +166,15 @@ public class LoginMethodsFile {
     }
 
     public static class Totp {
+        public void check() {
+            LOCKOUT = time(LOCKOUT, "totp.lockout");
+            SETUP_TIME = time(SETUP_TIME, "totp.setup-time");
+            if (MAX_ATTEMPTS < 1 || RECOVERY_CODES < 1 || SETUP_TIME.isZero() || ISSUER == null || ISSUER.isBlank()) {
+                throw new IllegalArgumentException(
+                    "login-methods.yml → totp: max-attempts, recovery-codes и setup-time больше 0, issuer не пуст");
+            }
+        }
+
         @ConfigComment("Разрешить 2FA.")
         public boolean ENABLED = true;
 
@@ -107,6 +195,22 @@ public class LoginMethodsFile {
     }
 
     public static class Captcha {
+        public static final List<String> ALL_MODES = List.of("map", "chat");
+
+        public void check() {
+            ANSWER_TIME = time(ANSWER_TIME, "captcha.answer-time");
+            if (ANSWER_TIME.isZero()) {
+                throw new IllegalArgumentException("login-methods.yml → captcha.answer-time должен быть больше 0");
+            }
+            MODES = known("modes", MODES, ALL_MODES);
+            PROTECTION = PROTECTION == null ? new Protection() : PROTECTION;
+            MAP = MAP == null ? new MapCaptcha() : MAP;
+            CHAT = CHAT == null ? new ChatCaptcha() : CHAT;
+            PROTECTION.check();
+            MAP.check();
+            CHAT.check();
+        }
+
         @ConfigComment("Показывать капчу.")
         public boolean ENABLED = false;
 
@@ -130,6 +234,28 @@ public class LoginMethodsFile {
     }
 
     public static class Protection {
+        public void check() {
+            BLOCK_TIMES = BLOCK_TIMES == null ? List.of() : List.copyOf(BLOCK_TIMES);
+            IGNORE_IPS = IGNORE_IPS == null ? List.of() : List.copyOf(IGNORE_IPS);
+            WINDOW = time(WINDOW, "captcha.protection.window");
+            FORGET_AFTER = time(FORGET_AFTER, "captcha.protection.forget-after");
+            if (MAX_FAILURES < 1 || FREE_REROLLS < 0 || BLOCK_TIMES.isEmpty() || WINDOW.isZero()
+                || blockTimes().stream().anyMatch(block -> block.isNegative() || block.isZero())) {
+                throw new IllegalArgumentException("login-methods.yml → captcha.protection: неверные значения");
+            }
+        }
+
+        public List<Duration> blockTimes() {
+            return BLOCK_TIMES.stream().map(value -> {
+                try {
+                    return AuthConfig.parseDuration(value);
+                } catch (RuntimeException error) {
+                    throw new IllegalArgumentException("login-methods.yml → captcha.protection.block-times: не понял время '"
+                        + value + "'. Пишите так: 30s, 5m, 2h.", error);
+                }
+            }).toList();
+        }
+
         @ConfigComment("Блокировать за ошибки в капче.")
         public boolean ENABLED = true;
 
@@ -153,6 +279,26 @@ public class LoginMethodsFile {
     }
 
     public static class MapCaptcha {
+        public static final List<String> ALL_TASKS = List.of("code", "math");
+
+        public void check() {
+            TASKS = known("map.tasks", TASKS, ALL_TASKS);
+            EFFECTS = words(EFFECTS);
+            ALPHABET = ALPHABET == null ? "" : ALPHABET.trim().toUpperCase(Locale.ROOT);
+            if (!CaptchaImage.EFFECTS.containsAll(EFFECTS)) {
+                throw new IllegalArgumentException("login-methods.yml → captcha.map.effects: " + EFFECTS
+                    + ", можно " + CaptchaImage.EFFECTS);
+            }
+            if (MIN_LENGTH < 3 || MAX_LENGTH > 7 || MIN_LENGTH > MAX_LENGTH) {
+                throw new IllegalArgumentException("login-methods.yml → captcha.map: длина от 3 до 7");
+            }
+            if (ALPHABET.chars().distinct().count() < 6
+                || !ALPHABET.chars().allMatch(symbol -> Character.isLetterOrDigit(symbol) && CaptchaImage.supports((char) symbol))) {
+                throw new IllegalArgumentException(
+                    "login-methods.yml → captcha.map.alphabet: минимум 6 разных знаков из 0-9 и ABCDEFHKLMNPRTXYZ");
+            }
+        }
+
         @ConfigComment("code — переписать код, math — решить пример.")
         public List<String> TASKS = List.of("code", "math");
 
@@ -173,6 +319,23 @@ public class LoginMethodsFile {
     }
 
     public static class ChatCaptcha {
+        public static final List<String> ALL_TASKS = List.of("math", "code", "sequence");
+        public static final List<String> ALL_STYLES = List.of("lines", "dots", "blocks");
+
+        public void check() {
+            // Убранные виды, если остались в файле, пропускаются.
+            TASKS = known("chat.tasks", without(TASKS, "largest|smallest", ALL_TASKS), ALL_TASKS);
+            STYLES = known("chat.styles", without(STYLES, "slant|round|hologram", ALL_STYLES), ALL_STYLES);
+        }
+
+        private static List<String> without(List<String> values, String removed, List<String> fallback) {
+            if (values == null) {
+                return null;
+            }
+            List<String> left = values.stream().filter(value -> !value.trim().toLowerCase(Locale.ROOT).matches(removed)).toList();
+            return left.isEmpty() ? fallback : left;
+        }
+
         @ConfigComment("math — решить пример, code — переписать 4 цифры, sequence — продолжить ряд.")
         public List<String> TASKS = List.of("math", "code", "sequence");
 

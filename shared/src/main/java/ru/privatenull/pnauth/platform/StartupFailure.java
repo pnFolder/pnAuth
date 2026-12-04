@@ -1,10 +1,10 @@
 package ru.privatenull.pnauth.platform;
 
+import ru.privatenull.pnauth.config.files.CommandsFile;
 import org.pnfolder.pnlibrary.api.chat.style.ChatTone;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import org.pnfolder.pnlibrary.api.plugin.metadata.PluginMessages;
 import ru.privatenull.pnauth.config.ConfigErrorNotice;
-import ru.privatenull.pnauth.config.settings.CommandSettings;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -53,7 +53,7 @@ public final class StartupFailure {
      * @param installed есть ли плагин с таким id
      * @param taken     занята ли команда с таким именем
      */
-    public static void preflight(CommandSettings commands, Predicate<String> installed, Predicate<String> taken) {
+    public static void preflight(CommandsFile commands, Predicate<String> installed, Predicate<String> taken) {
         Set<String> rivals = new LinkedHashSet<>();
         for (String id : RIVALS) {
             if (installed.test(id)) {
@@ -77,11 +77,11 @@ public final class StartupFailure {
     }
 
     /** Все имена, которые pnAuth займёт: включённые команды, их другие имена и ярлыки. */
-    static Set<String> commandNames(CommandSettings settings) {
+    static Set<String> commandNames(CommandsFile settings) {
         Set<String> names = new LinkedHashSet<>();
-        for (String name : CommandSettings.NAMES) {
-            CommandSettings.Command command = settings.command(name);
-            if (command.enabled() || "auth".equals(name)) {
+        for (String name : CommandsFile.NAMES) {
+            CommandsFile.Command command = settings.command(name);
+            if (command.ENABLED || "auth".equals(name)) {
                 names.add(name);
                 names.addAll(command.aliases());
             }

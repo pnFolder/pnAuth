@@ -1,5 +1,10 @@
 package ru.privatenull.pnauth.config.files;
 
+import ru.privatenull.pnauth.display.model.BossBarOverlay;
+import ru.privatenull.pnauth.display.model.BossBarColor;
+import java.util.Set;
+import java.util.Locale;
+import java.util.HashSet;
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
 import ru.privatenull.pnauth.message.GhastStyle;
 import ru.privatenull.pnauth.message.MessageFormat;
@@ -45,6 +50,11 @@ public class MainFile {
     public Logs LOGS = new Logs();
 
     public static class Login {
+        /** Сколько ждать входа: на регистрацию может быть отдельное время. */
+        public Duration timeout(boolean registering) {
+            return registering && !REGISTER_TIMEOUT.isZero() ? REGISTER_TIMEOUT : TIMEOUT;
+        }
+
         @ConfigComment("Сколько времени даётся на вход. Не успел — кик.")
         public Duration TIMEOUT = Duration.ofMinutes(3);
 
@@ -99,6 +109,14 @@ public class MainFile {
 
         @ConfigComment("Попытки с одного IP за это время складываются в одну строку истории. 0s — каждая отдельно.")
         public Duration MERGE_WITHIN = Duration.ofMinutes(30);
+
+        public int notifyFrom() {
+            return Math.max(1, NOTIFY_FROM);
+        }
+
+        public int keep() {
+            return Math.max(1, Math.min(100, KEEP));
+        }
     }
 
     public static class BeforeLogin {
@@ -113,6 +131,30 @@ public class MainFile {
             "auth", "pnauth", "register", "reg", "login", "l", "logout",
             "changepassword", "changepass", "totp", "2fa", "status"
         );
+
+        /** Из списка плюс все алиасы и ярлыки команд входа, чтобы свои алиасы не блокировались. */
+        public Set<String> allowedCommands(CommandsFile commands) {
+            Set<String> allowed = new HashSet<>();
+            if (ALLOWED_COMMANDS != null) {
+                for (String name : ALLOWED_COMMANDS) {
+                    if (name != null && !name.isBlank()) {
+                        allowed.add(name.trim().toLowerCase(Locale.ROOT).replaceFirst("^/", ""));
+                    }
+                }
+            }
+            for (String name : CommandsFile.NAMES) {
+                List<String> names = commands.namesOf(name);
+                if (names.stream().anyMatch(allowed::contains)) {
+                    allowed.addAll(names);
+                }
+            }
+            commands.shortcuts().forEach((shortcut, target) -> {
+                if (allowed.contains(target.split("\\s+")[0].toLowerCase(Locale.ROOT))) {
+                    allowed.add(shortcut);
+                }
+            });
+            return allowed;
+        }
     }
 
     public static class Interface {
@@ -256,6 +298,14 @@ public class MainFile {
     }
 
     public static class BossBar {
+        public BossBarColor color() {
+            return BossBarColor.valueOf(COLOR == null ? "GREEN" : COLOR.trim().toUpperCase(Locale.ROOT));
+        }
+
+        public BossBarOverlay overlay() {
+            return BossBarOverlay.valueOf(OVERLAY == null ? "PROGRESS" : OVERLAY.trim().toUpperCase(Locale.ROOT));
+        }
+
         @ConfigComment("Показывать полосу.")
         public boolean ENABLED = false;
 
@@ -332,6 +382,14 @@ public class MainFile {
 
         @ConfigComment("Смены пароля игроком и админом: password-changes.log.")
         public LogPart PASSWORD_CHANGES = new LogPart();
+
+        public String folder() {
+            return FOLDER == null || FOLDER.isBlank() ? "logs" : FOLDER.trim();
+        }
+
+        public long rotateBytes() {
+            return Math.max(1, ROTATE_SIZE_MB) * (1L << 20);
+        }
     }
 
     public static class LogPart {
@@ -340,5 +398,9 @@ public class MainFile {
 
         @ConfigComment("Писать в консоль.")
         public boolean CONSOLE = false;
+
+        public boolean any() {
+            return FILE || CONSOLE;
+        }
     }
 }

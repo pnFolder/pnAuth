@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.platform;
 
+import ru.privatenull.pnauth.config.Config;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,7 +40,7 @@ final class HubBotLink {
     static void connect(AuthService authService, AuthEnvironment environment, AuthConfig config,
                                 AuthCommandService commands, List<ChatBot> localBots,
                                 ScheduledExecutorService executor, Consumer<AutoCloseable> own) {
-        String node = config.cluster().nodeId();
+        String node = Config.NETWORK.CLUSTER.nodeId();
         // Боты Hub появляются в /link сами; свой бот на прокси, если включён, важнее.
         var remote = new ConcurrentHashMap<String, RemoteBot>();
         var catalog = authService.addonStorage(RemoteBot.NAMESPACE);
@@ -60,7 +61,6 @@ final class HubBotLink {
                 var bot = remote.get(id);
                 return bot != null ? bot.loginTimeout() : Duration.ofMinutes(2);
             });
-        commands.linkRules(config.links());
         var where = authService.addonStorage(BotNetwork.PLAYERS);
         own.accept(authService.events().subscribe(UserAuthenticatedEvent.class,
             event -> where.put(event.uniqueId(), BotNetwork.KEY, node,

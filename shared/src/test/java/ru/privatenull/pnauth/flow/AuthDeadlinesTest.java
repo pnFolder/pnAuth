@@ -1,5 +1,9 @@
 package ru.privatenull.pnauth.flow;
 
+import ru.privatenull.pnauth.config.PnAuthYamlConfig;
+import ru.privatenull.pnauth.config.files.MainFile;
+import ru.privatenull.pnauth.config.Config;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.pnfolder.pnlibrary.api.audience.Audiences;
 import org.pnfolder.pnlibrary.api.network.NetworkPlayer;
@@ -10,8 +14,6 @@ import org.pnfolder.pnlibrary.api.tasks.TaskScope;
 import org.pnfolder.pnlibrary.api.tasks.run.TaskContext;
 import org.pnfolder.pnlibrary.api.tasks.spec.TaskSpec;
 import ru.privatenull.pnauth.api.AuthApi;
-import ru.privatenull.pnauth.config.settings.AuthBossBarSettings;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
 import ru.privatenull.pnauth.dialog.UnsupportedPlayerDialogs;
 import ru.privatenull.pnauth.display.NoopPlayerDisplay;
 import ru.privatenull.pnauth.display.handle.BossBarHandle;
@@ -34,7 +36,6 @@ import java.util.Map;
 import java.util.Optional;
 import org.pnfolder.pnlibrary.api.events.bus.EventScope;
 import ru.privatenull.pnauth.api.AuthResult;
-import ru.privatenull.pnauth.config.settings.LoginKicks;
 import ru.privatenull.pnauth.event.AuthEvents;
 import ru.privatenull.pnauth.event.AuthenticationAttemptEvent;
 import ru.privatenull.pnauth.event.VerificationResolvedEvent;
@@ -50,6 +51,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AuthDeadlinesTest {
+    @AfterEach
+    void restoreKicks() {
+        Config.MAIN = new MainFile();
+    }
+
     @Test
     void anOldTimeoutCannotDisconnectOrCancelTheNewSession() {
         Fixture fixture = new Fixture();
@@ -97,7 +103,10 @@ class AuthDeadlinesTest {
     @Test
     void enabledBossBarShowsCountdownAndRemovesItWhenCancelledOrAuthenticated() {
         Fixture fixture = new Fixture();
-        AuthBossBarSettings bossBarSettings = new AuthBossBarSettings(true, BossBarColor.RED, BossBarOverlay.NOTCHED_10);
+        MainFile.BossBar bossBarSettings = new MainFile.BossBar();
+        bossBarSettings.ENABLED = true;
+        bossBarSettings.COLOR = "RED";
+        bossBarSettings.OVERLAY = "NOTCHED_10";
         AuthDeadlines deadlines = fixture.deadlines(Duration.ofSeconds(45), Duration.ZERO, bossBarSettings);
         try {
             deadlines.start(fixture.id, 0);
@@ -147,13 +156,15 @@ class AuthDeadlinesTest {
                 "Verification timed out"));
             assertEquals(3, fixture.disconnects);
 
-            deadlines.kicks(new LoginKicks(false, false, false, Duration.ZERO, Duration.ZERO));
+            Config.MAIN.LOGIN.KICK.ON_LOCKOUT = false;
+            Config.MAIN.LOGIN.KICK.ON_DENIED = false;
+            Config.MAIN.LOGIN.KICK.ON_EXPIRED = false;
             fixture.events.callEvent(new VerificationResolvedEvent(login(fixture.id), false,
                 "Denied in Telegram"));
             assertEquals(3, fixture.disconnects, "kicks can be turned off");
 
             fixture.authenticated = true;
-            deadlines.kicks(null);
+            Config.MAIN = new MainFile();
             fixture.events.callEvent(new AuthenticationAttemptEvent(fixture.id, "Steve",
                 AuthOperation.CHANGE_PASSWORD, AuthResult.LOCKED_OUT, "1.1.1.1"));
             assertEquals(3, fixture.disconnects, "a player in the game is never kicked for a wrong old password");
@@ -170,7 +181,7 @@ class AuthDeadlinesTest {
             messages.formats(messages.formats().withStepsStyle(messages.formats().steps().withWaiting(
                 new StepsStyle.Waiting(true, false, "PURPLE", "PROGRESS", false, true,
                     repeat, true, true))));
-            try (AuthDeadlines deadlines = new AuthDeadlines(fixture.auth(), messages, FeatureSettings.defaults())) {
+            try (AuthDeadlines deadlines = new AuthDeadlines(fixture.auth(), messages, PnAuthYamlConfig.plain())) {
                 deadlines.start(fixture.id, 0);
                 int before = fixture.specs.size();
                 fixture.events.callEvent(new VerificationStartedEvent(UUID.randomUUID(),
@@ -317,36 +328,15 @@ class AuthDeadlinesTest {
         }
 
         AuthDeadlines deadlines(Duration timeout, Duration reminder) {
-            return deadlines(timeout, reminder, AuthBossBarSettings.defaults());
+            return deadlines(timeout, reminder, new MainFile.BossBar());
         }
 
-        AuthDeadlines deadlines(Duration timeout, Duration reminder, AuthBossBarSettings bossBar) {
-            FeatureSettings defaults = FeatureSettings.defaults();
-            FeatureSettings settings = new FeatureSettings(
-                    defaults.premiumEnabled(),
-                    defaults.restoreSessionOnSameIp(),
-                    defaults.sessionLifetime(),
-                    timeout,
-                    reminder,
-                    defaults.banOnFailedLogin(),
-                    defaults.banDuration(),
-                    defaults.maxOnlineAccountsPerIp(),
-                    defaults.maxRegisteredAccountsPerIp(),
-                    defaults.excludedIps(),
-                    defaults.totpEnabled(),
-                    defaults.totpMaxAttempts(),
-                    defaults.totpLockoutDuration(),
-                    defaults.totpSetupLifetime(),
-                    defaults.totpIssuer(),
-                    defaults.recoveryCodesAmount(),
-                    defaults.repeatPasswordWhenRegister(),
-                    defaults.dialogs(),
-                    defaults.captcha(),
-                    defaults.titleEnabled(),
-                    defaults.actionBarEnabled(),
-                    bossBar
-            );
-            return new AuthDeadlines(auth, AuthMessages.load("en"), settings);
+        AuthDeadlines deadlines(Duration timeout, Duration reminder, MainFile.BossBar bossBar) {
+            PnAuthYamlConfig files = PnAuthYamlConfig.plain();
+            files.main.LOGIN.TIMEOUT = timeout;
+            files.main.LOGIN.REMIND_EVERY = reminder;
+            files.main.INTERFACE.BOSSBAR = bossBar;
+            return new AuthDeadlines(auth, AuthMessages.load("en"), files);
         }
     }
 

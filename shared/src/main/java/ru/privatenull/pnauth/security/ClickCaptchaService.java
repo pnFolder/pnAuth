@@ -1,8 +1,7 @@
 package ru.privatenull.pnauth.security;
 
-import ru.privatenull.pnauth.config.settings.CaptchaImageSettings;
-import ru.privatenull.pnauth.config.settings.CaptchaSettings;
 
+import ru.privatenull.pnauth.config.files.LoginMethodsFile;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.List;
@@ -12,26 +11,26 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Одноразовая капча игрока: ответ только печатается, вариантов на выбор нет. */
 public class ClickCaptchaService {
-    private final CaptchaSettings settings;
+    private final LoginMethodsFile.Captcha settings;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
     private final Map<UUID, State> states = new ConcurrentHashMap<>();
 
-    public ClickCaptchaService(CaptchaSettings settings) {
+    public ClickCaptchaService(LoginMethodsFile.Captcha settings) {
         this(settings, Clock.systemUTC());
     }
 
-    public ClickCaptchaService(CaptchaSettings settings, Clock clock) {
+    public ClickCaptchaService(LoginMethodsFile.Captcha settings, Clock clock) {
         this.settings = settings;
         this.clock = clock;
     }
 
     public boolean enabled() {
-        return settings.enabled();
+        return settings.ENABLED;
     }
 
     public boolean verified(UUID playerId) {
-        if (!settings.enabled()) {
+        if (!settings.ENABLED) {
             return true;
         }
         State state = states.get(playerId);
@@ -46,8 +45,8 @@ public class ClickCaptchaService {
 
     /** Картинка на карту: ответ только печатается. */
     public Challenge issueImage(UUID playerId) {
-        CaptchaImageSettings image = settings.image();
-        String type = pick(image.tasks());
+        LoginMethodsFile.MapCaptcha image = settings.MAP;
+        String type = pick(image.TASKS);
         String shown;
         String answer;
         if ("math".equals(type)) {
@@ -58,24 +57,24 @@ public class ClickCaptchaService {
             answer = Integer.toString(minus ? left - right : left + right);
         } else {
             StringBuilder code = new StringBuilder();
-            for (int i = image.minLength() + random.nextInt(image.maxLength() - image.minLength() + 1); i > 0; i--) {
-                code.append(image.alphabet().charAt(random.nextInt(image.alphabet().length())));
+            for (int i = image.MIN_LENGTH + random.nextInt(image.MAX_LENGTH - image.MIN_LENGTH + 1); i > 0; i--) {
+                code.append(image.ALPHABET.charAt(random.nextInt(image.ALPHABET.length())));
             }
             shown = code.toString();
             answer = shown;
         }
         store(playerId, answer);
         return new Challenge("map_" + type, "map", answer, List.of(),
-            CaptchaImage.draw(shown, image.effects(), image.randomEffects(), random));
+            CaptchaImage.draw(shown, image.EFFECTS, image.RANDOM_EFFECTS, random));
     }
 
     private void store(UUID playerId, String answer) {
-        states.put(playerId, new State(answer, clock.millis() + settings.lifetime().toMillis(), false));
+        states.put(playerId, new State(answer, clock.millis() + settings.ANSWER_TIME.toMillis(), false));
     }
 
     /** Задание рисунком в чате. */
     public Challenge issue(UUID playerId) {
-        String type = pick(settings.types());
+        String type = pick(settings.CHAT.TASKS);
         String shown;
         String answer;
         switch (type) {
@@ -107,7 +106,7 @@ public class ClickCaptchaService {
                 shown = example.toString();
             }
         }
-        String style = pick(settings.styles());
+        String style = pick(settings.CHAT.STYLES);
         store(playerId, answer);
         return new Challenge(type, style, answer, CaptchaArt.draw(shown, style, random), null);
     }

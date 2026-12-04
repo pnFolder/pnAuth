@@ -1,10 +1,10 @@
 package ru.privatenull.pnauth.cluster;
 
+import ru.privatenull.pnauth.config.PnAuthYamlConfig;
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.privatenull.pnauth.cluster.transport.DatabaseClusterTransport;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
 import ru.privatenull.pnauth.event.AuthEvents;
 import ru.privatenull.pnauth.event.ClusterMessageEvent;
 import ru.privatenull.pnauth.extension.DefaultAuthExtensionRegistry;
@@ -40,18 +40,18 @@ class AuthClusterCoordinatorTest {
         AuthRepository noopRepo = emptyRepo();
         AuthService nodeA = new AuthService(
                 noopRepo,
-                AuthSettings.defaults(),
+                SecurityFile.plain(),
                 new TotpService(noopRepo, TotpKeyStore.loadOrCreate(dir.resolve("a.key"))),
-                FeatureSettings.defaults(),
+                PnAuthYamlConfig.plain(),
                 AuthEvents.authEvents(),
                 new DefaultAuthExtensionRegistry(),
                 execA
         );
         AuthService nodeB = new AuthService(
                 noopRepo,
-                AuthSettings.defaults(),
+                SecurityFile.plain(),
                 new TotpService(noopRepo, TotpKeyStore.loadOrCreate(dir.resolve("b.key"))),
-                FeatureSettings.defaults(),
+                PnAuthYamlConfig.plain(),
                 AuthEvents.authEvents(),
                 new DefaultAuthExtensionRegistry(),
                 execB

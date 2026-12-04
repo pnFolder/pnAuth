@@ -1,8 +1,8 @@
 package ru.privatenull.pnauth.hub;
 
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
 import ru.privatenull.pnauth.hub.service.HubCredentialService;
 import ru.privatenull.pnauth.hub.wire.request.CredentialRequest;
 import ru.privatenull.pnauth.hub.wire.request.PlayerRequest;
@@ -30,7 +30,7 @@ class HubGapsTest {
     void guessingIsLimitedAndLoginIsRememberedOnlyWhenFinished(@TempDir Path dir) throws Exception {
         try (JdbcAuthRepository repository = new JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("hub.db"), "", "")) {
             TotpService totp = new TotpService(repository, TotpKeyStore.loadOrCreate(dir.resolve("k")));
-            AuthSettings settings = AuthSettings.defaults();
+            SecurityFile settings = SecurityFile.plain();
             HubCredentialService hub = new HubCredentialService(repository, totp, settings);
             UUID player = UUID.randomUUID();
             assertEquals("SUCCESS", hub.register(request(player, "Steve", "correct-horse-9", null)).status());
@@ -54,7 +54,7 @@ class HubGapsTest {
             assertEquals("LOCKED_OUT", last);
 
             // Блокировка пароля переживает перезапуск Hub и снимается /pnauth unlock.
-            for (int attempt = 0; attempt < settings.maxLoginAttempts(); attempt++) {
+            for (int attempt = 0; attempt < settings.ATTEMPTS.MAX; attempt++) {
                 hub.verify(request(player, "Steve", "nope-nope-nope", "5.6.7.8"));
             }
             HubCredentialService restarted = new HubCredentialService(repository, totp, settings);

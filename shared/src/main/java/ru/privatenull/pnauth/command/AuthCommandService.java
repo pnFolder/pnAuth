@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.command;
 
+import ru.privatenull.pnauth.config.PnAuthYamlConfig;
+import ru.privatenull.pnauth.config.files.CommandsFile;
 import static ru.privatenull.pnauth.command.CommandSupport.normalize;
 import static ru.privatenull.pnauth.command.CommandSupport.completed;
 import java.nio.file.Path;
@@ -25,10 +27,7 @@ import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.api.AuthStatus;
 import ru.privatenull.pnauth.api.AuthUser;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
-import ru.privatenull.pnauth.config.settings.CommandSettings;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
-import ru.privatenull.pnauth.config.settings.LinkSettings;
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import ru.privatenull.pnauth.limbo.LimboServer;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.security.AccountProtection;
@@ -46,7 +45,7 @@ import ru.privatenull.pnauth.message.Messages;
 public class AuthCommandService implements AutoCloseable {
     private final AuthApi api;
     private final AuthMessages messages;
-    private final AuthSettings security;
+    private final SecurityFile security;
     private final AuthPlatformEventAdapter platformEvents;
     private final CommandSupport support;
     private final AccountLookup accounts;
@@ -57,16 +56,16 @@ public class AuthCommandService implements AutoCloseable {
     private final AdminCommands admin;
     private final PlayerCommands players;
     private final CommandSuggestions suggestions;
-    private volatile CommandSettings commandSettings = CommandSettings.PLAIN;
+    private volatile CommandsFile commandsFile = CommandsFile.plain();
     /** Когда игрок последний раз вызывал команду: «uuid команда» → миллисекунды. */
     private final Map<String, Long> lastUse = new ConcurrentHashMap<>();
 
     public AuthCommandService(AuthApi api, AuthMessages messages) {
-        this(api, messages, AuthPlatformBridge.NONE, null, FeatureSettings.defaults());
+        this(api, messages, AuthPlatformBridge.NONE, null, PnAuthYamlConfig.plain());
     }
 
     public AuthCommandService(AuthApi api, AuthMessages messages, AuthPlatformBridge actions) {
-        this(api, messages, actions, null, FeatureSettings.defaults());
+        this(api, messages, actions, null, PnAuthYamlConfig.plain());
     }
 
     public AuthCommandService(
@@ -75,7 +74,7 @@ public class AuthCommandService implements AutoCloseable {
         AuthPlatformBridge actions,
         AuthMigrationService migration
     ) {
-        this(api, messages, actions, migration, FeatureSettings.defaults());
+        this(api, messages, actions, migration, PnAuthYamlConfig.plain());
     }
 
     public AuthCommandService(
@@ -83,9 +82,9 @@ public class AuthCommandService implements AutoCloseable {
         AuthMessages messages,
         AuthPlatformBridge actions,
         AuthMigrationService migration,
-        FeatureSettings features
+        PnAuthYamlConfig files
     ) {
-        this(api, messages, actions, migration, features, AuthSettings.defaults());
+        this(api, messages, actions, migration, files, SecurityFile.plain());
     }
 
     public AuthCommandService(
@@ -93,10 +92,10 @@ public class AuthCommandService implements AutoCloseable {
         AuthMessages messages,
         AuthPlatformBridge actions,
         AuthMigrationService migration,
-        FeatureSettings features,
-        AuthSettings security
+        PnAuthYamlConfig files,
+        SecurityFile security
     ) {
-        this.security = security != null ? security : AuthSettings.defaults();
+        this.security = security != null ? security : SecurityFile.plain();
         this.api = api;
         this.messages = messages;
         Messages.use(messages);
@@ -110,19 +109,15 @@ public class AuthCommandService implements AutoCloseable {
         this.accountAdmin = new AccountAdminCommands(support, accounts, links);
         this.serverAdmin = new ServerAdminCommands(support, accounts, migration);
         this.admin = new AdminCommands(support, accountAdmin, serverAdmin);
-        this.players = new PlayerCommands(support, features != null ? features : FeatureSettings.defaults(),
+        this.players = new PlayerCommands(support, files != null ? files : PnAuthYamlConfig.plain(),
             links, new SecurityCommand(support, accounts));
         this.suggestions = new CommandSuggestions(links, serverAdmin);
     }
 
     /** Алиасы, кулдауны, права и ярлыки из commands.yml. Ставится до регистрации команд. */
-    public AuthCommandService commands(CommandSettings settings) {
-        this.commandSettings = settings != null ? settings : CommandSettings.PLAIN;
+    public AuthCommandService commands(CommandsFile file) {
+        this.commandsFile = file != null ? file : CommandsFile.plain();
         return this;
-    }
-
-    public CommandSettings commandSettings() {
-        return commandSettings;
     }
 
     /** Подключает ботов (Telegram, VK, Discord) к команде /link; пустой список — привязка выключена. */
@@ -133,10 +128,6 @@ public class AuthCommandService implements AutoCloseable {
     /** Подключённые боты по id. */
     public Map<String, GameLink> bots() {
         return links.bots();
-    }
-
-    public void linkRules(LinkSettings rules) {
-        links.rules(rules);
     }
 
     /** Подключает базу и резервные копии к /pnauth info, ip и backup. */
@@ -185,12 +176,12 @@ public class AuthCommandService implements AutoCloseable {
     }
 
     public List<CommandDefinition> definitions() {
-        CommandSettings settings = commandSettings;
+        CommandsFile settings = commandsFile;
         List<CommandDefinition> result = new ArrayList<>();
         Set<String> taken = new HashSet<>();
-        for (String name : CommandSettings.NAMES) {
-            CommandSettings.Command command = settings.command(name);
-            if (!command.enabled() && !"auth".equals(name)) {
+        for (String name : CommandsFile.NAMES) {
+            CommandsFile.Command command = settings.command(name);
+            if (!command.ENABLED && !"auth".equals(name)) {
                 continue;
             }
             String[] aliases = command.aliases().stream().filter(taken::add).toArray(String[]::new);
@@ -212,7 +203,7 @@ public class AuthCommandService implements AutoCloseable {
 
     public CompletionStage<List<String>> execute(CommandContext context) {
         UUID uniqueId = context.getSender().get(Identity.UUID).orElse(null);
-        String alias = commandSettings.canonical(normalize(context.getInvokedAlias())).orElse(normalize(context.getInvokedAlias()));
+        String alias = commandsFile.canonical(normalize(context.getInvokedAlias())).orElse(normalize(context.getInvokedAlias()));
         CompletionStage<List<String>> result = execute(
             new AuthCommandRequest(
                 uniqueId,
@@ -238,10 +229,10 @@ public class AuthCommandService implements AutoCloseable {
      */
     public CompletionStage<String> checkNewPassword(UUID uniqueId, String player, String password) {
         return CompletableFuture.supplyAsync(() -> {
-            AuthResult refusal = password.length() < security.minPasswordLength()
-                || password.length() > security.maxPasswordLength()
+            AuthResult refusal = password.length() < security.PASSWORD.MIN_LENGTH
+                || password.length() > security.PASSWORD.MAX_LENGTH
                 ? AuthResult.INVALID_PASSWORD_FORMAT
-                : PasswordPolicy.check(security.passwordRules(), player, password);
+                : PasswordPolicy.check(security.PASSWORD, player, password);
             return refusal == null ? null
                 : String.join("\n", errorCards.apply("register", uniqueId, player, List.of(support.resultMessage(refusal))));
         });
@@ -249,8 +240,8 @@ public class AuthCommandService implements AutoCloseable {
 
     /** Почему игроку нельзя эту команду сейчас: выключена, нет права или не прошёл кулдаун; {@code null} — можно. */
     private String refusal(AuthCommandRequest request, String name) {
-        CommandSettings.Command rules = commandSettings.command(name);
-        if (!rules.enabled() && !"auth".equals(name)) {
+        CommandsFile.Command rules = commandsFile.command(name);
+        if (!rules.ENABLED && !"auth".equals(name)) {
             return Messages.NO_PERMISSION.text();
         }
         if (!rules.permission().isEmpty() && !request.hasPermission(rules.permission())) {
@@ -318,15 +309,15 @@ public class AuthCommandService implements AutoCloseable {
 
     private String canonicalName(String command) {
         String name = normalize(command);
-        return commandSettings.canonical(name).orElse(name);
+        return commandsFile.canonical(name).orElse(name);
     }
 
     /** Какая команда выполнится на самом деле: с учётом сокращений и {@code /auth <команда>}. */
     private String effectiveCommand(AuthCommandRequest request) {
         String command = normalize(request.command());
         List<String> args = request.arguments();
-        String shortcut = commandSettings.shortcuts().get(command);
-        if (shortcut != null && commandSettings.canonical(command).isEmpty()) {
+        String shortcut = commandsFile.shortcuts().get(command);
+        if (shortcut != null && commandsFile.canonical(command).isEmpty()) {
             List<String> parts = new ArrayList<>(List.of(shortcut.trim().split("\\s+")));
             command = normalize(parts.remove(0));
             parts.addAll(args);
@@ -347,7 +338,7 @@ public class AuthCommandService implements AutoCloseable {
     }
 
     private CompletionStage<List<String>> run(AuthCommandRequest request) {
-        CommandSettings settings = commandSettings;
+        CommandsFile settings = commandsFile;
         String command = normalize(request.command());
         List<String> args = request.arguments();
         String shortcut = settings.shortcuts().get(command);

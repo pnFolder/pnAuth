@@ -80,4 +80,18 @@ class DefaultAuthExtensionRegistryTest {
         assertEquals("blocked network", deny.message());
         assertEquals(0, lower.get());
     }
+
+    @Test
+    void brokenHookDeniesTheOperation() {
+        DefaultAuthExtensionRegistry registry = new DefaultAuthExtensionRegistry();
+        registry.register("throws", 2, ignored -> {
+            throw new IllegalStateException("boom");
+        });
+
+        AuthPolicyDecision decision = registry.evaluate(
+                AuthOperationContext.user(AuthOperation.LOGIN, UUID.randomUUID(), "Alex", "127.0.0.1")
+        ).toCompletableFuture().join();
+
+        assertInstanceOf(AuthPolicyDecision.Deny.class, decision);
+    }
 }

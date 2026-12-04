@@ -1,8 +1,13 @@
 package ru.privatenull.pnauth.config.files;
 
+import ru.privatenull.pnauth.config.FieldCompare;
+import java.util.Set;
+import java.util.Locale;
+import java.net.URI;
+import ru.privatenull.pnauth.config.settings.LimboForwarding;
+import ru.privatenull.pnauth.config.SecretResolver;
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
 import org.pnfolder.pnlibrary.api.config.ConfigSecret;
-import ru.privatenull.pnauth.config.settings.LimboSettings;
 
 import java.util.List;
 
@@ -14,6 +19,11 @@ import java.util.List;
     "Изменили файл — перезапустите прокси.",
 })
 public class LimboFile {
+    public static final String OFFICIAL_DOWNLOAD_BASE_URL =
+        "https://github.com/Quozul/PicoLimbo/releases/download/v1.13.2%2Bmc26.2/";
+    public static final String OFFICIAL_DOWNLOAD_SHA256 =
+        "1ba19f3ba52179a5eb20336bded8efa5f7967fea198927d1de49ebf190f3a527";
+
     @ConfigComment({
         "Какой сервер запускать:",
         "pico      — PicoLimbo: от 5 МБ памяти, схематики .schem, Java не нужна;",
@@ -38,10 +48,10 @@ public class LimboFile {
     public boolean AUTO_DOWNLOAD = true;
 
     @ConfigComment("Откуда качать PicoLimbo. Меняйте только на своё зеркало.")
-    public String DOWNLOAD_BASE_URL = LimboSettings.OFFICIAL_DOWNLOAD_BASE_URL;
+    public String DOWNLOAD_BASE_URL = OFFICIAL_DOWNLOAD_BASE_URL;
 
     @ConfigComment("Контрольная сумма скачанного файла: с другой суммой он не запустится.")
-    public String DOWNLOAD_SHA256 = LimboSettings.OFFICIAL_DOWNLOAD_SHA256;
+    public String DOWNLOAD_SHA256 = OFFICIAL_DOWNLOAD_SHA256;
 
     @ConfigComment("Мир, в котором игрок ждёт входа. Изменения применяются после перезапуска прокси.")
     public World WORLD = new World();
@@ -75,6 +85,60 @@ public class LimboFile {
     @ConfigComment("nanolimbo и paper: дополнительные флаги JVM.")
     public List<String> JVM_FLAGS = List.of();
 
+    /** Проверяет файл целиком: ошибка видна при загрузке, а не при запуске Limbo. */
+    public void check() {
+        if (PROVIDER == null || PROVIDER.isBlank()
+            || SERVER_NAME == null || SERVER_NAME.isBlank()
+            || HOST == null || HOST.isBlank()
+            || PORT < 0 || PORT > 65_535
+            || DOWNLOAD_BASE_URL == null || DOWNLOAD_BASE_URL.isBlank()
+            || DOWNLOAD_SHA256 == null || !DOWNLOAD_SHA256.matches("(?i)[a-f0-9]{64}")) {
+            throw new IllegalArgumentException("Invalid limbo settings");
+        }
+        // Скачанная обёртка грузит нативную библиотеку: только HTTPS.
+        URI uri;
+        try {
+            uri = URI.create(DOWNLOAD_BASE_URL);
+        } catch (RuntimeException exception) {
+            throw new IllegalArgumentException("Invalid limbo download URL", exception);
+        }
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getHost().isBlank()) {
+            throw new IllegalArgumentException("Limbo download URL must be https:// and contain a host");
+        }
+        if (!Set.of("1.8.8", "1.12.2", "1.16.5", "latest").contains(version())) {
+            throw new IllegalArgumentException("version: нужно 1.8.8, 1.12.2, 1.16.5 или latest, а не '" + version() + "'");
+        }
+        if (MEMORY_MB != 0 && MEMORY_MB < 64) {
+            throw new IllegalArgumentException("memory-mb: нужно 0 или не меньше 64, а не " + MEMORY_MB);
+        }
+        WORLD.check();
+        forwarding();
+    }
+
+    public String version() {
+        return VERSION == null || VERSION.isBlank() ? "latest" : VERSION.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** {@code automatic}, {@code current} или путь к исполняемому файлу java. */
+    public String java() {
+        return JAVA == null || JAVA.isBlank() ? "automatic" : JAVA.trim();
+    }
+
+    public List<String> jvmFlags() {
+        return JVM_FLAGS == null ? List.of() : JVM_FLAGS.stream().filter(flag -> flag != null && !flag.isBlank()).toList();
+    }
+
+    /** Пересылка с раскрытыми {@code ${ENV:...}}; в сам файл секреты не записываются. */
+    public LimboForwarding forwarding() {
+        return LimboForwarding.of(FORWARDING.MODE, SecretResolver.resolve(FORWARDING.SECRET),
+            FORWARDING.TOKENS == null ? null : FORWARDING.TOKENS.stream().map(SecretResolver::resolve).toList());
+    }
+
+    /** Все поля совпадают: иначе для новых настроек Limbo нужен перезапуск. */
+    public boolean sameAs(LimboFile other) {
+        return other != null && FieldCompare.same(this, other);
+    }
+
     public static class World {
         @ConfigComment("Измерение: overworld, nether или end.")
         public String DIMENSION = "overworld";
@@ -106,6 +170,49 @@ public class LimboFile {
 
         @ConfigComment("Остановить время. Действует на клиентах 1.21.5 и новее.")
         public boolean LOCK_TIME = true;
+
+        public String dimension() {
+            return oneOf("world.dimension", DIMENSION, Set.of("overworld", "nether", "end"));
+        }
+
+        public String gameMode() {
+            return oneOf("world.game-mode", GAME_MODE, Set.of("survival", "creative", "adventure", "spectator"));
+        }
+
+        public String schematic() {
+            return SCHEMATIC == null ? "" : SCHEMATIC.trim();
+        }
+
+        public String time() {
+            return TIME == null ? "" : TIME.trim().toLowerCase(Locale.ROOT);
+        }
+
+        public void check() {
+            dimension();
+            gameMode();
+            String time = time();
+            if (!Set.of("day", "noon", "night", "midnight").contains(time)
+                && !(time.matches("\\d{1,5}") && Integer.parseInt(time) <= 24_000)) {
+                throw new IllegalArgumentException(
+                    "world.time: нужно day, noon, night, midnight или число от 0 до 24000, а не '" + time + "'");
+            }
+            if (VIEW_DISTANCE < 1 || VIEW_DISTANCE > 32) {
+                throw new IllegalArgumentException("world.view-distance: нужно от 1 до 32, а не " + VIEW_DISTANCE);
+            }
+            if (!Double.isFinite(SPAWN.X) || !Double.isFinite(SPAWN.Y) || !Double.isFinite(SPAWN.Z)
+                || !Float.isFinite(SPAWN.YAW) || !Float.isFinite(SPAWN.PITCH)) {
+                throw new IllegalArgumentException("world.spawn: координаты должны быть обычными числами");
+            }
+        }
+
+        private static String oneOf(String key, String value, Set<String> allowed) {
+            String normalized = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+            if (!allowed.contains(normalized)) {
+                throw new IllegalArgumentException(
+                    key + ": нужно одно из " + allowed.stream().sorted().toList() + ", а не '" + value + "'");
+            }
+            return normalized;
+        }
     }
 
     public static class Spawn {

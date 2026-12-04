@@ -23,7 +23,7 @@ public class Authenticator {
 
     /** Пароль подходит по длине и совпадает с хешем записи. */
     public boolean passwordMatches(String password, AuthRecord record) {
-        return password.length() <= state.settings.maxPasswordLength()
+        return password.length() <= state.settings.PASSWORD.MAX_LENGTH
                 && PasswordHasher.matches(password, record.passwordHash());
     }
 
@@ -110,8 +110,8 @@ public class Authenticator {
         if (!attempts.fail(attemptKey, session.ip())) {
             return false;
         }
-        if (state.features.banOnFailedLogin()) {
-            state.bans.ban(session.ip(), state.features.banDuration());
+        if (state.settings.ATTEMPTS.IP_BAN) {
+            state.bans.ban(session.ip(), state.settings.ATTEMPTS.IP_BAN_TIME);
         }
         return true;
     }

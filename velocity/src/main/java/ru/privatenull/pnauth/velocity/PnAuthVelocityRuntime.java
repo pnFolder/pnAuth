@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.velocity;
 
+import ru.privatenull.pnauth.config.Config;
 import ru.privatenull.pnauth.service.session.ClientTraits;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.velocitypowered.api.proxy.Player;
@@ -172,7 +173,7 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
             if (acceptedConfig == null) {
                 validateServerTargets(config);
             }
-            StartupFailure.preflight(config.commands(),
+            StartupFailure.preflight(config.files().commands,
                 id -> proxy.getPluginManager().getPlugin(id.toLowerCase(Locale.ROOT)).isPresent(),
                 name -> proxy.getCommandManager().hasCommand(name));
 
@@ -213,9 +214,8 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
                 .display(display)
                 .dialogs(pDialogs)
                 .proxy(proxyFacade)
-                .authBridge((proxySettings, messages) -> new ProxyAuthActions(
+                .authBridge(messages -> new ProxyAuthActions(
                     proxyFacade,
-                    proxySettings,
                     messages,
                     uniqueId -> proxy.getPlayer(uniqueId)
                         .flatMap(Player::getVirtualHost)
@@ -266,7 +266,7 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
             proxy.getEventManager().register(owner, authListener);
             this.movementBlocker = new PacketEventsMovementBlocker(
                 boot.authService,
-                config.access().blockHorizontalMovement(),
+                Config.MAIN.BEFORE_LOGIN.BLOCK_MOVEMENT,
                 log().with("component", "movement-blocker")
             );
         } catch (Exception | LinkageError failure) {
@@ -320,7 +320,7 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
             AuthConfig reloaded = configuration.reload();
             validateServerTargets(reloaded);
             AuthConfig active = bootstrap != null ? bootstrap.config : null;
-            if (active != null && !reloaded.limbo().equals(active.limbo())) {
+            if (active != null && !reloaded.files().limbo.sameAs(active.files().limbo)) {
                 return Messages.CONFIG.RELOAD.RESTART_REQUIRED.text(Map.of("section", "limbo"));
             }
             candidate = reloaded;

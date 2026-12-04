@@ -115,13 +115,13 @@ class ConfigRelayoutTest extends ConfigTestSupport {
         assertTrue(network.contains("address: socks5://1.2.3.4:1080") && network.contains("telegram: true"), network);
         assertFalse(network.contains("'true'"), network);
 
-        assertEquals(12, loaded.security().minPasswordLength());
-        assertEquals(7, loaded.security().maxLoginAttempts());
-        assertEquals(90, loaded.features().totpLockoutDuration().toSeconds());
-        assertEquals(75, loaded.features().authTimeout().toSeconds());
-        assertTrue(loaded.features().reminderInterval().isZero());
-        assertFalse(loaded.access().blockChat());
-        assertFalse(loaded.commands().passwordInChat());
+        assertEquals(12, loaded.security().PASSWORD.MIN_LENGTH);
+        assertEquals(7, loaded.security().ATTEMPTS.MAX);
+        assertEquals(90, loaded.files().methods.TOTP.LOCKOUT.toSeconds());
+        assertEquals(75, loaded.files().main.LOGIN.TIMEOUT.toSeconds());
+        assertTrue(loaded.files().main.LOGIN.REMIND_EVERY.isZero());
+        assertFalse(loaded.files().main.BEFORE_LOGIN.BLOCK_CHAT);
+        assertFalse(loaded.files().main.LOGIN.PASSWORD_IN_CHAT);
         AuthMessages messages = AuthMessagesYamlConfig.compose("ru", loaded.texts(), MessageFormat.PLAIN);
         assertTrue(messages.text("result.invalid_password").contains("Не тот пароль, X"));
 
@@ -140,8 +140,8 @@ class ConfigRelayoutTest extends ConfigTestSupport {
         String messengers = Files.readString(dir.resolve("messengers.yml"));
         assertTrue(messengers.contains("code-lifetime: 7m"), messengers);
         assertFalse(messengers.contains("Привет из бота") || messengers.contains("buttons:"), messengers);
-        assertTrue(loaded.messengers().TELEGRAM.ENABLED);
-        assertEquals("t", loaded.messengers().TELEGRAM.TOKEN);
+        assertTrue(loaded.files().messengers.TELEGRAM.ENABLED);
+        assertEquals("t", loaded.files().messengers.TELEGRAM.TOKEN);
         String texts = Files.readString(dir.resolve("texts/telegram.yml"));
         assertTrue(texts.contains("messages:") && texts.contains("Привет из бота"), texts);
         assertTrue(texts.contains("buttons:") && texts.contains("Да, я"), texts);

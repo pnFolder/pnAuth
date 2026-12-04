@@ -62,18 +62,18 @@ public class AccountService {
             if (session.record() != null) {
                 return AuthResult.ALREADY_REGISTERED;
             }
-            if (!state.settings.isPasswordValid(password)) {
+            if (!state.settings.PASSWORD.isValid(password)) {
                 return AuthResult.INVALID_PASSWORD_FORMAT;
             }
             if (!Objects.equals(password, confirmation)) {
                 return AuthResult.PASSWORDS_DO_NOT_MATCH;
             }
-            AuthResult weak = PasswordPolicy.check(state.settings.passwordRules(), username, password);
+            AuthResult weak = PasswordPolicy.check(state.settings.PASSWORD, username, password);
             if (weak != null) {
                 return weak;
             }
             String normalizedUsername = Credentials.normalizeUsername(username);
-            if (!state.settings.isUsernameValid(normalizedUsername)) {
+            if (!state.settings.NICKNAME.matches(normalizedUsername)) {
                 return AuthResult.INVALID_USERNAME;
             }
             CredentialAuthority authority = state.credentialAuthority;
@@ -97,10 +97,10 @@ public class AccountService {
             }
             CredentialAuthority authority = state.credentialAuthority;
             if (authority != null) {
-                if (!state.settings.isPasswordValid(newPassword)) {
+                if (!state.settings.PASSWORD.isValid(newPassword)) {
                     return AuthResult.INVALID_PASSWORD_FORMAT;
                 }
-                AuthResult weak = PasswordPolicy.check(state.settings.passwordRules(), record.realName(), newPassword);
+                AuthResult weak = PasswordPolicy.check(state.settings.PASSWORD, record.realName(), newPassword);
                 if (weak != null) {
                     return weak;
                 }
@@ -120,10 +120,10 @@ public class AccountService {
             if (!PasswordHasher.matches(oldPassword, record.passwordHash())) {
                 return authenticator.failedLogin(attemptKey, session);
             }
-            if (!state.settings.isPasswordValid(newPassword)) {
+            if (!state.settings.PASSWORD.isValid(newPassword)) {
                 return AuthResult.INVALID_PASSWORD_FORMAT;
             }
-            AuthResult weak = PasswordPolicy.check(state.settings.passwordRules(), record.realName(), newPassword);
+            AuthResult weak = PasswordPolicy.check(state.settings.PASSWORD, record.realName(), newPassword);
             if (weak != null) {
                 return weak;
             }
@@ -226,7 +226,7 @@ public class AccountService {
             if (record == null) {
                 return AuthResult.PLAYER_NOT_FOUND;
             }
-            if (!state.settings.isPasswordValid(newPassword)) {
+            if (!state.settings.PASSWORD.isValid(newPassword)) {
                 return AuthResult.INVALID_PASSWORD_FORMAT;
             }
             PasswordHash passwordHash = PasswordHasher.hash(newPassword, state.settings);
@@ -250,10 +250,10 @@ public class AccountService {
                 return result;
             }
             String normalizedUsername = Credentials.normalizeUsername(username);
-            if (!state.settings.isUsernameValid(normalizedUsername)) {
+            if (!state.settings.NICKNAME.matches(normalizedUsername)) {
                 return AuthResult.INVALID_USERNAME;
             }
-            if (!state.settings.isPasswordValid(password)) {
+            if (!state.settings.PASSWORD.isValid(password)) {
                 return AuthResult.INVALID_PASSWORD_FORMAT;
             }
             if (state.repository.findByUsername(normalizedUsername).isPresent()) {

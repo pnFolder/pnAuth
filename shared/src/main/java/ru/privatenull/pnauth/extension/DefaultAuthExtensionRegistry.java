@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.extension;
 
+import org.pnfolder.pnlibrary.api.logging.PnLogger;
+
 import java.util.Comparator;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -11,6 +13,17 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public class DefaultAuthExtensionRegistry implements AuthExtensionRegistry {
     private final CopyOnWriteArrayList<HookEntry> hooks = new CopyOnWriteArrayList<>();
+
+    private final PnLogger logger;
+
+    public DefaultAuthExtensionRegistry() {
+        this(null);
+    }
+
+    /** {@code logger} — куда писать, почему расширение сорвало вход; без него отказ остаётся молчаливым. */
+    public DefaultAuthExtensionRegistry(PnLogger logger) {
+        this.logger = logger;
+    }
 
     @Override
     public AuthExtensionRegistration register(String id, int priority, AuthPolicyHook hook) {
@@ -33,20 +46,32 @@ public class DefaultAuthExtensionRegistry implements AuthExtensionRegistry {
         if (index >= hooks.size()) {
             return CompletableFuture.completedFuture(AuthPolicyDecision.allow());
         }
+        HookEntry entry = hooks.get(index);
         CompletionStage<AuthPolicyDecision> result;
         try {
-            result = hooks.get(index).hook().before(context);
+            result = Objects.requireNonNull(entry.hook().before(context), "hook returned null");
         } catch (Throwable error) {
-            result = CompletableFuture.completedFuture(AuthPolicyDecision.deny("Extension failed"));
+            result = CompletableFuture.failedFuture(error);
         }
-        return result.handle((decision, error) ->
-                (error == null && decision != null) ? decision : AuthPolicyDecision.deny("Extension failed")
-        ).thenCompose(decision -> {
+        return result.handle((decision, error) -> {
+            if (error == null && decision != null) {
+                return decision;
+            }
+            report(entry.id(), error);
+            return AuthPolicyDecision.deny("Extension failed");
+        }).thenCompose(decision -> {
             if (decision instanceof AuthPolicyDecision.Allow) {
                 return evaluateHook(context, index + 1);
             }
             return CompletableFuture.completedFuture(decision);
         });
+    }
+
+    private void report(String id, Throwable error) {
+        if (logger != null) {
+            String message = "Расширение «" + id + "» не дало решения, операция отклонена";
+            logger.error(message, error != null ? error : new IllegalStateException("hook returned null"));
+        }
     }
 
     private record HookEntry(String id, int priority, AuthPolicyHook hook) {

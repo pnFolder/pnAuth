@@ -37,7 +37,7 @@ public final class PnAuthHub {
                     }
                 });
         // Правила паролей, лимиты и блокировки — из тех же настроек, что получают прокси.
-        credentials.configure(bots.config().security(), bots.config().features());
+        credentials.configure(bots.config().security(), bots.config().files().methods);
         bots.watchSecurity(credentials::configure);
         server.serveBackups(bots.backups());
         HubAddonManager addons = new HubAddonManager(dataFolder.resolve("addons"), repository, server,

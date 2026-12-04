@@ -1,9 +1,9 @@
 package ru.privatenull.pnauth.limbo.picolimbo;
 
+import ru.privatenull.pnauth.config.files.LimboFile;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
 import ru.privatenull.pnauth.config.settings.LimboForwarding;
-import ru.privatenull.pnauth.config.settings.LimboWorld;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -24,7 +24,7 @@ final class PicoLimboWorldWriter {
     }
 
     /** @return предупреждение для лога или {@code null} */
-    static String apply(Path toml, String bind, LimboWorld world, LimboForwarding forwarding, Path dataFolder)
+    static String apply(Path toml, String bind, LimboFile.World world, LimboForwarding forwarding, Path dataFolder)
         throws IOException {
         Map<String, Object> root = Files.exists(toml) && !Files.readString(toml).isBlank()
             ? TOML.readValue(toml.toFile(), new TypeReference<LinkedHashMap<String, Object>>() { })
@@ -49,20 +49,20 @@ final class PicoLimboWorldWriter {
 
         root.put("bind", bind);
         root.put("default_game_mode", world.gameMode());
-        root.put("reduced_debug_info", world.reducedDebugInfo());
+        root.put("reduced_debug_info", world.REDUCED_DEBUG_INFO);
 
         Map<String, Object> section = child(root, "world");
-        section.put("spawn_position", List.of(world.x(), world.y(), world.z()));
-        section.put("spawn_rotation", List.of((double) world.yaw(), (double) world.pitch()));
+        section.put("spawn_position", List.of(world.SPAWN.X, world.SPAWN.Y, world.SPAWN.Z));
+        section.put("spawn_rotation", List.of((double) world.SPAWN.YAW, (double) world.SPAWN.PITCH));
         section.put("dimension", world.dimension());
         section.put("time", world.time().matches("\\d+") ? (Object) Integer.parseInt(world.time()) : world.time());
         Map<String, Object> experimental = child(section, "experimental");
-        experimental.put("view_distance", world.viewDistance());
+        experimental.put("view_distance", world.VIEW_DISTANCE);
         experimental.put("schematic_file", schematic);
-        experimental.put("lock_time", world.lockTime());
+        experimental.put("lock_time", world.LOCK_TIME);
 
         Map<String, Object> fly = child(root, "fly");
-        fly.put("allow_flight", empty || world.allowFlight());
+        fly.put("allow_flight", empty || world.ALLOW_FLIGHT);
         fly.put("flying", empty);
         // PicoLimbo не принимает раздел fly без любого из трёх полей.
         fly.putIfAbsent("flying_speed", 0.05);

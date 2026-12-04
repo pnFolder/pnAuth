@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.verification.bot;
 
+import ru.privatenull.pnauth.config.Config;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -106,7 +107,7 @@ final class BotMiniApp {
                         refusal == null ? bot.texts.passwordChanged.joined() : refusal, Map.of("player", player))));
                 }
                 case "unlink" -> {
-                    if (!bot.linkRules.unlinkInBot(bot.id())) {
+                    if (!Config.MESSENGERS.LINK.unlinkInBot(bot.id())) {
                         return CompletableFuture.completedFuture(note(bot.texts.unlinkByAdmin.joined()));
                     }
                     return bot.unlink(target).thenApply(done -> note(bot.fill(bot.texts.unlinked.joined(), Map.of("player", player))));
@@ -133,7 +134,7 @@ final class BotMiniApp {
                     state.put("accounts", accounts.stream().map(CompletableFuture::join)
                         .filter(Objects::nonNull).toList());
                     state.put("role", role.name());
-                    state.put("canUnlink", bot.linkRules.unlinkInBot(bot.id()));
+                    state.put("canUnlink", Config.MESSENGERS.LINK.unlinkInBot(bot.id()));
                     if (!role.atLeast(BotAdmins.Role.SUPER)) {
                         return CompletableFuture.completedFuture(state);
                     }

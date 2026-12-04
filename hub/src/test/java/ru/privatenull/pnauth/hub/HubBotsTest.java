@@ -1,9 +1,9 @@
 package ru.privatenull.pnauth.hub;
 
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.privatenull.pnauth.cluster.ClusterEvent;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
 import ru.privatenull.pnauth.hub.bot.HubBots;
 import ru.privatenull.pnauth.hub.config.HubConfig;
 import ru.privatenull.pnauth.hub.http.HubHttpServer;
@@ -33,7 +33,7 @@ class HubBotsTest {
         try (JdbcAuthRepository repository = new JdbcAuthRepository(url, "", "")) {
             TotpService totp = new TotpService(repository, TotpKeyStore.loadOrCreate(dir.resolve("totp.key")));
             try (HubHttpServer server = new HubHttpServer(runtime,
-                     new HubCredentialService(repository, totp, AuthSettings.defaults()));
+                     new HubCredentialService(repository, totp, SecurityFile.plain()));
                  HubBots bots = new HubBots(dir.resolve("pnauth"), repository, totp, server,
                      (level, message, failure, fields) -> {
                      })) {

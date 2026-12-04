@@ -1,8 +1,8 @@
 package ru.privatenull.pnauth.limbo.picolimbo;
 
+import ru.privatenull.pnauth.config.files.LimboFile;
 import com.sun.jna.Pointer;
 import ru.privatenull.pnauth.config.settings.LimboForwarding;
-import ru.privatenull.pnauth.config.settings.LimboSettings;
 import ru.privatenull.pnauth.limbo.ForwardingDetector;
 import ru.privatenull.pnauth.limbo.LimboServer;
 import ru.privatenull.pnauth.limbo.LimboServerState;
@@ -25,7 +25,7 @@ public class PicoLimboServer implements LimboServer {
 
     private final Path dataDirectory;
     private final Path limboConfigDirectory;
-    private final LimboSettings settings;
+    private final LimboFile settings;
     private final PicoLimboConfig picoConfig;
     private final ExecutorService providedExecutor;
     private final PicoLimboConfig.Endpoint endpoint;
@@ -39,7 +39,7 @@ public class PicoLimboServer implements LimboServer {
     public PicoLimboServer(
         Path dataDirectory,
         Path limboConfigDirectory,
-        LimboSettings settings,
+        LimboFile settings,
         PicoLimboConfig picoConfig
     ) {
         this(dataDirectory, limboConfigDirectory, settings, picoConfig, null);
@@ -48,7 +48,7 @@ public class PicoLimboServer implements LimboServer {
     public PicoLimboServer(
         Path dataDirectory,
         Path limboConfigDirectory,
-        LimboSettings settings,
+        LimboFile settings,
         PicoLimboConfig picoConfig,
         ExecutorService providedExecutor
     ) {
@@ -60,22 +60,22 @@ public class PicoLimboServer implements LimboServer {
         this.endpoint = endpoint(settings, picoConfig);
     }
 
-    private static PicoLimboConfig.Endpoint endpoint(LimboSettings settings, PicoLimboConfig toml) {
-        if (settings.port() != 0) {
+    private static PicoLimboConfig.Endpoint endpoint(LimboFile settings, PicoLimboConfig toml) {
+        if (settings.PORT != 0) {
             // Свой toml главнее; иначе адрес берётся из limbo.yml.
-            return settings.customToml()
-                ? toml.endpoint(settings.host(), settings.port())
-                : new PicoLimboConfig.Endpoint(settings.host(), settings.port());
+            return settings.CUSTOM_TOML
+                ? toml.endpoint(settings.HOST, settings.PORT)
+                : new PicoLimboConfig.Endpoint(settings.HOST, settings.PORT);
         }
-        try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getByName(settings.host()))) {
-            return new PicoLimboConfig.Endpoint(settings.host(), probe.getLocalPort());
+        try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getByName(settings.HOST))) {
+            return new PicoLimboConfig.Endpoint(settings.HOST, probe.getLocalPort());
         } catch (IOException error) {
-            throw new IllegalStateException("Не удалось найти свободный порт для Limbo на " + settings.host(), error);
+            throw new IllegalStateException("Не удалось найти свободный порт для Limbo на " + settings.HOST, error);
         }
     }
 
     private void applyWorld(Path toml) throws IOException {
-        if (settings.customToml()) {
+        if (settings.CUSTOM_TOML) {
             return;
         }
         // limboConfigDirectory — это <прокси>/plugins/pnAuth/limbo.
@@ -84,7 +84,7 @@ public class PicoLimboServer implements LimboServer {
         if (forwarding.mode() == LimboForwarding.Mode.AUTO) {
             forwarding = ForwardingDetector.detect(pnAuth.getParent().getParent());
         }
-        String warning = PicoLimboWorldWriter.apply(toml, host() + ":" + port(), settings.world(), forwarding, pnAuth);
+        String warning = PicoLimboWorldWriter.apply(toml, host() + ":" + port(), settings.WORLD, forwarding, pnAuth);
         if (warning != null) {
             System.getLogger("pnAuth").log(System.Logger.Level.WARNING, warning);
         }

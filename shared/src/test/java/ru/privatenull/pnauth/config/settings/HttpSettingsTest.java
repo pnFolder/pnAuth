@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.config.settings;
 
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -339,19 +340,15 @@ class HttpSettingsTest {
                 Duration.ofSeconds(3)
             );
             HttpSettings.activate(proxied);
-            PasswordRules proxiedRules = new PasswordRules(
-                false, false, List.of(), true,
-                "http://example.invalid/range/", Duration.ofSeconds(2)
-            );
+            SecurityFile.Password proxiedRules = leakCheck(
+                "http://example.invalid/range/");
             assertEquals(AuthResult.PASSWORD_LEAKED, PasswordPolicy.check(proxiedRules, "Alex", leaked));
             assertEquals(1, proxyHits.size());
 
             // 2. После перезагрузки настроек (HttpSettings.DIRECT) кэш HttpClient обязан обновиться
             HttpSettings.activate(HttpSettings.DIRECT);
-            PasswordRules directRules = new PasswordRules(
-                false, false, List.of(), true,
-                "http://127.0.0.1:" + directServer.getAddress().getPort() + "/range/", Duration.ofSeconds(2)
-            );
+            SecurityFile.Password directRules = leakCheck(
+                "http://127.0.0.1:" + directServer.getAddress().getPort() + "/range/");
             assertEquals(AuthResult.PASSWORD_LEAKED, PasswordPolicy.check(directRules, "Alex", leaked));
             assertEquals(1, directHits.size());
         } finally {
@@ -719,5 +716,14 @@ class HttpSettingsTest {
             assertEquals("Bearer my-secret", seenBearer.get());
             assertEquals("eu-central", seenCustom.get());
         }
+    }
+
+    private static SecurityFile.Password leakCheck(String url) {
+        SecurityFile.Password rules = SecurityFile.plain().PASSWORD;
+        rules.LEAKS.CHECK_ON_REGISTER = true;
+        rules.LEAKS.URL = url;
+        rules.LEAKS.FALLBACK_URL = "";
+        rules.LEAKS.TIMEOUT = Duration.ofSeconds(2);
+        return rules;
     }
 }

@@ -44,6 +44,7 @@ import java.util.stream.Stream;
 
 /** Discovers, enables, and shuts down {@link HubAddon} extensions running inside {@code pnAuth Hub}. */
 public final class HubAddonManager implements AutoCloseable {
+    private static final System.Logger LOG = System.getLogger(HubAddonManager.class.getName());
     private static final Pattern ID_PATTERN = Pattern.compile("[A-Za-z0-9._-]{1,64}");
 
     private final Path addonsDirectory;
@@ -197,7 +198,8 @@ public final class HubAddonManager implements AutoCloseable {
         for (int i = addons.size() - 1; i >= 0; i--) {
             try {
                 addons.get(i).onDisable();
-            } catch (Throwable ignored) {
+            } catch (Throwable failure) {
+                LOG.log(System.Logger.Level.ERROR, "Аддон " + addons.get(i).id() + " не выключился", failure);
             }
         }
         if (ownVerification) {
@@ -207,7 +209,8 @@ public final class HubAddonManager implements AutoCloseable {
         for (AutoCloseable subscription : subscriptions) {
             try {
                 subscription.close();
-            } catch (Throwable ignored) {
+            } catch (Throwable failure) {
+                LOG.log(System.Logger.Level.WARNING, "Подписка аддона не закрылась", failure);
             }
         }
         subscriptions.clear();
@@ -215,14 +218,16 @@ public final class HubAddonManager implements AutoCloseable {
         for (URLClassLoader loader : loaders) {
             try {
                 loader.close();
-            } catch (IOException ignored) {
+            } catch (IOException failure) {
+                LOG.log(System.Logger.Level.WARNING, "Jar аддона не закрылся", failure);
             }
         }
         loaders.clear();
         for (YamlConfigurations yamlService : configServices) {
             try {
                 yamlService.close();
-            } catch (Throwable ignored) {
+            } catch (Throwable failure) {
+                LOG.log(System.Logger.Level.WARNING, "Настройки аддона не закрылись", failure);
             }
         }
         configServices.clear();

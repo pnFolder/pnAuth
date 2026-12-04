@@ -1,9 +1,9 @@
 package ru.privatenull.pnauth.hub;
 
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.privatenull.pnauth.config.HubConfigSync;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
 import ru.privatenull.pnauth.hub.client.wire.HubConfigBundle;
 import ru.privatenull.pnauth.hub.config.HubConfig;
 import ru.privatenull.pnauth.hub.config.HubProxyFiles;
@@ -49,7 +49,7 @@ class HubConfigTest {
         try (JdbcAuthRepository repository = new JdbcAuthRepository(url, "", "")) {
             HubHttpServer server = new HubHttpServer(new HubConfig.Runtime("127.0.0.1", 0, 65_536, 30, 60, url, "", "",
                 Map.of("eu", secret)), new HubCredentialService(repository,
-                new TotpService(repository, TotpKeyStore.loadOrCreate(dir.resolve("k"))), AuthSettings.defaults()));
+                new TotpService(repository, TotpKeyStore.loadOrCreate(dir.resolve("k"))), SecurityFile.plain()));
             server.serveConfig(files::bundle);
             server.start();
             Files.writeString(proxy.resolve("network.yml"), "cluster:\n  mode: HUB\n  hub:\n    url: http://127.0.0.1:"

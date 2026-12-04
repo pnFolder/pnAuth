@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.service;
 
+import ru.privatenull.pnauth.config.PnAuthYamlConfig;
 import org.pnfolder.pnlibrary.api.events.bus.EventScope;
 import org.pnfolder.pnlibrary.api.events.listener.EventSubscription;
 import org.pnfolder.pnlibrary.api.services.ServiceManager;
@@ -15,8 +16,7 @@ import ru.privatenull.pnauth.api.DialogPreference;
 import ru.privatenull.pnauth.api.TotpSetup;
 import ru.privatenull.pnauth.cluster.ClusterEvent;
 import ru.privatenull.pnauth.cluster.DefaultClusterMessenger;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import ru.privatenull.pnauth.display.PlayerDisplay;
 import ru.privatenull.pnauth.event.ClusterMessageEvent;
 import ru.privatenull.pnauth.event.VerificationResolvedEvent;
@@ -90,15 +90,15 @@ public class AuthService implements AuthApi {
 
     public AuthService(
             AuthRepository repository,
-            AuthSettings settings,
+            SecurityFile settings,
             TotpService totp,
-            FeatureSettings features,
+            PnAuthYamlConfig files,
             Clock clock,
             EventScope events,
             AuthExtensionRegistry extensions,
             Executor background
     ) {
-        this.state = new AuthState(repository, settings, totp, features, clock, events, extensions, background);
+        this.state = new AuthState(repository, settings, totp, files, clock, events, extensions, background);
         this.authenticator = new Authenticator(state);
         this.guard = new OperationGuard(state, authenticator);
         this.sessions = new SessionService(state, guard, authenticator);
@@ -141,97 +141,97 @@ public class AuthService implements AuthApi {
 
     public AuthService(
             AuthRepository repository,
-            AuthSettings settings,
+            SecurityFile settings,
             TotpService totp,
-            FeatureSettings features,
+            PnAuthYamlConfig files,
             EventScope events,
             AuthExtensionRegistry extensions,
             Executor background
     ) {
-        this(repository, settings, totp, features, Clock.systemUTC(), events, extensions, background);
+        this(repository, settings, totp, files, Clock.systemUTC(), events, extensions, background);
     }
 
     public AuthService(
             AuthRepository repository,
-            AuthSettings settings,
+            SecurityFile settings,
             TotpService totp,
-            FeatureSettings features,
+            PnAuthYamlConfig files,
             EventScope events,
             AuthExtensionRegistry extensions
     ) {
-        this(repository, settings, totp, features, Clock.systemUTC(), events, extensions, null);
+        this(repository, settings, totp, files, Clock.systemUTC(), events, extensions, null);
     }
 
     public AuthService(
             AuthRepository repository,
-            AuthSettings settings,
+            SecurityFile settings,
             TotpService totp,
-            FeatureSettings features,
+            PnAuthYamlConfig files,
             EventScope events,
             Executor background
     ) {
-        this(repository, settings, totp, features, Clock.systemUTC(), events, new DefaultAuthExtensionRegistry(), background);
+        this(repository, settings, totp, files, Clock.systemUTC(), events, new DefaultAuthExtensionRegistry(), background);
     }
 
     public AuthService(
             AuthRepository repository,
-            AuthSettings settings,
+            SecurityFile settings,
             TotpService totp,
-            FeatureSettings features,
+            PnAuthYamlConfig files,
             EventScope events
     ) {
-        this(repository, settings, totp, features, Clock.systemUTC(), events, new DefaultAuthExtensionRegistry(), null);
+        this(repository, settings, totp, files, Clock.systemUTC(), events, new DefaultAuthExtensionRegistry(), null);
     }
 
     public AuthService(
             AuthRepository repository,
-            AuthSettings settings,
+            SecurityFile settings,
             TotpService totp,
             EventScope events
     ) {
-        this(repository, settings, totp, FeatureSettings.defaults(), Clock.systemUTC(), events, new DefaultAuthExtensionRegistry(), null);
+        this(repository, settings, totp, PnAuthYamlConfig.plain(), Clock.systemUTC(), events, new DefaultAuthExtensionRegistry(), null);
     }
 
     public AuthService(
             AuthRepository repository,
-            AuthSettings settings,
+            SecurityFile settings,
             EventScope events
     ) {
         this(repository, settings, new TotpService(repository, Credentials.randomKey()),
-            FeatureSettings.defaults(), Clock.systemUTC(), events, new DefaultAuthExtensionRegistry(), null);
+            PnAuthYamlConfig.plain(), Clock.systemUTC(), events, new DefaultAuthExtensionRegistry(), null);
     }
 
     public AuthService(
             AuthRepository repository,
-            AuthSettings settings,
+            SecurityFile settings,
             Clock clock,
             EventScope events
     ) {
         this(repository, settings, new TotpService(repository, Credentials.randomKey()),
-            FeatureSettings.defaults(), clock, events, new DefaultAuthExtensionRegistry(), null);
+            PnAuthYamlConfig.plain(), clock, events, new DefaultAuthExtensionRegistry(), null);
     }
 
     public AuthService(
             AuthRepository repository,
-            AuthSettings settings,
+            SecurityFile settings,
             TotpService totp,
-            FeatureSettings features,
+            PnAuthYamlConfig files,
             Clock clock,
             EventScope events
     ) {
-        this(repository, settings, totp, features, clock, events, new DefaultAuthExtensionRegistry(), null);
+        this(repository, settings, totp, files, clock, events, new DefaultAuthExtensionRegistry(), null);
     }
 
     public AuthService(
             AuthRepository repository,
-            AuthSettings settings,
+            SecurityFile settings,
             TotpService totp,
-            FeatureSettings features,
+            PnAuthYamlConfig files,
             Clock clock,
             EventScope events,
             AuthExtensionRegistry extensions
     ) {
-        this(repository, settings, totp, features, clock, events, extensions, null);
+        this(repository, settings, totp, files, clock, events, extensions, null);
     }
 
     // Подключение и вход

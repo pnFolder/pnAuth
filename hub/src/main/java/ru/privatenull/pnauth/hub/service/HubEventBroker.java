@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 public class HubEventBroker implements AutoCloseable {
+    private static final System.Logger LOG = System.getLogger(HubEventBroker.class.getName());
     private static final Duration DEFAULT_RETENTION = Duration.ofHours(24);
     private static final long CLEANUP_INTERVAL_MILLIS = 60_000L;
 
@@ -109,7 +110,8 @@ public class HubEventBroker implements AutoCloseable {
         for (Consumer<ClusterEvent> listener : listeners) {
             try {
                 listener.accept(event);
-            } catch (Throwable ignored) {
+            } catch (Throwable failure) {
+                LOG.log(System.Logger.Level.ERROR, "Обработчик события Hub упал: " + event.type(), failure);
             }
         }
         return assignedSequence;

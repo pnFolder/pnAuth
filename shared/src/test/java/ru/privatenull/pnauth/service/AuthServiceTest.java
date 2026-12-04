@@ -1,5 +1,10 @@
 package ru.privatenull.pnauth.service;
 
+import ru.privatenull.pnauth.config.files.MainFile;
+import ru.privatenull.pnauth.config.files.LoginMethodsFile;
+import ru.privatenull.pnauth.config.PnAuthYamlConfig;
+import ru.privatenull.pnauth.security.TestSecurity;
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import at.favre.lib.crypto.bcrypt.BCrypt;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,8 +18,6 @@ import ru.privatenull.pnauth.api.DialogPreference;
 import ru.privatenull.pnauth.api.TotpSetup;
 import ru.privatenull.pnauth.command.AuthCommandRequest;
 import ru.privatenull.pnauth.command.AuthCommandService;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
 import ru.privatenull.pnauth.display.handle.DisplayHandle;
 import ru.privatenull.pnauth.event.UserAuthenticatedEvent;
 import ru.privatenull.pnauth.event.VerificationRequiredEvent;
@@ -61,9 +64,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.pnfolder.pnlibrary.api.plugin.PluginId;
 import org.pnfolder.pnlibrary.core.events.EventDispatcher;
 import ru.privatenull.pnauth.api.AccessBlocks;
-import ru.privatenull.pnauth.config.settings.MultiAccountSettings;
-import ru.privatenull.pnauth.config.settings.RejoinSettings;
-import ru.privatenull.pnauth.config.settings.SessionRules;
 import ru.privatenull.pnauth.security.authority.AddonDataAuthority;
 import ru.privatenull.pnauth.storage.JdbcAuthRepository;
 
@@ -84,9 +84,9 @@ class AuthServiceTest {
         repository = new InMemoryRepository();
         service = new AuthService(
             repository,
-            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000),
             new TotpService(repository, new byte[32]),
-            FeatureSettings.defaults(),
+            PnAuthYamlConfig.plain(),
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
             authEvents(),
             new DefaultAuthExtensionRegistry()
@@ -126,9 +126,9 @@ class AuthServiceTest {
         };
         AuthState state = new AuthState(
             ownedRepository,
-            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000),
             new TotpService(ownedRepository, new byte[32]),
-            FeatureSettings.defaults(),
+            PnAuthYamlConfig.plain(),
             Clock.systemUTC(),
             authEvents(),
             new DefaultAuthExtensionRegistry()
@@ -200,7 +200,7 @@ class AuthServiceTest {
                 return super.findByUniqueId(uniqueId);
             }
         };
-        service = new AuthService(delayed, new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000), authEvents());
+        service = new AuthService(delayed, TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000), authEvents());
         service.onJoin(id, "Reconnect").join();
         block.set(true);
         CompletableFuture<AuthResult> login = service.login(id, "password123");
@@ -242,7 +242,7 @@ class AuthServiceTest {
                 return super.findByUniqueId(uniqueId);
             }
         };
-        service = new AuthService(delayed, new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000), authEvents());
+        service = new AuthService(delayed, TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000), authEvents());
         service.onJoin(id, "Revoked").join();
         block.set(true);
         CompletableFuture<AuthResult> login = service.login(id, "password123");
@@ -328,7 +328,7 @@ class AuthServiceTest {
     @Test
     void frozenAccountCannotLogInEvenWithTheRightPassword(@TempDir Path dir) {
         try (var repository = new JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("f.db"), "", "");
-             AuthService frozen = new AuthService(repository, AuthSettings.defaults(),
+             AuthService frozen = new AuthService(repository, SecurityFile.plain(),
                  new EventDispatcher((listener, event, error) -> {
                  }).scope(PluginId.of("pnauth-freeze-test")))) {
             UUID player = UUID.randomUUID();
@@ -364,7 +364,7 @@ class AuthServiceTest {
     void passwordChangeRevokesTrustedIpSession() {
         try (AuthService restoreService = new AuthService(
             repository,
-            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000),
             new TotpService(repository, new byte[32]),
             restoreSessionSettings(),
             authEvents()
@@ -383,10 +383,10 @@ class AuthServiceTest {
 
     @Test
     void restoresSessionWithinConfiguredLifetime() {
-        FeatureSettings restoreSettings = restoreSessionSettings();
+        PnAuthYamlConfig restoreSettings = restoreSessionSettings();
         AuthService firstService = new AuthService(
             repository,
-            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000),
             new TotpService(repository, new byte[32]),
             restoreSettings,
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
@@ -402,7 +402,7 @@ class AuthServiceTest {
         Clock clockPlus30s = Clock.fixed(Instant.ofEpochMilli(31_000), ZoneOffset.UTC);
         AuthService secondService = new AuthService(
             repository,
-            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000),
             new TotpService(repository, new byte[32]),
             restoreSettings,
             clockPlus30s,
@@ -417,10 +417,10 @@ class AuthServiceTest {
 
     @Test
     void doesNotRestoreSessionWhenIpDiffers() {
-        FeatureSettings restoreSettings = restoreSessionSettings();
+        PnAuthYamlConfig restoreSettings = restoreSessionSettings();
         AuthService firstService = new AuthService(
             repository,
-            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000),
             new TotpService(repository, new byte[32]),
             restoreSettings,
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
@@ -440,10 +440,10 @@ class AuthServiceTest {
 
     @Test
     void restoresSessionAcrossMojangAndOfflineUuidForSameUsername() {
-        FeatureSettings restoreSettings = restoreSessionSettings();
+        PnAuthYamlConfig restoreSettings = restoreSessionSettings();
         AuthService firstService = new AuthService(
             repository,
-            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000),
             new TotpService(repository, new byte[32]),
             restoreSettings,
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
@@ -466,10 +466,10 @@ class AuthServiceTest {
 
     @Test
     void enforcesSingleSessionPerAccountAcrossRejoins() {
-        FeatureSettings restoreSettings = restoreSessionSettings();
+        PnAuthYamlConfig restoreSettings = restoreSessionSettings();
         AuthService sessionService = new AuthService(
             repository,
-            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000),
             new TotpService(repository, new byte[32]),
             restoreSettings,
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
@@ -486,21 +486,11 @@ class AuthServiceTest {
 
     @Test
     void blocksRegistrationWhenIpLimitExceeded() {
-        FeatureSettings defaults = FeatureSettings.defaults();
-        FeatureSettings limitSettings = new FeatureSettings(
-            defaults.premiumEnabled(), defaults.restoreSessionOnSameIp(), defaults.sessionLifetime(), defaults.authTimeout(),
-            defaults.reminderInterval(), defaults.banOnFailedLogin(), defaults.banDuration(),
-            defaults.maxOnlineAccountsPerIp(), 2, defaults.excludedIps(),
-            defaults.totpEnabled(), defaults.totpMaxAttempts(), defaults.totpLockoutDuration(),
-            defaults.totpSetupLifetime(), defaults.totpIssuer(), defaults.recoveryCodesAmount(),
-            defaults.repeatPasswordWhenRegister(), defaults.dialogs(), defaults.captcha(),
-            defaults.titleEnabled(), defaults.actionBarEnabled()
-        );
         AuthService limitedService = new AuthService(
             repository,
-            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            limited(),
             new TotpService(repository, new byte[32]),
-            limitSettings,
+            PnAuthYamlConfig.plain(),
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
             authEvents(),
             new DefaultAuthExtensionRegistry()
@@ -518,28 +508,22 @@ class AuthServiceTest {
 
         AuthService hidden = new AuthService(
             repository,
-            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            hiddenNames(limited()),
             new TotpService(repository, new byte[32]),
-            limitSettings.withMultiAccounts(new MultiAccountSettings(false, true, 2)),
+            PnAuthYamlConfig.plain(),
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
             authEvents(),
             new DefaultAuthExtensionRegistry()
         );
         assertTrue(hidden.checkAdmission("UserBlocked", "198.51.100.20", 0).join().accounts().isEmpty());
 
+        SecurityFile ignored = limited();
+        ignored.ACCOUNTS_PER_IP.IGNORE_IPS = List.of("198.51.100.0/24");
         AuthService subnet = new AuthService(
             repository,
-            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            ignored,
             new TotpService(repository, new byte[32]),
-            new FeatureSettings(
-                defaults.premiumEnabled(), defaults.restoreSessionOnSameIp(), defaults.sessionLifetime(), defaults.authTimeout(),
-                defaults.reminderInterval(), defaults.banOnFailedLogin(), defaults.banDuration(),
-                defaults.maxOnlineAccountsPerIp(), 2, Set.of("198.51.100.0/24"),
-                defaults.totpEnabled(), defaults.totpMaxAttempts(), defaults.totpLockoutDuration(),
-                defaults.totpSetupLifetime(), defaults.totpIssuer(), defaults.recoveryCodesAmount(),
-                defaults.repeatPasswordWhenRegister(), defaults.dialogs(), defaults.captcha(),
-                defaults.titleEnabled(), defaults.actionBarEnabled()
-            ),
+            PnAuthYamlConfig.plain(),
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
             authEvents(),
             new DefaultAuthExtensionRegistry()
@@ -584,10 +568,9 @@ class AuthServiceTest {
     void nicknameMustMatchPatternAndOriginalCase() {
         try (AuthService names = new AuthService(
             repository,
-            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000)
-                .withNames(new AuthSettings.NameRules(true, true)),
+            checkedNames(TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000)),
             new TotpService(repository, new byte[32]),
-            FeatureSettings.defaults(),
+            PnAuthYamlConfig.plain(),
             new TestClock(1_000),
             authEvents(),
             new DefaultAuthExtensionRegistry()
@@ -603,12 +586,13 @@ class AuthServiceTest {
             assertEquals(List.of("Steve"), lower.accounts());
             assertTrue(names.checkAdmission("Steve", "203.0.113.7", 0).join().allowed());
         }
-        assertTrue(FeatureSettings.defaults().withSessionRules(new SessionRules(
-            Set.of("127.0.0.0/8"), Duration.ZERO)).sessionAllowedFrom("203.0.113.7"));
-        assertFalse(FeatureSettings.defaults().withSessionRules(new SessionRules(
-            Set.of("127.0.0.0/8"), Duration.ofSeconds(90))).sessionAllowedFrom("127.0.0.2"));
-        assertEquals(Duration.ofSeconds(90), FeatureSettings.defaults().withSessionRules(
-            new SessionRules(Set.of(), Duration.ofSeconds(90))).authTimeout(true));
+        LoginMethodsFile.Session session = new LoginMethodsFile.Session();
+        session.IGNORE_IPS = List.of("127.0.0.0/8");
+        assertTrue(session.allowedFrom("203.0.113.7"));
+        assertFalse(session.allowedFrom("127.0.0.2"));
+        MainFile.Login login = new MainFile.Login();
+        login.REGISTER_TIMEOUT = Duration.ofSeconds(90);
+        assertEquals(Duration.ofSeconds(90), login.timeout(true));
     }
 
     @Test
@@ -616,10 +600,9 @@ class AuthServiceTest {
         TestClock clock = new TestClock(1_000);
         try (AuthService rejoin = new AuthService(
             repository,
-            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000)
-                .withRejoin(RejoinSettings.ofSeconds(5, 0)),
+            rejoinDelayed(TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000)),
             new TotpService(repository, new byte[32]),
-            FeatureSettings.defaults(),
+            PnAuthYamlConfig.plain(),
             clock,
             authEvents(),
             new DefaultAuthExtensionRegistry()
@@ -710,11 +693,11 @@ class AuthServiceTest {
 
     @Test
     void logoutRevokesRestorableIpSession() {
-        FeatureSettings restoreSessions = restoreSessionSettings();
+        PnAuthYamlConfig restoreSessions = restoreSessionSettings();
         TotpService totpService = new TotpService(repository, new byte[32]);
         service = new AuthService(
             repository,
-            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000),
             totpService,
             restoreSessions,
             Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
@@ -731,7 +714,7 @@ class AuthServiceTest {
         Clock clockPlus30s = Clock.fixed(Instant.ofEpochMilli(31_000), ZoneOffset.UTC);
         AuthService secondService = new AuthService(
             repository,
-            new AuthSettings(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000),
             totpService,
             restoreSessions,
             clockPlus30s,
@@ -908,17 +891,21 @@ class AuthServiceTest {
                 service.publishClusterEvent("2fa:approved", playerId, Map.of("botToken", "forbidden")));
     }
 
-    private FeatureSettings restoreSessionSettings() {
-        FeatureSettings defaults = FeatureSettings.defaults();
-        return new FeatureSettings(
-            defaults.premiumEnabled(), true, defaults.sessionLifetime(), defaults.authTimeout(),
-            defaults.reminderInterval(), defaults.banOnFailedLogin(), defaults.banDuration(),
-            defaults.maxOnlineAccountsPerIp(), defaults.maxRegisteredAccountsPerIp(), defaults.excludedIps(),
-            defaults.totpEnabled(), defaults.totpMaxAttempts(), defaults.totpLockoutDuration(),
-            defaults.totpSetupLifetime(), defaults.totpIssuer(), defaults.recoveryCodesAmount(),
-            defaults.repeatPasswordWhenRegister(), defaults.dialogs(), defaults.captcha(),
-            defaults.titleEnabled(), defaults.actionBarEnabled()
-        );
+    private PnAuthYamlConfig restoreSessionSettings() {
+        PnAuthYamlConfig files = PnAuthYamlConfig.plain();
+        files.methods.SESSION.ENABLED = true;
+        return files;
+    }
+
+    private static SecurityFile limited() {
+        SecurityFile file = TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000);
+        file.ACCOUNTS_PER_IP.MAX_REGISTERED = 2;
+        return file;
+    }
+
+    private static SecurityFile hiddenNames(SecurityFile file) {
+        file.ACCOUNTS_PER_IP.SHOW_NAMES = false;
+        return file;
     }
 
     private static class DelegatingRepository implements AuthRepository {
@@ -1202,5 +1189,16 @@ class AuthServiceTest {
         public synchronized void deleteByUniqueId(UUID uniqueId) {
             records.remove(uniqueId);
         }
+    }
+
+    private static SecurityFile checkedNames(SecurityFile file) {
+        file.NICKNAME.CHECK_ON_JOIN = true;
+        file.NICKNAME.REQUIRE_ORIGINAL_CASE = true;
+        return file;
+    }
+
+    private static SecurityFile rejoinDelayed(SecurityFile file) {
+        file.REJOIN_DELAY.AFTER_FAILED_LOGIN = Duration.ofSeconds(5);
+        return file;
     }
 }

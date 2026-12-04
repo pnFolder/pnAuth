@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.hub.client;
 
+import ru.privatenull.pnauth.config.files.NetworkFile;
 import ru.privatenull.pnauth.hub.client.wire.HubAddonAckResult;
 import ru.privatenull.pnauth.hub.client.wire.HubAddonDeleteResult;
 import ru.privatenull.pnauth.hub.client.wire.HubAddonEntriesResult;
@@ -15,7 +16,6 @@ import ru.privatenull.pnauth.hub.client.wire.HubTotpResult;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ru.privatenull.pnauth.cluster.ClusterEvent;
-import ru.privatenull.pnauth.config.settings.ClusterSettings;
 import ru.privatenull.pnauth.config.settings.HttpSettings;
 
 import java.io.IOException;
@@ -50,18 +50,18 @@ import ru.privatenull.pnauth.hub.client.wire.HubConfigBundle;
 
 /** Подписанный HTTPS-клиент Hub. Credential-ответы принципиально не содержат password hash. */
 public class HubApiClient implements AutoCloseable {
-    private final ClusterSettings.Hub settings;
+    private final NetworkFile.HubAddress settings;
     private final Executor background;
     private final ObjectMapper json = new ObjectMapper();
     private final SecureRandom random = new SecureRandom();
     private final Set<CompletableFuture<?>> requests = ConcurrentHashMap.newKeySet();
     private final HttpClient client;
 
-    public HubApiClient(ClusterSettings.Hub settings) {
+    public HubApiClient(NetworkFile.HubAddress settings) {
         this(settings, null);
     }
 
-    public HubApiClient(ClusterSettings.Hub settings, Executor background) {
+    public HubApiClient(NetworkFile.HubAddress settings, Executor background) {
         this.settings = settings;
         this.background = background;
         HttpSettings http = HttpSettings.active();

@@ -1,12 +1,10 @@
 package ru.privatenull.pnauth.limbo.paper;
 
+import ru.privatenull.pnauth.config.files.LimboFile;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.Yaml;
 import ru.privatenull.pnauth.config.settings.LimboForwarding;
-import ru.privatenull.pnauth.config.settings.LimboProcess;
-import ru.privatenull.pnauth.config.settings.LimboSettings;
-import ru.privatenull.pnauth.config.settings.LimboWorld;
 import ru.privatenull.pnauth.config.yaml.SafeYaml;
 import ru.privatenull.pnauth.limbo.ForwardingDetector;
 import ru.privatenull.pnauth.limbo.LimboServer;
@@ -39,15 +37,15 @@ public final class PaperLimboProvider implements LimboServerProvider {
 
     @Override
     public LimboServer create(LimboServerContext context) {
-        LimboSettings settings = context.settings();
-        LimboProcess process = settings.process();
-        if (!process.acceptEula()) {
+        LimboFile settings = context.settings();
+        LimboFile process = settings;
+        if (!process.ACCEPT_EULA) {
             throw new IllegalStateException("для provider: paper нужно принять EULA Minecraft "
                 + "(https://aka.ms/MinecraftEULA): поставьте accept-eula: true в limbo.yml");
         }
         Path pnAuth = context.dataDirectory().toAbsolutePath();
         return new ProcessLimboServer(id(), pnAuth.resolve("limbo/paper-" + process.version()),
-            settings.host(), settings.port(), (folder, host, port) -> {
+            settings.HOST, settings.PORT, (folder, host, port) -> {
                 String version = "latest".equals(process.version()) ? latest() : process.version();
                 JsonNode build = Downloads.json(API + "/versions/" + version + "/builds/latest")
                     .path("downloads").path("server:default");
@@ -59,14 +57,14 @@ public final class PaperLimboProvider implements LimboServerProvider {
                 LimboForwarding forwarding = settings.forwarding().mode() == LimboForwarding.Mode.AUTO
                     ? ForwardingDetector.detect(pnAuth.getParent().getParent())
                     : settings.forwarding();
-                writeFiles(folder, process.version(), host, port, settings.world(), forwarding);
-                int memory = process.memoryMb() == 0 ? 1024 : process.memoryMb();
+                writeFiles(folder, process.version(), host, port, settings.WORLD, forwarding);
+                int memory = process.MEMORY_MB == 0 ? 1024 : process.MEMORY_MB;
                 List<String> flags = new ArrayList<>(List.of("-Xmx" + memory + "M",
                     "-Dcom.mojang.eula.agree=true", "-DPaper.IgnoreJavaVersion=true"));
                 flags.addAll(process.jvmFlags());
                 return new ProcessLimboServer.Launch(
                     JavaRuntimes.resolve(process.java(), javaFor(process.version(), version), pnAuth.resolve("limbo/java")),
-                    flags, jar, List.of("nogui"), console(process, settings.world()));
+                    flags, jar, List.of("nogui"), console(process, settings.WORLD));
             });
     }
 
@@ -91,7 +89,7 @@ public final class PaperLimboProvider implements LimboServerProvider {
         };
     }
 
-    private static List<String> console(LimboProcess process, LimboWorld world) {
+    private static List<String> console(LimboFile process, LimboFile.World world) {
         String time = switch (world.time()) {
             case "day" -> "1000";
             case "noon" -> "6000";
@@ -101,10 +99,10 @@ public final class PaperLimboProvider implements LimboServerProvider {
         };
         List<String> commands = new ArrayList<>();
         commands.add("time set " + time);
-        if (world.lockTime()) {
+        if (world.LOCK_TIME) {
             commands.add("gamerule doDaylightCycle false");
         }
-        if (!process.weather()) {
+        if (!process.WEATHER) {
             commands.add("gamerule doWeatherCycle false");
             commands.add("weather clear");
         }
@@ -112,7 +110,7 @@ public final class PaperLimboProvider implements LimboServerProvider {
         return commands;
     }
 
-    private static void writeFiles(Path folder, String choice, String host, int port, LimboWorld world,
+    private static void writeFiles(Path folder, String choice, String host, int port, LimboFile.World world,
                                    LimboForwarding forwarding) throws IOException {
         boolean old = "1.8.8".equals(choice) || "1.12.2".equals(choice);
         boolean modern = forwarding.mode() == LimboForwarding.Mode.MODERN;
@@ -137,7 +135,7 @@ public final class PaperLimboProvider implements LimboServerProvider {
             : world.gameMode());
         properties.setProperty("force-gamemode", "true");
         properties.setProperty("allow-flight", "true");
-        properties.setProperty("view-distance", Integer.toString(Math.max(2, world.viewDistance())));
+        properties.setProperty("view-distance", Integer.toString(Math.max(2, world.VIEW_DISTANCE)));
         properties.setProperty("simulation-distance", "2");
         properties.setProperty("level-type", old ? "FLAT" : "flat");
         properties.setProperty("generate-structures", "false");
@@ -147,7 +145,7 @@ public final class PaperLimboProvider implements LimboServerProvider {
         properties.setProperty("allow-nether", "false");
         properties.setProperty("spawn-protection", "0");
         properties.setProperty("max-players", "1000");
-        properties.setProperty("reduced-debug-info", Boolean.toString(world.reducedDebugInfo()));
+        properties.setProperty("reduced-debug-info", Boolean.toString(world.REDUCED_DEBUG_INFO));
         StringWriter text = new StringWriter();
         properties.store(text, "pnAuth: limbo.yml");
         Files.writeString(file, text.toString(), StandardCharsets.ISO_8859_1);

@@ -1,12 +1,12 @@
 package ru.privatenull.pnauth.event;
 
+import ru.privatenull.pnauth.security.TestSecurity;
 import org.junit.jupiter.api.Test;
 import org.pnfolder.pnlibrary.api.events.bus.EventScope;
 import org.pnfolder.pnlibrary.api.events.listener.EventPriority;
 import org.pnfolder.pnlibrary.api.plugin.PluginId;
 import org.pnfolder.pnlibrary.core.events.EventDispatcher;
 import ru.privatenull.pnauth.api.AuthResult;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
 import ru.privatenull.pnauth.service.AuthService;
 import ru.privatenull.pnauth.storage.AuthRepository;
 
@@ -42,7 +42,7 @@ class LibraryAuthEventsTest {
                     default -> null;
                 }
         );
-        AuthService service = new AuthService(repository, new AuthSettings(4, 64, 3, Duration.ofMinutes(1), 10000), scope);
+        AuthService service = new AuthService(repository, TestSecurity.of(4, 64, 3, Duration.ofMinutes(1), 10000), scope);
         List<String> joined = new ArrayList<>();
         scope.subscribe(UserJoinedEvent.class, event -> joined.add(event.username()));
         scope.subscribe(PreAuthOperationEvent.class, EventPriority.HIGHEST, event -> event.cancel("Blocked by library listener"));

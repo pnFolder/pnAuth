@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.paper.listener;
 
+import java.util.function.BooleanSupplier;
+import ru.privatenull.pnauth.config.Config;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
@@ -15,11 +17,9 @@ import org.bukkit.event.player.PlayerMoveEvent;
 import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.api.AuthStatus;
 import ru.privatenull.pnauth.command.CommandRoots;
-import ru.privatenull.pnauth.config.settings.PaperSettings;
 
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Predicate;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
@@ -37,11 +37,9 @@ public class PaperAccessListener implements Listener {
     );
 
     private final AuthApi auth;
-    private final PaperSettings settings;
 
-    public PaperAccessListener(AuthApi auth, PaperSettings settings) {
+    public PaperAccessListener(AuthApi auth) {
         this.auth = auth;
-        this.settings = settings;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -132,7 +130,7 @@ public class PaperAccessListener implements Listener {
     }
 
     private void cancelIfUnauthenticated(Cancellable event, UUID playerId, Restriction restriction) {
-        if (restriction.enabled(settings) && auth.status(playerId) != AuthStatus.AUTHENTICATED) {
+        if (restriction.enabled() && auth.status(playerId) != AuthStatus.AUTHENTICATED) {
             event.setCancelled(true);
         }
     }
@@ -147,22 +145,22 @@ public class PaperAccessListener implements Listener {
     }
 
     private enum Restriction {
-        MOVEMENT(PaperSettings::blockMovement),
-        INTERACTION(PaperSettings::blockInteraction),
-        BREAKING(PaperSettings::blockBreaking),
-        PLACING(PaperSettings::blockPlacing),
-        INVENTORY(PaperSettings::blockInventory),
-        CHAT(PaperSettings::blockChat),
-        COMMAND(PaperSettings::blockCommands);
+        MOVEMENT(() -> Config.PAPER.BLOCK.MOVEMENT),
+        INTERACTION(() -> Config.PAPER.BLOCK.INTERACTION),
+        BREAKING(() -> Config.PAPER.BLOCK.BREAKING),
+        PLACING(() -> Config.PAPER.BLOCK.PLACING),
+        INVENTORY(() -> Config.PAPER.BLOCK.INVENTORY),
+        CHAT(() -> Config.PAPER.BLOCK.CHAT),
+        COMMAND(() -> Config.PAPER.BLOCK.COMMANDS);
 
-        private final Predicate<PaperSettings> check;
+        private final BooleanSupplier check;
 
-        Restriction(Predicate<PaperSettings> check) {
+        Restriction(BooleanSupplier check) {
             this.check = check;
         }
 
-        private boolean enabled(PaperSettings settings) {
-            return check.test(settings);
+        private boolean enabled() {
+            return check.getAsBoolean();
         }
     }
 }

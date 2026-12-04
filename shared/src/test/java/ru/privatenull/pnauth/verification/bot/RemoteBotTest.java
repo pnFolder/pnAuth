@@ -1,9 +1,9 @@
 package ru.privatenull.pnauth.verification.bot;
 
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.privatenull.pnauth.event.AuthEvents;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
 import ru.privatenull.pnauth.service.AuthService;
 import ru.privatenull.pnauth.storage.JdbcAuthRepository;
 
@@ -22,7 +22,7 @@ class RemoteBotTest {
     @Test
     void issuesACodeTheHubCanConsumeAndSendsDecisions(@TempDir Path dir) throws Exception {
         try (JdbcAuthRepository repository = new JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("a.db"), "", "");
-             AuthService auth = new AuthService(repository, AuthSettings.defaults(),
+             AuthService auth = new AuthService(repository, SecurityFile.plain(),
                  AuthEvents.authEvents())) {
             List<String> sent = new ArrayList<>();
             RemoteBot bot = new RemoteBot("telegram", auth.verification(), (id, values) -> sent.add(values.get("op")));

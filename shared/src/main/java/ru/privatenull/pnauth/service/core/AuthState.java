@@ -1,11 +1,11 @@
 package ru.privatenull.pnauth.service.core;
 
+import ru.privatenull.pnauth.config.PnAuthYamlConfig;
 import org.pnfolder.pnlibrary.api.audience.OnlinePlayer;
 import org.pnfolder.pnlibrary.api.events.bus.EventScope;
 import org.pnfolder.pnlibrary.api.services.ServiceManager;
 import ru.privatenull.pnauth.api.AuthStatus;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import ru.privatenull.pnauth.display.handle.DisplayHandle;
 import ru.privatenull.pnauth.display.NoopPlayerDisplay;
 import ru.privatenull.pnauth.display.PlayerDisplay;
@@ -52,9 +52,9 @@ public class AuthState implements AutoCloseable {
 
     public final AuthRepository repository;
     public final AccountProtection protection;
-    public final AuthSettings settings;
+    public final SecurityFile settings;
     public final TotpService totp;
-    public final FeatureSettings features;
+    public final PnAuthYamlConfig files;
     public final Clock clock;
     public final EventScope events;
     public final AuthExtensionRegistry extensions;
@@ -97,21 +97,21 @@ public class AuthState implements AutoCloseable {
 
     public AuthState(
             AuthRepository repository,
-            AuthSettings settings,
+            SecurityFile settings,
             TotpService totp,
-            FeatureSettings features,
+            PnAuthYamlConfig files,
             Clock clock,
             EventScope events,
             AuthExtensionRegistry extensions
     ) {
-        this(repository, settings, totp, features, clock, events, extensions, null);
+        this(repository, settings, totp, files, clock, events, extensions, null);
     }
 
     public AuthState(
             AuthRepository repository,
-            AuthSettings settings,
+            SecurityFile settings,
             TotpService totp,
-            FeatureSettings features,
+            PnAuthYamlConfig files,
             Clock clock,
             EventScope events,
             AuthExtensionRegistry extensions,
@@ -120,15 +120,15 @@ public class AuthState implements AutoCloseable {
         this.repository = repository;
         this.settings = settings;
         this.totp = totp;
-        this.features = features;
+        this.files = files;
         this.clock = clock;
         this.events = Objects.requireNonNull(events, "events");
         this.extensions = Objects.requireNonNull(extensions, "extensions");
         this.workers = new AuthWorkers(background);
         this.limits = new SharedLimits(repository, clock);
-        this.failedAttempts = new AuthAttempts(settings.maxLoginAttempts(), settings.lockoutDuration(), clock)
+        this.failedAttempts = new AuthAttempts(settings.ATTEMPTS.MAX, settings.ATTEMPTS.LOCKOUT, clock)
             .share(limits, "login");
-        this.failedTotpAttempts = new AuthAttempts(features.totpMaxAttempts(), features.totpLockoutDuration(), clock)
+        this.failedTotpAttempts = new AuthAttempts(files.methods.TOTP.MAX_ATTEMPTS, files.methods.TOTP.LOCKOUT, clock)
             .share(limits, "totp");
         this.bans = new IpBanStore(clock).share(limits);
         this.protection = new AccountProtection(repository, clock);

@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.platform;
 
+import ru.privatenull.pnauth.config.Config;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.util.List;
@@ -10,7 +11,6 @@ import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import org.pnfolder.pnlibrary.api.network.NetworkProxy;
 import org.pnfolder.pnlibrary.api.network.NetworkServer;
 import ru.privatenull.pnauth.config.AuthConfig;
-import ru.privatenull.pnauth.config.settings.ProxySettings;
 import ru.privatenull.pnauth.limbo.LimboServer;
 import ru.privatenull.pnauth.limbo.LimboServerContext;
 import ru.privatenull.pnauth.limbo.LimboServerProvider;
@@ -24,20 +24,19 @@ final class LimboStartup {
     static LimboServer start(AuthConfig config, Path dataFolder, NetworkProxy proxyAdapter, LimboServer retainedLimbo,
                              List<LimboServerProvider> limboProviders, Supplier<ScheduledExecutorService> background,
                              StartupResources resources, PnLogger logger) {
-        ProxySettings proxySettings = config.proxy();
         LimboServerRegistry limboRegistry = new LimboServerRegistry();
         for (LimboServerProvider provider : limboProviders) {
             limboRegistry.register(provider);
         }
 
         LimboServer limboServer = retainedLimbo;
-        if (config.limbo().enabled()) {
+        if (Config.LIMBO.ENABLED) {
             try {
                 LimboServer created = limboServer;
                 if (created == null) {
                     created = limboRegistry.create(
-                        config.limbo().provider(),
-                        new LimboServerContext(dataFolder, config.limbo(), background.get())
+                        Config.LIMBO.PROVIDER,
+                        new LimboServerContext(dataFolder, config.files().limbo, background.get())
                     );
                     limboServer = created;
                     resources.own(created);
@@ -47,29 +46,29 @@ final class LimboStartup {
                 NetworkProxy network = proxyAdapter;
                 if (network != null) {
                     InetSocketAddress address = new InetSocketAddress(created.host(), created.port());
-                    NetworkServer existing = network.server(config.limbo().serverName());
+                    NetworkServer existing = network.server(Config.LIMBO.SERVER_NAME);
                     if (existing != null && retainedLimbo != null) {
                         if (!Objects.equals(existing.getAddress(), address)) {
                             throw new IllegalStateException("Retained limbo route has a different address");
                         }
                     } else {
-                        NetworkServer route = network.addServer(config.limbo().serverName(), address);
+                        NetworkServer route = network.addServer(Config.LIMBO.SERVER_NAME, address);
                         resources.own(() -> network.removeServer(route));
                     }
                 }
 
                 logger.info(
-                    "Embedded Limbo route '" + config.limbo().serverName()
+                    "Embedded Limbo route '" + Config.LIMBO.SERVER_NAME
                         + "' active at " + created.host() + ":" + created.port() + "."
                 );
-                if (!proxySettings.isAuthServer(config.limbo().serverName())) {
+                if (!Config.SERVERS.isAuthServer(Config.LIMBO.SERVER_NAME)) {
                     logger.warning(
-                        "Embedded Limbo '" + config.limbo().serverName() + "' is enabled but is not listed in servers.auth. "
+                        "Embedded Limbo '" + Config.LIMBO.SERVER_NAME + "' is enabled but is not listed in servers.auth. "
                             + "It will stay available as a route but pnAuth will use the configured ordinary auth servers instead."
                     );
                 }
             } catch (Exception exception) {
-                throw new IllegalStateException("Встроенный Limbo (" + config.limbo().provider() + ") не запустился: " + exception.getMessage(), exception);
+                throw new IllegalStateException("Встроенный Limbo (" + Config.LIMBO.PROVIDER + ") не запустился: " + exception.getMessage(), exception);
             }
         }
         return limboServer;

@@ -1,5 +1,8 @@
 package ru.privatenull.pnauth.hub;
 
+import ru.privatenull.pnauth.config.PnAuthYamlConfig;
+import ru.privatenull.pnauth.config.files.SecurityFile;
+import ru.privatenull.pnauth.config.files.NetworkFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.CleanupMode;
 import org.junit.jupiter.api.io.TempDir;
@@ -7,9 +10,6 @@ import org.pnfolder.pnlibrary.api.plugin.PluginId;
 import org.pnfolder.pnlibrary.core.events.EventDispatcher;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.api.AuthStatus;
-import ru.privatenull.pnauth.config.settings.AuthSettings;
-import ru.privatenull.pnauth.config.settings.ClusterSettings;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
 import ru.privatenull.pnauth.extension.AuthOperationRejectedException;
 import ru.privatenull.pnauth.hub.client.HubApiClient;
 import ru.privatenull.pnauth.hub.client.HubCredentialAuthority;
@@ -47,13 +47,13 @@ class HubTotpTest {
         try (JdbcAuthRepository repository = new JdbcAuthRepository(url, "", "");
              JdbcAuthRepository local = new JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("a.db"), "", "");
              HubHttpServer server = new HubHttpServer(runtime, new HubCredentialService(repository,
-                 new TotpService(repository, TotpKeyStore.loadOrCreate(dir.resolve("k"))), AuthSettings.defaults()))) {
+                 new TotpService(repository, TotpKeyStore.loadOrCreate(dir.resolve("k"))), SecurityFile.plain()))) {
             server.start();
-            ClusterSettings.Hub settings = new ClusterSettings.Hub("http://127.0.0.1:" + server.port(), "proxy-1",
+            NetworkFile.HubAddress settings = new NetworkFile.HubAddress("http://127.0.0.1:" + server.port(), "proxy-1",
                 secret, 5000);
             try (HubApiClient client = new HubApiClient(settings, executor);
-                 AuthService auth = new AuthService(local, AuthSettings.defaults(),
-                     new TotpService(local, TotpKeyStore.loadOrCreate(dir.resolve("p"))), FeatureSettings.defaults(),
+                 AuthService auth = new AuthService(local, SecurityFile.plain(),
+                     new TotpService(local, TotpKeyStore.loadOrCreate(dir.resolve("p"))), PnAuthYamlConfig.plain(),
                      new EventDispatcher((listener, event, error) -> {
                      }).scope(PluginId.of("pnauth-totp-test")))) {
                 HubCredentialAuthority authority = new HubCredentialAuthority(client);

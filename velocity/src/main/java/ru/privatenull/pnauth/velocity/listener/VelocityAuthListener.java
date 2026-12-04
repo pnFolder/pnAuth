@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.velocity.listener;
 
+import ru.privatenull.pnauth.config.Config;
 import com.velocitypowered.api.event.EventTask;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.command.CommandExecuteEvent;
@@ -65,14 +66,14 @@ public class VelocityAuthListener implements AutoCloseable {
         this.messages = messages;
         this.messageFormat = config.messageFormat();
         this.flow = flow;
-        this.deadlines = new AuthDeadlines(auth, messages, config.features()).kicks(config.loginKicks());
+        this.deadlines = new AuthDeadlines(auth, messages, config.files());
         this.ui = new AuthUiCoordinator(
             auth,
             commands,
             messages,
-            config.features(),
-            config.security().maxPasswordLength(),
-            config.proxy()::isAuthServer,
+            config.files(),
+            Config.SECURITY.PASSWORD.MAX_LENGTH,
+            Config.SERVERS::isAuthServer,
             platform,
             new AuthUiMessages(messages)
         );

@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.verification.bot;
 
+import ru.privatenull.pnauth.config.Config;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import ru.privatenull.pnauth.api.AddonStorage;
 import ru.privatenull.pnauth.api.AuthApi;
@@ -35,8 +36,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import ru.privatenull.pnauth.config.settings.HttpSettings;
-import ru.privatenull.pnauth.config.settings.LinkSettings;
-import ru.privatenull.pnauth.config.settings.PasswordRules;
+import ru.privatenull.pnauth.config.files.SecurityFile;
 import ru.privatenull.pnauth.security.password.PasswordPolicy;
 import ru.privatenull.pnauth.verification.VerificationLinkCode;
 import ru.privatenull.pnauth.message.Messages;
@@ -118,7 +118,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
     private final BotMiniApp miniApp = new BotMiniApp(this, adminPanel);
     private final AtomicBoolean running = new AtomicBoolean();
     private volatile String botName = "";
-    private volatile PasswordRules passwordRules;
+    private volatile SecurityFile.Password passwordRules;
     /** Чаты, от которых ждём новый пароль следующим сообщением. */
     final Map<String, Awaiting> awaiting = new ConcurrentHashMap<>();
 
@@ -184,7 +184,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
                 state.put("last", account.get("lastLogin"));
                 state.put("ip", account.get("ip"));
                 state.put("confirm", account.get("confirm"));
-                state.put("unlink", linkRules.unlinkInBot(id));
+                state.put("unlink", Config.MESSENGERS.LINK.unlinkInBot(id));
                 state.put("en", !messages.formats().russian());
                 return state;
             }));
@@ -213,14 +213,6 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
 
     /** Выданные коды: пока код действует, /link показывает тот же самый. */
     private final Map<UUID, VerificationLinkCode> codes = new ConcurrentHashMap<>();
-    volatile LinkSettings linkRules =
-        LinkSettings.DEFAULTS;
-
-    /** Где разрешено отвязывать ({@code messengers.yml → link.unlink}). */
-    public void unlinkRules(LinkSettings rules) {
-        this.linkRules = rules;
-    }
-
     protected ChatBot(
         String id,
         String displayName,
@@ -288,7 +280,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
     }
 
     /** Правила паролей сервера: их проходит и пароль, присланный боту. */
-    public void passwordRules(PasswordRules rules) {
+    public void passwordRules(SecurityFile.Password rules) {
         this.passwordRules = rules;
     }
 
@@ -536,8 +528,8 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
                     resetPassword(chat, target);
                 }
                 case "u", "U" -> {
-                    if (!linkRules.unlinkInBot(id)) {
-                        reply(chat, linkRules.unlinkInGame(id) ? texts.unlinkInGame.joined() : texts.unlinkByAdmin.joined(), Map.of());
+                    if (!Config.MESSENGERS.LINK.unlinkInBot(id)) {
+                        reply(chat, Config.MESSENGERS.LINK.unlinkInGame(id) ? texts.unlinkInGame.joined() : texts.unlinkByAdmin.joined(), Map.of());
                     } else if ("U".equals(action)) {
                         unlink(target).thenRun(() -> showAccounts(chat, messageId));
                     } else {
@@ -615,7 +607,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
                 pending.put(playerId, waiting);
                 pendingListener.accept(playerId, account);
                 Messages.LINK.CONFIRM.play(playerId, Map.of("service", displayName));
-                boolean shown = players.send(playerId, Messages.LINK.CONFIRM.linkCard(playerId, GhastCard.Mood.IDLE, Map.of("account", account, "service", displayName, "id", id), linkRules.figure()));
+                boolean shown = players.send(playerId, Messages.LINK.CONFIRM.linkCard(playerId, GhastCard.Mood.IDLE, Map.of("account", account, "service", displayName, "id", id), Config.MESSENGERS.LINK.FIGURE));
                 if (!shown) {
                     pending.remove(playerId);
                     pendingListener.accept(playerId, "");
@@ -656,7 +648,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
                     fill(texts.linked.joined(), Map.of("player", player)), List.of()))
                 .thenApply(ignored -> {
                     Messages.LINK.DONE.play(playerId, Map.of("service", displayName));
-                    players.send(playerId, Messages.LINK.DONE.linkCard(playerId, GhastCard.Mood.SUCCESS, Map.of("account", link.account(), "service", displayName, "id", id), linkRules.figure()));
+                    players.send(playerId, Messages.LINK.DONE.linkCard(playerId, GhastCard.Mood.SUCCESS, Map.of("account", link.account(), "service", displayName, "id", id), Config.MESSENGERS.LINK.FIGURE));
                     return true;
                 });
         });
@@ -957,7 +949,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
                 rows.add(0, List.of(new Button(buttons.unfreeze, "uf:" + player)));
             }
             rows.addAll(protectionRows(guard, frozen, remembered, player));
-            rows.add(linkRules.unlinkInBot(id)
+            rows.add(Config.MESSENGERS.LINK.unlinkInBot(id)
                 ? List.of(new Button(buttons.unlink, "u:" + player), new Button(buttons.accounts, "l"))
                 : List.of(new Button(buttons.accounts, "l")));
             if (!appUrl().isBlank()) {

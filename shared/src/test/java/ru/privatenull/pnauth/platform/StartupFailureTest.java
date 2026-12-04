@@ -5,10 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
-import ru.privatenull.pnauth.config.settings.CommandSettings;
+import ru.privatenull.pnauth.config.files.CommandsFile;
 
 class StartupFailureTest {
-    private final CommandSettings commands = CommandSettings.DEFAULTS;
+    private final CommandsFile commands = new CommandsFile();
 
     @Test
     void passesWhenNothingInTheWay() {

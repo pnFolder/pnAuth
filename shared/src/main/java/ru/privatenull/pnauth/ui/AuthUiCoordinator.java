@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.ui;
 
+import ru.privatenull.pnauth.config.PnAuthYamlConfig;
+import ru.privatenull.pnauth.config.Config;
 import net.kyori.adventure.identity.Identity;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -16,7 +18,6 @@ import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.api.AuthStatus;
 import ru.privatenull.pnauth.command.AuthCommandRequest;
 import ru.privatenull.pnauth.command.AuthCommandService;
-import ru.privatenull.pnauth.config.settings.FeatureSettings;
 import ru.privatenull.pnauth.dialog.AuthDialogFormFactory;
 import ru.privatenull.pnauth.dialog.CustomActionTransport;
 import ru.privatenull.pnauth.dialog.DialogHandle;
@@ -67,7 +68,7 @@ public class AuthUiCoordinator implements AutoCloseable {
     private final AuthApi auth;
     private final AuthCommandService commands;
     private final AuthMessages messages;
-    private final FeatureSettings features;
+    private final PnAuthYamlConfig files;
     private final int maxPasswordLength;
     private final Predicate<String> authServer;
     private final AuthEnvironment platform;
@@ -93,7 +94,7 @@ public class AuthUiCoordinator implements AutoCloseable {
         AuthApi auth,
         AuthCommandService commands,
         AuthMessages messages,
-        FeatureSettings features,
+        PnAuthYamlConfig files,
         int maxPasswordLength,
         Predicate<String> authServer,
         AuthEnvironment platform,
@@ -102,14 +103,14 @@ public class AuthUiCoordinator implements AutoCloseable {
         this.auth = auth;
         this.commands = commands;
         this.messages = messages;
-        this.features = features;
+        this.files = files;
         this.maxPasswordLength = maxPasswordLength;
         this.authServer = authServer;
         this.platform = platform;
         this.renderer = renderer;
         this.logger = platform.getModule().getLogger().with("component", "auth-ui");
-        this.captcha = new ClickCaptchaService(features.captcha());
-        this.guard = new CaptchaGuard(features.captcha().protection(), Clock.systemUTC());
+        this.captcha = new ClickCaptchaService(files.methods.CAPTCHA);
+        this.guard = new CaptchaGuard(files.methods.CAPTCHA.PROTECTION, Clock.systemUTC());
         if (auth instanceof AuthService service) {
             guard.share(service.limits());
         }
@@ -221,7 +222,7 @@ public class AuthUiCoordinator implements AutoCloseable {
      * тогда оно не уходит ни на сервер, ни другим игрокам.
      */
     private boolean passwordFromChat(UUID playerId, String message) {
-        if (commands.commandSettings() == null || !commands.commandSettings().passwordInChat()
+        if (!Config.MAIN.LOGIN.PASSWORD_IN_CHAT
             || auth.isAuthenticated(playerId)) {
             return false;
         }
@@ -248,7 +249,7 @@ public class AuthUiCoordinator implements AutoCloseable {
         } else if (status == AuthStatus.UNAUTHENTICATED) {
             command = "login";
             arguments = List.of(String.join(" ", words));
-        } else if (!features.repeatPasswordWhenRegister()) {
+        } else if (!files.security.PASSWORD.REPEAT_ON_REGISTER) {
             command = "register";
             arguments = List.of(String.join(" ", words));
         } else {
@@ -553,7 +554,7 @@ public class AuthUiCoordinator implements AutoCloseable {
         );
         var form = AuthDialogFormFactory.create(
             register ? AuthDialogFormFactory.Mode.REGISTER : AuthDialogFormFactory.Mode.LOGIN,
-            features.repeatPasswordWhenRegister(),
+            files.security.PASSWORD.REPEAT_ON_REGISTER,
             maxPasswordLength,
             content,
             credentials -> submit(player.getUniqueId(), command, credentials, session),
@@ -714,7 +715,7 @@ public class AuthUiCoordinator implements AutoCloseable {
         if (player == null) {
             return;
         }
-        if (features.dialogs().reopenOnFailure()) {
+        if (files.main.INTERFACE.DIALOGS.REOPEN_ON_FAILURE) {
             showNotice(playerId, error);
             return;
         }
@@ -723,7 +724,7 @@ public class AuthUiCoordinator implements AutoCloseable {
 
     private void sendCaptcha(OnlinePlayer player) {
         messages.steps().pause(player.getUniqueId(), true);
-        List<String> modes = features.captcha().modes();
+        List<String> modes = files.methods.CAPTCHA.MODES;
         String mode = modes.get(ThreadLocalRandom.current().nextInt(modes.size()));
         if ("map".equals(mode) && sendMapCaptcha(player)) {
             return;

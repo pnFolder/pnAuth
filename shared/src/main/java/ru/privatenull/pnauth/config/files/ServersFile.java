@@ -1,5 +1,12 @@
 package ru.privatenull.pnauth.config.files;
 
+import ru.privatenull.pnauth.routing.ServerBalancerMode;
+import ru.privatenull.pnauth.config.settings.ServerTargetType;
+import java.util.Set;
+import java.util.Locale;
+import java.util.HashSet;
+import java.util.ArrayList;
+import java.io.IOException;
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
 
 import java.util.LinkedHashMap;
@@ -38,6 +45,149 @@ public class ServersFile {
 
     @ConfigComment("Домен входа → сервер после входа, например play.example.com: survival.")
     public Map<String, String> FORCED_HOSTS = new LinkedHashMap<>();
+
+    /** Проверяет файл целиком вместе с настройками встроенного Limbo. */
+    public void check(LimboFile limbo) throws IOException {
+        Set<String> auth = names(AUTH, "servers.yml → auth", true, true, limbo);
+        for (String name : names(BACKEND, "servers.yml → backend", false, false, limbo)) {
+            if (auth.contains(name)) {
+                throw new IOException("Сервер '" + name + "' указан и в auth, и в backend (servers.yml). Оставьте его только в одном списке.");
+            }
+        }
+        Map<String, Integer> limits = new LinkedHashMap<>();
+        for (Target target : targets()) {
+            Integer existing = limits.putIfAbsent(target.SERVER.trim(), target.ONLINE);
+            if (existing != null && existing != target.ONLINE) {
+                throw new IOException("Для сервера '" + target.SERVER.trim() + "' заданы разные online (" + existing + " и "
+                    + target.ONLINE + "). Укажите одно значение.");
+            }
+        }
+        forcedHosts().forEach((host, server) -> {
+            if (host.isBlank() || server == null || server.isBlank()) {
+                throw new IllegalArgumentException("servers.forced-hosts must not contain blank hostnames or server names");
+            }
+        });
+        balancer();
+    }
+
+    /** Имена серверов входа по порядку. */
+    public List<String> authServers() {
+        return AUTH.stream().map(target -> target.SERVER.trim()).toList();
+    }
+
+    /** Имена серверов после входа; пусто — после входа никуда не переносить. */
+    public List<String> backendServers() {
+        return BACKEND == null ? List.of() : BACKEND.stream().map(target -> target.SERVER.trim()).toList();
+    }
+
+    public boolean isAuthServer(String name) {
+        return name != null && authServers().stream().anyMatch(server -> server.equalsIgnoreCase(name));
+    }
+
+    public boolean isBackendServer(String name) {
+        return name != null && backendServers().stream().anyMatch(server -> server.equalsIgnoreCase(name));
+    }
+
+    /** Встроенный Limbo или обычный сервер. Limbo бывает только среди серверов входа. */
+    public ServerTargetType serverType(String name, LimboFile limbo) {
+        return limbo.ENABLED && isAuthServer(name) && name.equalsIgnoreCase(limbo.SERVER_NAME)
+            ? ServerTargetType.LIMBO : ServerTargetType.SERVER;
+    }
+
+    /** {@link #FORCED_HOSTS} с доменами в нижнем регистре. */
+    public Map<String, String> forcedHosts() {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (FORCED_HOSTS != null) {
+            FORCED_HOSTS.forEach((host, server) -> result.put(host.toLowerCase(Locale.ROOT), server));
+        }
+        return result;
+    }
+
+    /** {@link #BALANCER} как вариант; опечатка — ошибка настроек. */
+    public ServerBalancerMode balancer() {
+        if (BALANCER == null) {
+            return ServerBalancerMode.LEAST_PLAYERS;
+        }
+        try {
+            return ServerBalancerMode.valueOf(BALANCER.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException error) {
+            throw new IllegalArgumentException("Недопустимое значение '" + BALANCER
+                + "' в настройках pnAuth. Проверьте допустимые варианты в комментарии.", error);
+        }
+    }
+
+    /** Сколько игроков вмещает каждый сервер. */
+    public Map<String, Integer> limits() {
+        Map<String, Integer> result = new LinkedHashMap<>();
+        targets().forEach(target -> result.put(target.SERVER.trim(), target.ONLINE));
+        return result;
+    }
+
+    /** Предел для сервера без своей записи: самый большой из заданных. */
+    public int defaultLimit() {
+        return targets().stream().mapToInt(target -> target.ONLINE).max().orElse(100);
+    }
+
+    /** {@code true} — вместо сообщения сервера всегда свои карточки ({@link #REFUSAL_MESSAGE}). */
+    public boolean ownRefusal() {
+        return "PNAUTH".equalsIgnoreCase(String.valueOf(REFUSAL_MESSAGE).trim());
+    }
+
+    private List<Target> targets() {
+        List<Target> all = new ArrayList<>(AUTH);
+        if (BACKEND != null) {
+            all.addAll(BACKEND);
+        }
+        return all;
+    }
+
+    private static Set<String> names(
+        List<Target> source,
+        String path,
+        boolean required,
+        boolean allowLimbo,
+        LimboFile limbo
+    ) throws IOException {
+        List<Target> values = source != null ? source : List.of();
+        if (required && values.isEmpty()) {
+            throw new IOException(
+                "Раздел " + path + " должен содержать хотя бы один сервер. "
+                    + "Добавьте хотя бы одну запись (- server: auth, online: 100)."
+            );
+        }
+        Set<String> seen = new HashSet<>();
+        for (int index = 0; index < values.size(); index++) {
+            Target target = values.get(index);
+            String name = target.SERVER.trim();
+            if (name.isEmpty()) {
+                throw new IOException(
+                    "Поле " + path + " [" + (index + 1) + "] server не может быть пустым. "
+                        + "Укажите имя сервера или маршрута."
+                );
+            }
+            if (target.ONLINE < 1) {
+                throw new IOException(
+                    "Поле " + path + " [" + (index + 1) + "] online для сервера '" + name + "' равен " + target.ONLINE + ". "
+                        + "Укажите значение больше 0."
+                );
+            }
+            if (!seen.add(name.toLowerCase(Locale.ROOT))) {
+                throw new IOException(
+                    "Раздел " + path + " содержит дубликат сервера '" + name + "'. "
+                        + "Удалите повторяющуюся запись."
+                );
+            }
+
+            if (!allowLimbo && limbo.ENABLED && name.equalsIgnoreCase(limbo.SERVER_NAME)) {
+                throw new IOException(
+                    "Сервер '" + name + "' в " + path + " совпадает с именем Limbo (limbo.yml → server-name: " + limbo.SERVER_NAME + "). "
+                        + "Переименуйте сервер или Limbo."
+                );
+            }
+
+        }
+        return seen;
+    }
 
     public static class Target {
         @ConfigComment("Имя сервера, как в настройках прокси.")
