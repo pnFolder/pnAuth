@@ -8,7 +8,7 @@ import ru.privatenull.pnauth.verification.bot.ChatBot;
 import ru.privatenull.pnauth.verification.bot.Markup;
 import java.time.Duration;
 
-/** Настройки бота из {@code messengers.yml → vk} вместе с текстами из {@code texts/vk.yml}. */
+/** Настройки бота из {@code messengers/common.yml → vk} вместе с текстами из {@code messengers/vk.yml}. */
 public class VkConfig {
     public boolean enabled = false;
     public String token = "";
@@ -21,7 +21,7 @@ public class VkConfig {
     public BotTexts texts = BotTexts.forLocale("ru", Markup.PLAIN);
     public BotButtons buttons = new BotButtons();
 
-    /** Тексты и кнопки по умолчанию для {@code texts/vk.yml}. */
+    /** Тексты и кнопки по умолчанию для {@code messengers/vk.yml}. */
     public static BotTextsFile defaultTexts(String locale) {
         return BotTextsFile.forLocale(locale, Markup.PLAIN, null);
     }

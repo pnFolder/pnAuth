@@ -58,7 +58,7 @@ final class ProxyTunnelBridge {
         return relay.localAddress();
     }
 
-    /** Закрывает локальные мосты, которые больше не нужны после смены {@code network.yml → proxy}. */
+    /** Закрывает локальные мосты, которые больше не нужны после смены {@code config.yml → network.proxy}. */
     static void retainFor(HttpSettings active) {
         Set<RelayKey> keep = new HashSet<>();
         if (active != null) {

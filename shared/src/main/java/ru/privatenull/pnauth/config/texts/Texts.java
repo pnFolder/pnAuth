@@ -25,6 +25,7 @@ public final class Texts {
     public final MessengerTexts MESSENGERS = new MessengerTexts();
     public final CommandTexts COMMANDS = new CommandTexts();
     public final AdminTexts ADMIN = new AdminTexts();
+    public final PremiumTexts PREMIUM = new PremiumTexts();
 
     private final Map<String, Message> byKey = new LinkedHashMap<>();
     private final Map<String, String> fileByKey = new LinkedHashMap<>();
@@ -52,6 +53,7 @@ public final class Texts {
             MESSENGERS.english();
             COMMANDS.english();
             ADMIN.english();
+            PREMIUM.english();
         }
         walk(LOGIN, "", MessageLayout.LOGIN);
         walk(SECURITY, "", MessageLayout.SECURITY);
@@ -61,6 +63,7 @@ public final class Texts {
         walk(MESSENGERS, "", MessageLayout.MESSENGERS);
         walk(COMMANDS, "", MessageLayout.FALLBACK);
         walk(ADMIN, "", MessageLayout.ADMIN);
+        walk(PREMIUM, "", MessageLayout.PREMIUM);
     }
 
     /** Тексты на языке из {@code config.yml → locale}. */
@@ -142,6 +145,17 @@ public final class Texts {
         }
     }
 
+    /** Разделы, которые лежат не там, где остальные тексты их класса. */
+    private static String moved(String key, String file) {
+        if (file.equals(MessageLayout.SECURITY) && key.equals("access")) {
+            return MessageLayout.ACCOUNTS;
+        }
+        if (file.equals(MessageLayout.FALLBACK) && (key.equals("logout") || key.equals("unregister"))) {
+            return MessageLayout.PASSWORD;
+        }
+        return file;
+    }
+
     private void walk(Object section, String prefix, String file) {
         for (Field field : section.getClass().getFields()) {
             if (Modifier.isStatic(field.getModifiers())) {
@@ -149,17 +163,18 @@ public final class Texts {
             }
             String key = prefix + name(field);
             Object value = read(field, section);
+            String own = moved(key, file);
             if (value instanceof Message message) {
                 message.bind(key);
                 if (byKey.put(key, message) != null) {
                     throw new IllegalStateException("Текст объявлен дважды: " + key);
                 }
-                fileByKey.put(key, file);
+                fileByKey.put(key, own);
             } else {
                 sections.put(value, key + ".");
                 // Раздел из нескольких файлов: незнакомый ключ идёт в первый.
-                fileByKey.putIfAbsent(key, file);
-                walk(value, key + ".", file);
+                fileByKey.putIfAbsent(key, own);
+                walk(value, key + ".", own);
             }
         }
     }

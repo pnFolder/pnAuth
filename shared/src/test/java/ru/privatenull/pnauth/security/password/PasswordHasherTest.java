@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.security.password;
 
+import java.util.Arrays;
 import ru.privatenull.pnauth.security.TestSecurity;
 import ru.privatenull.pnauth.config.files.SecurityFile;
 import org.junit.jupiter.api.Test;
@@ -13,15 +14,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PasswordHasherTest {
     @Test
     void verifiesImportedAuthMeHashes() {
-        PasswordHash stored = PasswordHash.legacy("SHA256_AUTHME", "$SHA$0123456789abcdef$8a7973a686819e59953a49e2834757647a7d616a394fd3ade3d10c9b4a40e54f");
+        PasswordHash stored = PasswordHash.imported(HashAlgorithm.SHA256_AUTHME, "$SHA$0123456789abcdef$8a7973a686819e59953a49e2834757647a7d616a394fd3ade3d10c9b4a40e54f");
         assertTrue(PasswordHasher.matches("correct-password", stored));
         assertFalse(PasswordHasher.matches("wrong-password", stored));
-        assertFalse(PasswordHasher.matches("correct-password", PasswordHash.legacy("SHA256_AUTHME", "$SHA$salt$invalid")));
+        assertFalse(PasswordHasher.matches("correct-password", PasswordHash.imported(HashAlgorithm.SHA256_AUTHME, "$SHA$salt$invalid")));
     }
 
     @Test
     void supportsConfiguredPasswordAlgorithms() {
-        for (HashAlgorithm algorithm : HashAlgorithm.values()) {
+        for (HashAlgorithm algorithm : Arrays.stream(HashAlgorithm.values()).filter(HashAlgorithm::forNewPasswords).toList()) {
             SecurityFile settings = TestSecurity.of(4, 64, 5, Duration.ofMinutes(1), 10_000);
             settings.HASHING.ALGORITHM = algorithm.name();
             settings.HASHING.BCRYPT_COST = 4;
@@ -38,14 +39,14 @@ class PasswordHasherTest {
 
     @Test
     void rejectsMalformedStoredHashesWithoutThrowing() {
-        assertFalse(PasswordHasher.matches("password", new PasswordHash("PBKDF2", "not-base64", "also-not-base64", 1)));
-        assertFalse(PasswordHasher.matches("password", new PasswordHash("UNKNOWN", "", "hash", 1)));
+        assertFalse(PasswordHasher.matches("password", new PasswordHash(HashAlgorithm.PBKDF2, "not-base64", "also-not-base64", 1)));
+        assertFalse(PasswordHasher.matches("password", new PasswordHash(HashAlgorithm.NONE, "", "hash", 1)));
     }
 
     @Test
     void marksLegacyHashesForUpgradeAfterTheyAreVerified() {
         SecurityFile settings = TestSecurity.of(4, 64, 5, Duration.ofMinutes(1), 10_000);
-        assertTrue(PasswordHasher.needsRehash(PasswordHash.legacy("SHA256", "hash"), settings));
+        assertTrue(PasswordHasher.needsRehash(PasswordHash.imported(HashAlgorithm.SHA256, "hash"), settings));
         assertFalse(PasswordHasher.needsRehash(PasswordHasher.hash("password", settings), settings));
     }
 }

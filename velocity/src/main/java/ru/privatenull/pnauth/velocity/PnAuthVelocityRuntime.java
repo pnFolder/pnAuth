@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.velocity;
 
+import ru.privatenull.pnauth.routing.ServerHealth;
 import ru.privatenull.pnauth.config.Config;
 import ru.privatenull.pnauth.service.session.ClientTraits;
 import com.github.retrooper.packetevents.PacketEvents;
@@ -220,7 +221,11 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
                         .flatMap(Player::getVirtualHost)
                         .map(InetSocketAddress::getHostString)
                         .orElse(null)
-                ).refusals(this::connectBackend, this::probeBackend))
+                ).refusals(this::connectBackend, this::probeBackend)
+                    .commands((uniqueId, line) -> proxy.getPlayer(uniqueId).map(player -> {
+                        proxy.getCommandManager().executeAsync(player, line);
+                        return true;
+                    }).orElse(false)))
                 .retainedLimbo(retainedLimbo)
                 .build();
             this.bootstrap = boot;
@@ -428,6 +433,9 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
     }
 
     private void validateServerTargets(AuthConfig config) {
+        ServerHealth.pinger(name -> proxy.getServer(name)
+            .map(server -> server.ping().thenApply(ping -> true).exceptionally(error -> false))
+            .orElseGet(() -> CompletableFuture.completedFuture(false)));
         ProxyAuthFlow.warnUnregisteredServers(
             config,
             name -> proxy.getServer(name).isPresent(),

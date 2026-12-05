@@ -46,10 +46,10 @@ final class CommandSuggestions {
         if (("auth".equals(normalized) || "pnauth".equals(normalized)) && arguments.size() == 2
             && "backup".equals(normalize(arguments.get(0)))) {
             String prefix = normalize(arguments.get(1));
-            return List.of("list", "restore").stream().filter(entry -> entry.startsWith(prefix)).toList();
+            return List.of("create", "list", "info", "restore").stream().filter(entry -> entry.startsWith(prefix)).toList();
         }
         if (("auth".equals(normalized) || "pnauth".equals(normalized)) && arguments.size() == 3
-            && "backup".equals(normalize(arguments.get(0))) && "restore".equals(normalize(arguments.get(1)))) {
+            && "backup".equals(normalize(arguments.get(0))) && List.of("info", "restore").contains(normalize(arguments.get(1)))) {
             AuthBackupService service = server.backups();
             if (service == null) {
                 return List.of();

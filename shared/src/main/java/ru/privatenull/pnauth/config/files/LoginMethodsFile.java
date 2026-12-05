@@ -12,10 +12,10 @@ import org.pnfolder.pnlibrary.api.config.ConfigComment;
 import java.time.Duration;
 import java.util.List;
 
-/** Файл {@code login-methods.yml}: вход без пароля, лицензия, 2FA, капча. */
+/** Файл {@code папке login}: вход без пароля, лицензия, 2FA, капча. */
 @ConfigComment({
     "pnAuth: способы входа — без пароля по IP, лицензия, 2FA, капча.",
-    "Связано: пароль и его попытки — security.yml; подтверждение в мессенджере — messengers.yml.",
+    "Связано: пароль и его попытки — папке protection; подтверждение в мессенджере — messengers/common.yml.",
     "Изменили файл — выполните /auth reload.",
     "Время: 30s, 5m, 2h, 7d; ещё ms, w (недели), mo (месяцы), y (годы). Можно складывать: 1h30m.",
 })
@@ -55,7 +55,7 @@ public class LoginMethodsFile {
             return Duration.ZERO;
         }
         if (value.isNegative()) {
-            throw new IllegalArgumentException("login-methods.yml → " + key + " не может быть отрицательным");
+            throw new IllegalArgumentException("папке login → " + key + " не может быть отрицательным");
         }
         return value;
     }
@@ -67,7 +67,7 @@ public class LoginMethodsFile {
     private static List<String> known(String key, List<String> values, List<String> allowed) {
         List<String> result = words(values);
         if (result.isEmpty() || !allowed.containsAll(result)) {
-            throw new IllegalArgumentException("login-methods.yml → captcha." + key + ": " + result + ", можно " + allowed);
+            throw new IllegalArgumentException("папке login → captcha." + key + ": " + result + ", можно " + allowed);
         }
         return result;
     }
@@ -163,6 +163,21 @@ public class LoginMethodsFile {
     public static class Premium {
         @ConfigComment("Пускать лицензионные аккаунты без пароля.")
         public boolean ENABLED = true;
+
+        @ConfigComment("Игрок сам включает командой /premium.")
+        public boolean SELF_SERVICE = true;
+
+        @ConfigComment("Включить можно только с привязанным мессенджером.")
+        public boolean REQUIRE_LINK = false;
+
+        @ConfigComment("Не вошёл с лицензией за это время — режим выключится сам, и аккаунт не потеряется.")
+        public Duration FIRST_LOGIN_WITHIN = Duration.ofMinutes(10);
+
+        @ConfigComment("Оставить прежний UUID, чтобы не пропали вещи и права. Только Velocity, BungeeCord так не умеет.")
+        public boolean KEEP_UUID = true;
+
+        @ConfigComment("Где проверяется, есть ли лицензия на ник.")
+        public String PROFILE_URL = "https://api.mojang.com/users/profiles/minecraft/";
     }
 
     public static class Totp {
@@ -171,7 +186,7 @@ public class LoginMethodsFile {
             SETUP_TIME = time(SETUP_TIME, "totp.setup-time");
             if (MAX_ATTEMPTS < 1 || RECOVERY_CODES < 1 || SETUP_TIME.isZero() || ISSUER == null || ISSUER.isBlank()) {
                 throw new IllegalArgumentException(
-                    "login-methods.yml → totp: max-attempts, recovery-codes и setup-time больше 0, issuer не пуст");
+                    "папке login → totp: max-attempts, recovery-codes и setup-time больше 0, issuer не пуст");
             }
         }
 
@@ -200,7 +215,7 @@ public class LoginMethodsFile {
         public void check() {
             ANSWER_TIME = time(ANSWER_TIME, "captcha.answer-time");
             if (ANSWER_TIME.isZero()) {
-                throw new IllegalArgumentException("login-methods.yml → captcha.answer-time должен быть больше 0");
+                throw new IllegalArgumentException("папке login → captcha.answer-time должен быть больше 0");
             }
             MODES = known("modes", MODES, ALL_MODES);
             PROTECTION = PROTECTION == null ? new Protection() : PROTECTION;
@@ -241,7 +256,7 @@ public class LoginMethodsFile {
             FORGET_AFTER = time(FORGET_AFTER, "captcha.protection.forget-after");
             if (MAX_FAILURES < 1 || FREE_REROLLS < 0 || BLOCK_TIMES.isEmpty() || WINDOW.isZero()
                 || blockTimes().stream().anyMatch(block -> block.isNegative() || block.isZero())) {
-                throw new IllegalArgumentException("login-methods.yml → captcha.protection: неверные значения");
+                throw new IllegalArgumentException("папке login → captcha.protection: неверные значения");
             }
         }
 
@@ -250,7 +265,7 @@ public class LoginMethodsFile {
                 try {
                     return AuthConfig.parseDuration(value);
                 } catch (RuntimeException error) {
-                    throw new IllegalArgumentException("login-methods.yml → captcha.protection.block-times: не понял время '"
+                    throw new IllegalArgumentException("папке login → captcha.protection.block-times: не понял время '"
                         + value + "'. Пишите так: 30s, 5m, 2h.", error);
                 }
             }).toList();
@@ -286,16 +301,16 @@ public class LoginMethodsFile {
             EFFECTS = words(EFFECTS);
             ALPHABET = ALPHABET == null ? "" : ALPHABET.trim().toUpperCase(Locale.ROOT);
             if (!CaptchaImage.EFFECTS.containsAll(EFFECTS)) {
-                throw new IllegalArgumentException("login-methods.yml → captcha.map.effects: " + EFFECTS
+                throw new IllegalArgumentException("папке login → captcha.map.effects: " + EFFECTS
                     + ", можно " + CaptchaImage.EFFECTS);
             }
             if (MIN_LENGTH < 3 || MAX_LENGTH > 7 || MIN_LENGTH > MAX_LENGTH) {
-                throw new IllegalArgumentException("login-methods.yml → captcha.map: длина от 3 до 7");
+                throw new IllegalArgumentException("папке login → captcha.map: длина от 3 до 7");
             }
             if (ALPHABET.chars().distinct().count() < 6
                 || !ALPHABET.chars().allMatch(symbol -> Character.isLetterOrDigit(symbol) && CaptchaImage.supports((char) symbol))) {
                 throw new IllegalArgumentException(
-                    "login-methods.yml → captcha.map.alphabet: минимум 6 разных знаков из 0-9 и ABCDEFHKLMNPRTXYZ");
+                    "папке login → captcha.map.alphabet: минимум 6 разных знаков из 0-9 и ABCDEFHKLMNPRTXYZ");
             }
         }
 

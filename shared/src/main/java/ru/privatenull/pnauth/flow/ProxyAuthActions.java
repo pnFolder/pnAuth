@@ -80,6 +80,35 @@ public class ProxyAuthActions implements AuthPlatformBridge {
     }
 
     @Override
+    public void instantly(UUID uniqueId) {
+        Duration delay = InstantHold.start(uniqueId, Config.SERVERS.INSTANT_LOGIN_DELAY, System.currentTimeMillis());
+        if (!delay.isZero() && !Config.SERVERS.backendServers().isEmpty()) {
+            later(delay, () -> {
+                InstantHold.end(uniqueId);
+                transfer(uniqueId);
+            });
+        }
+    }
+
+    @Override
+    public boolean runAsPlayer(UUID uniqueId, String commandLine) {
+        PlayerCommandRunner runner = commandRunner;
+        return runner != null && runner.run(uniqueId, commandLine);
+    }
+
+    /** Чем площадка выполняет команды за игрока: нужно ярлыкам на чужие команды. */
+    public interface PlayerCommandRunner {
+        boolean run(UUID uniqueId, String commandLine);
+    }
+
+    private volatile PlayerCommandRunner commandRunner;
+
+    public ProxyAuthActions commands(PlayerCommandRunner runner) {
+        this.commandRunner = runner;
+        return this;
+    }
+
+    @Override
     public void authenticated(UUID uniqueId, boolean isRegistration) {
         NetworkPlayer player = proxy.player(uniqueId);
         if (player == null) {
@@ -94,7 +123,8 @@ public class ProxyAuthActions implements AuthPlatformBridge {
             }
             Message title = "register".equals(type) ? Config.TEXTS.LOGIN.SCREEN.REGISTER_SUCCESS.TITLE : Config.TEXTS.LOGIN.SCREEN.LOGIN_SUCCESS.TITLE;
                 successScreen(current, messages.screen(title, Map.of()));
-            if (!Config.SERVERS.backendServers().isEmpty()) {
+            // Удерживаемого переведёт таймер из instantly().
+            if (!Config.SERVERS.backendServers().isEmpty() && !InstantHold.holding(uniqueId, System.currentTimeMillis())) {
                 later(ScreenPacing.welcome(), () -> transfer(uniqueId));
             }
         });

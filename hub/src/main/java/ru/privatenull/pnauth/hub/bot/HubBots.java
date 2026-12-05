@@ -155,7 +155,7 @@ public final class HubBots implements AutoCloseable {
         });
         bots.forEach(ChatBot::start);
         executor.scheduleWithFixedDelay(() -> announce(repository), 0, 10, TimeUnit.SECONDS);
-        logger.info("Боты Hub: " + (bots.isEmpty() ? "не настроены, см. " + folder.resolve("messengers.yml")
+        logger.info("Боты Hub: " + (bots.isEmpty() ? "не настроены, см. " + folder.resolve("messengers/common.yml")
             : bots.stream().map(ChatBot::displayName).collect(Collectors.joining(", "))));
     }
 

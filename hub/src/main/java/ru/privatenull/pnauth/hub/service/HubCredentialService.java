@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.hub.service;
 
+import ru.privatenull.pnauth.service.premium.PremiumTrial;
 import ru.privatenull.pnauth.config.files.LoginMethodsFile;
 import ru.privatenull.pnauth.api.TotpSetup;
 import ru.privatenull.pnauth.config.files.SecurityFile;
@@ -409,23 +410,22 @@ public class HubCredentialService {
 
     public CredentialResult togglePremium(UsernameRequest request) {
         AuthRecord record = repository.findByUsername(safeLower(request.username)).orElse(null);
-        if (record == null) {
-            return new CredentialResult("PLAYER_NOT_FOUND");
-        }
+        if (record == null) return new CredentialResult("PLAYER_NOT_FOUND");
         boolean toggledPremium = !record.premium();
         repository.updatePremium(record.uniqueId(), toggledPremium);
-        return new CredentialResult(
-                "SUCCESS",
-                record.uniqueId().toString(),
-                record.realName(),
-                toggledPremium,
-                record.totpSecret() != null && !record.totpSecret().isBlank()
-        );
+        PremiumTrial.clear(repository, record.username());
+        return new CredentialResult("SUCCESS", record.uniqueId().toString(), record.realName(), toggledPremium,
+            record.totpSecret() != null && !record.totpSecret().isBlank());
     }
 
     public PremiumResult premium(UsernameRequest request) {
         AuthRecord record = repository.findByUsername(safeLower(request.username)).orElse(null);
         return new PremiumResult(record != null && record.premium());
+    }
+
+    public PremiumResult premiumTrial(Map<?, ?> request) {
+        String name = safeLower(String.valueOf(request.get("username")));
+        return new PremiumResult(PremiumTrial.apply(repository, name, Long.parseLong(String.valueOf(request.get("seconds"))), clock.millis()));
     }
 
     public AdmissionResult admission(AdmissionRequest request) {
@@ -458,7 +458,8 @@ public class HubCredentialService {
         if (locked > 0) {
             return new AdmissionResult(false, false, "LOCKED_OUT", List.of(), locked);
         }
-        return new AdmissionResult(true, record != null && record.premium() && methods.PREMIUM.ENABLED, "ALLOWED");
+        return new AdmissionResult(true, record != null && record.premium() && methods.PREMIUM.ENABLED
+                && !PremiumTrial.rollbackExpired(repository, record, clock.millis()), "ALLOWED");
     }
 
     private List<AuthRecord> recentFrom(String ip, int days) {

@@ -62,7 +62,7 @@ public class PicoLimboServer implements LimboServer {
 
     private static PicoLimboConfig.Endpoint endpoint(LimboFile settings, PicoLimboConfig toml) {
         if (settings.PORT != 0) {
-            // Свой toml главнее; иначе адрес берётся из limbo.yml.
+            // Свой toml главнее; иначе адрес берётся из config.yml → limbo.
             return settings.CUSTOM_TOML
                 ? toml.endpoint(settings.HOST, settings.PORT)
                 : new PicoLimboConfig.Endpoint(settings.HOST, settings.PORT);

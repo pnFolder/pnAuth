@@ -14,7 +14,6 @@ import org.pnfolder.pnlibrary.api.tasks.spec.TaskExecution;
 import org.pnfolder.pnlibrary.api.tasks.spec.TaskSpec;
 import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.config.ConfigLayout;
-import ru.privatenull.pnauth.config.texts.MessageLayout;
 import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.service.AuthService;
 import ru.privatenull.pnauth.velocity.PnAuthBuild;
@@ -71,8 +70,8 @@ public class PnLibraryRuntime implements AutoCloseable {
     }
 
     /**
-     * Файлы для отчёта диагностики: все настройки из {@link ConfigLayout#FILES} ({@code paper.yml} только на Paper)
-     * и тексты из {@link MessageLayout#FILES} и {@link MessageLayout#BOT_FILES}. Секреты и адреса скрываются по {@link #SECRET_KEYS}.
+     * Файлы для отчёта диагностики: все настройки из {@link ConfigLayout#FILES} ({@code paper.yml} только на Paper).
+     * Секреты и адреса скрываются по {@link #SECRET_KEYS}.
      */
     static List<String> diagnosticFiles(String platform) {
         boolean paper = "Paper".equalsIgnoreCase(platform);
@@ -81,12 +80,6 @@ public class PnLibraryRuntime implements AutoCloseable {
             if (!file.paperOnly() || paper) {
                 files.add(file.path());
             }
-        }
-        for (MessageLayout.TextFile text : MessageLayout.FILES) {
-            files.add(text.path());
-        }
-        for (MessageLayout.TextFile text : MessageLayout.BOT_FILES) {
-            files.add(text.path());
         }
         return List.copyOf(files);
     }

@@ -9,7 +9,7 @@ import ru.privatenull.pnauth.verification.bot.Markup;
 import java.time.Duration;
 import ru.privatenull.pnauth.verification.bot.Banners;
 
-/** Настройки бота из {@code messengers.yml → telegram} вместе с текстами из {@code texts/telegram.yml}. */
+/** Настройки бота из {@code messengers/common.yml → telegram} вместе с текстами из {@code messengers/telegram.yml}. */
 public class TelegramConfig {
     public boolean enabled = false;
     public String token = "";
@@ -30,7 +30,7 @@ public class TelegramConfig {
     public BotTexts texts = BotTexts.forLocale("ru", Markup.HTML);
     public BotButtons buttons = new BotButtons();
 
-    /** Тексты и кнопки по умолчанию для {@code texts/telegram.yml}. */
+    /** Тексты и кнопки по умолчанию для {@code messengers/telegram.yml}. */
     public static BotTextsFile defaultTexts(String locale) {
         return BotTextsFile.forLocale(locale, Markup.HTML, "en".equalsIgnoreCase(locale == null ? "" : locale.trim()) ? "The bot opens and the code is sent for you" : "Бот откроется, и код отправится сам");
     }

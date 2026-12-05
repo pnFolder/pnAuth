@@ -1,7 +1,10 @@
 package ru.privatenull.pnauth.config.files;
 
+import java.time.Duration;
 import ru.privatenull.pnauth.routing.ServerBalancerMode;
 import ru.privatenull.pnauth.config.settings.ServerTargetType;
+import java.util.Comparator;
+import java.util.regex.Pattern;
 import java.util.Set;
 import java.util.Locale;
 import java.util.HashSet;
@@ -13,15 +16,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Файл {@code servers.yml}: куда игрок попадает до входа и после. */
+/** Файл {@code config.yml → servers}: куда игрок попадает до входа и после. */
 @ConfigComment({
     "pnAuth: серверы.",
     "auth — где игрок входит, backend — куда идёт после входа. online — сколько игроков вмещает сервер.",
-    "Связано: встроенный сервер входа — limbo.yml (server-name).",
+    "Связано: встроенный сервер входа — config.yml → limbo (server-name).",
     "Изменили файл — выполните /auth reload.",
 })
 public class ServersFile {
-    @ConfigComment("Серверы входа. Имя из limbo.yml (server-name) — встроенный Limbo.")
+    @ConfigComment("Серверы входа. Имя из config.yml → limbo (server-name) — встроенный Limbo.")
     public List<Target> AUTH = List.of(new Target("auth", 100));
 
     @ConfigComment("Серверы после входа.")
@@ -32,6 +35,12 @@ public class ServersFile {
         "online учитывают FILLING и LOWEST_LOAD_PERCENT.",
     })
     public String BALANCER = "LEAST_PLAYERS";
+
+    @ConfigComment({
+        "Сколько держать на сервере входа игрока, который вошёл сам (сессия или лицензия).",
+        "0s — сразу на игровой сервер. Меньше секунды считается за секунду. На Paper без прокси не действует.",
+    })
+    public Duration INSTANT_LOGIN_DELAY = Duration.ZERO;
 
     @ConfigComment("Не выпускать с серверов входа, пока игрок не вошёл.")
     public boolean REQUIRE_AUTH_BEFORE_SERVER = true;
@@ -48,7 +57,7 @@ public class ServersFile {
         "forced-hosts:",
         "  survival.example.com: survival",
         "  mini.example.com: minigames",
-        "Слева домен без порта, целиком, регистр не важен; маски вроде *.example.com не работают.",
+        "Слева домен без порта, целиком, регистр не важен; можно маску: *.example.com. Точное имя важнее маски, длинная маска важнее короткой.",
         "Справа один сервер, как он назван в настройках прокси. Он заменяет весь список backend, balancer не нужен.",
         "Домена нет в списке — сервер выбирается из backend. Вход всё равно идёт через auth.",
         "Это не [forced-hosts] из velocity.toml: тот список прокси, после входа pnAuth смотрит сюда.",
@@ -56,12 +65,25 @@ public class ServersFile {
     })
     public Map<String, String> FORCED_HOSTS = new LinkedHashMap<>();
 
+    @ConfigComment({
+        "Свой сервер входа для домена. Сервер справа должен быть и в списке auth. Пример:",
+        "auth-forced-hosts:",
+        "  ru.example.com: auth-ru",
+    })
+    public Map<String, String> AUTH_FORCED_HOSTS = new LinkedHashMap<>();
+
+    @ConfigComment("Как часто проверять, отвечают ли серверы: не отвечающие не выбираются. 0s — не проверять.")
+    public Duration HEALTH_CHECK_EVERY = Duration.ofSeconds(10);
+
+    @ConfigComment("Если не отвечает ни один: true — всё равно отправить, false — отказать игроку.")
+    public boolean SEND_TO_DEAD_IF_NO_CHOICE = true;
+
     /** Проверяет файл целиком вместе с настройками встроенного Limbo. */
     public void check(LimboFile limbo) throws IOException {
-        Set<String> auth = names(AUTH, "servers.yml → auth", true, true, limbo);
-        for (String name : names(BACKEND, "servers.yml → backend", false, false, limbo)) {
+        Set<String> auth = names(AUTH, "config.yml → servers.auth", true, true, limbo);
+        for (String name : names(BACKEND, "config.yml → servers.backend", false, false, limbo)) {
             if (auth.contains(name)) {
-                throw new IOException("Сервер '" + name + "' указан и в auth, и в backend (servers.yml). Оставьте его только в одном списке.");
+                throw new IOException("Сервер '" + name + "' указан и в auth, и в backend (config.yml → servers). Оставьте его только в одном списке.");
             }
         }
         Map<String, Integer> limits = new LinkedHashMap<>();
@@ -77,7 +99,39 @@ public class ServersFile {
                 throw new IllegalArgumentException("servers.forced-hosts must not contain blank hostnames or server names");
             }
         });
+        for (String server : authForcedHosts().values()) {
+            if (!isAuthServer(server)) {
+                throw new IOException("config.yml → servers.auth-forced-hosts: сервера '" + server + "' нет в списке auth.");
+            }
+        }
         balancer();
+    }
+
+    /** Значение для домена игрока: точное имя, иначе самая длинная подходящая маска со {@code *}; или {@code null}. */
+    public static String forHost(Map<String, String> hosts, String host) {
+        if (host == null) {
+            return null;
+        }
+        String name = host.toLowerCase(Locale.ROOT);
+        String exact = hosts.get(name);
+        if (exact != null) {
+            return exact;
+        }
+        return hosts.entrySet().stream()
+            .filter(entry -> entry.getKey().indexOf('*') >= 0)
+            .filter(entry -> name.matches(Pattern.quote(entry.getKey()).replace("*", "\\E.*\\Q")))
+            .max(Comparator.comparingInt(entry -> entry.getKey().length()))
+            .map(Map.Entry::getValue)
+            .orElse(null);
+    }
+
+    /** {@link #AUTH_FORCED_HOSTS} с доменами в нижнем регистре. */
+    public Map<String, String> authForcedHosts() {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (AUTH_FORCED_HOSTS != null) {
+            AUTH_FORCED_HOSTS.forEach((host, server) -> result.put(host.toLowerCase(Locale.ROOT), server));
+        }
+        return result;
     }
 
     /** Имена серверов входа по порядку. */
@@ -190,7 +244,7 @@ public class ServersFile {
 
             if (!allowLimbo && limbo.ENABLED && name.equalsIgnoreCase(limbo.SERVER_NAME)) {
                 throw new IOException(
-                    "Сервер '" + name + "' в " + path + " совпадает с именем Limbo (limbo.yml → server-name: " + limbo.SERVER_NAME + "). "
+                    "Сервер '" + name + "' в " + path + " совпадает с именем Limbo (config.yml → limbo.server-name: " + limbo.SERVER_NAME + "). "
                         + "Переименуйте сервер или Limbo."
                 );
             }

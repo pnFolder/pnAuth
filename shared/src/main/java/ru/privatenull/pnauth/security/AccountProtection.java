@@ -26,7 +26,7 @@ public final class AccountProtection {
     private static final String TRUSTED = "trust:";
     private static final String SEEN = "seen:";
 
-    /** Настройки из {@code messengers.yml → protection}. */
+    /** Настройки из {@code messengers/common.yml → protection}. */
     public record Settings(boolean freeze, boolean newPlaceNotice, Duration rememberPlace,
                            Duration rememberButton, Duration knownPlace) {
         public static final Settings DEFAULTS = new Settings(true, true, Duration.ofDays(30));

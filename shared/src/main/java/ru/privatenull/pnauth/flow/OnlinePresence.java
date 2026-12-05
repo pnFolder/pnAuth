@@ -29,7 +29,7 @@ import ru.privatenull.pnauth.security.AccountProtection;
  * другой прокси с тем же ником не пускает уже на этапе подключения. Отметка упавшего прокси гаснет сама
  * за {@link #timeout}.
  *
- * <p>Каждый запуск прокси получает свой случайный номер, поэтому защита работает, даже если в network.yml
+ * <p>Каждый запуск прокси получает свой случайный номер, поэтому защита работает, даже если в config.yml → network
  * у всех прокси одинаковый node-id. Если база недоступна, на подключении игрока не пускают.
  */
 public final class OnlinePresence implements AutoCloseable {
@@ -39,7 +39,7 @@ public final class OnlinePresence implements AutoCloseable {
     static final long LIFETIME_MILLIS = 30_000L;
     private static volatile long lifetime = LIFETIME_MILLIS;
 
-    /** {@code network.yml → cluster.session-timeout}: через сколько ник упавшего прокси освобождается. */
+    /** {@code config.yml → network.cluster.session-timeout}: через сколько ник упавшего прокси освобождается. */
     public static void timeout(Duration value) {
         // Меньше 5 секунд отметка гасла бы между обновлениями.
         lifetime = value == null ? LIFETIME_MILLIS : Math.max(5_000L, value.toMillis());

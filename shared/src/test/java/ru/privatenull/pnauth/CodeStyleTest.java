@@ -27,7 +27,6 @@ class CodeStyleTest {
         Map.entry("AuthUiCoordinator.java", 1000),
         Map.entry("AuthConfig.java", 870),
         Map.entry("JdbcAuthRepository.java", 820),
-        Map.entry("ConfigRelayout.java", 755),
         Map.entry("AuthService.java", 745),
         Map.entry("AuthDeadlines.java", 705),
         Map.entry("ProxyTunnelBridge.java", 700),

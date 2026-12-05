@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.flow;
 
+import java.util.stream.Stream;
+import ru.privatenull.pnauth.routing.ServerHealth;
 import ru.privatenull.pnauth.message.Message;
 import ru.privatenull.pnauth.config.files.LimboFile;
 import ru.privatenull.pnauth.config.files.ServersFile;
@@ -44,7 +46,7 @@ public final class ProxyAuthFlow {
     private final NetworkProxy proxy;
     private volatile LinkRequirements links;
 
-    /** Серверы только для игроков с привязкой (messengers.yml → link). */
+    /** Серверы только для игроков с привязкой (messengers/common.yml → link). */
     public void links(LinkRequirements links) {
         this.links = links;
     }
@@ -106,11 +108,12 @@ public final class ProxyAuthFlow {
                 if (error != null) {
                     request.useServer(null);
                     request.disconnect(Config.TEXTS.LOGIN.ACCESS.DATABASE.text());
-                } else if (auth.isAuthenticated(request.getUniqueId())) {
+                } else if (auth.isAuthenticated(request.getUniqueId())
+                    && !InstantHold.holding(request.getUniqueId(), System.currentTimeMillis())) {
                     String backend = selectBackendServer(request.getVirtualHost());
-                    request.useServer(backend != null ? backend : selectAuthServer());
+                    request.useServer(backend != null ? backend : selectAuthServer(request.getVirtualHost()));
                 } else {
-                    String target = selectAuthServer();
+                    String target = selectAuthServer(request.getVirtualHost());
                     request.useServer(target);
                     if (target == null) {
                         request.disconnect(authServerMissingMessage());
@@ -160,7 +163,7 @@ public final class ProxyAuthFlow {
             }
             return;
         }
-        String target = selectAuthServer();
+        String target = selectAuthServer(null);
         if (target == null || !request.redirect(target)) {
             request.deny(authServerMissingMessage());
         }
@@ -189,7 +192,7 @@ public final class ProxyAuthFlow {
 
     public static String selectBackendServer(NetworkProxy proxy, String virtualHost) {
         List<String> targets = Config.SERVERS.backendServers();
-        String forced = virtualHost != null ? Config.SERVERS.forcedHosts().get(virtualHost.toLowerCase(Locale.ROOT)) : null;
+        String forced = ServersFile.forHost(Config.SERVERS.forcedHosts(), virtualHost);
         if (forced != null && !forced.isBlank()) {
             targets = List.of(forced);
         }
@@ -263,14 +266,22 @@ public final class ProxyAuthFlow {
         return List.copyOf(warnings);
     }
 
-    private String selectAuthServer() {
-        return selectFrom(proxy, Config.SERVERS.authServers());
+    private String selectAuthServer(String virtualHost) {
+        String forced = ServersFile.forHost(Config.SERVERS.authForcedHosts(), virtualHost);
+        return selectFrom(proxy, forced != null ? List.of(forced) : Config.SERVERS.authServers());
     }
 
     private static String selectFrom(NetworkProxy proxy, List<String> targets) {
         if (targets.isEmpty()) {
             return null;
         }
+        ServerHealth.refresh(Stream.concat(Config.SERVERS.authServers().stream(), Config.SERVERS.backendServers().stream()).toList(),
+            Config.SERVERS.HEALTH_CHECK_EVERY, System.currentTimeMillis());
+        List<String> alive = ServerHealth.alive(targets);
+        if (alive.isEmpty() && !Config.SERVERS.SEND_TO_DEAD_IF_NO_CHOICE) {
+            return null;
+        }
+        targets = alive.isEmpty() ? targets : alive;
         return ServerBalancerFactory.create(
             Config.SERVERS.balancer(),
             Config.SERVERS.defaultLimit(),

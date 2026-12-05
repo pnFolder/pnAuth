@@ -37,7 +37,7 @@ class HubBotsTest {
                  HubBots bots = new HubBots(dir.resolve("pnauth"), repository, totp, server,
                      (level, message, failure, fields) -> {
                      })) {
-                assertTrue(Files.exists(dir.resolve("pnauth/messengers.yml")));
+                assertTrue(Files.exists(dir.resolve("pnauth/messengers/telegram.yml")));
                 List<ClusterEvent> sent = new CopyOnWriteArrayList<>();
                 server.events().subscribe(sent::add);
                 UUID player = UUID.randomUUID();

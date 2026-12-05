@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Записывает мир и forwarding из {@code limbo.yml} в {@code pico_limbo.toml}.
+ * Записывает мир и forwarding из {@code config.yml → limbo} в {@code pico_limbo.toml}.
  * Остальные ключи toml сохраняются, комментарии — нет: перед первой записью делается копия {@code .bak}.
  */
 final class PicoLimboWorldWriter {

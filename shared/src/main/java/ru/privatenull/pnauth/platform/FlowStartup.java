@@ -42,7 +42,7 @@ final class FlowStartup {
             authService.verification(), messages,
             !bots.isEmpty() || Config.NETWORK.CLUSTER.mode() == ClusterMode.HUB, backupExecutor));
         proxyFlow.links(links);
-        // Работает при любом режиме: два прокси с одной базой защищены, даже если network.yml забыли настроить.
+        // Работает при любом режиме: два прокси с одной базой защищены, даже если config.yml → network забыли настроить.
         if (Config.NETWORK.CLUSTER.SINGLE_SESSION && proxyAdapter != null) {
             // В режиме HUB у каждого прокси своя база, поэтому отметки «ник занят» лежат в Hub.
             var places = hubClient != null

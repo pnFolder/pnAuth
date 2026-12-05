@@ -1,6 +1,7 @@
 package ru.privatenull.pnauth.verification;
 
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Pluggable verification method (for example Telegram, Discord, or VK) managed by {@link VerificationService}.
@@ -12,6 +13,14 @@ public interface VerificationProvider {
     /** Human-readable display name shown in UIs or commands. */
     default String displayName() {
         return id();
+    }
+
+    /**
+     * Sends a plain message through this messenger to its user or chat ID. Completes with {@code false}
+     * when the provider cannot send here, for example on a proxy whose bot runs in the Hub.
+     */
+    default CompletableFuture<Boolean> sendMessage(String chat, String text) {
+        return CompletableFuture.completedFuture(false);
     }
 
     /** Sends a verification challenge to the user for the supplied active request. */

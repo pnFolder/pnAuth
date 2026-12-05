@@ -27,6 +27,15 @@ public interface AuthPlatformBridge {
 
     void accountDeleted(UUID uniqueId);
 
+    /** Игрок вошёл без пароля (сессия или лицензия); вызывается перед {@link #authenticated(UUID)}. */
+    default void instantly(UUID uniqueId) {
+    }
+
+    /** Выполняет команду прокси или сервера от имени игрока; {@code false}, если площадка этого не умеет. */
+    default boolean runAsPlayer(UUID uniqueId, String commandLine) {
+        return false;
+    }
+
     default void authenticated(String username) {
     }
 

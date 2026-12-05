@@ -68,7 +68,7 @@ public record AuthConfig(
         SecurityFile.Hashing hashing = or(security.HASHING, SecurityFile.Hashing::new);
         migrateLegacyPicoLimboSource(limbo);
         checkCluster(yaml);
-        // Ошибки database.yml и paper.yml видны сразу, а не при первом обращении.
+        // Ошибки config.yml → database и paper.yml видны сразу, а не при первом обращении.
         database.address(configFile.toAbsolutePath().getParent());
         time(database.BACKUP.EVERY);
         time(or(yaml.paper, PaperFile::new).AFTER_LOGIN.DELAY);
@@ -143,6 +143,8 @@ public record AuthConfig(
         yaml.messengers.LINK = or(yaml.messengers.LINK, MessengersFile.Link::new);
         yaml.messengers.LINK.UNLINK = or(yaml.messengers.LINK.UNLINK, MessengersFile.Unlink::new);
         yaml.messengers.LINK.REMIND_AFTER = time(yaml.messengers.LINK.REMIND_AFTER);
+        yaml.messengers.FLOOD = or(yaml.messengers.FLOOD, MessengersFile.Flood::new);
+        yaml.messengers.FLOOD.WINDOW = time(yaml.messengers.FLOOD.WINDOW);
     }
 
     /** Время входа и вид окон и полосы: пустое заменяется стандартным. */
@@ -198,7 +200,7 @@ public record AuthConfig(
             time(waiting.REPEAT_EVERY), waiting.SHOW_HINT, waiting.SHOW_TIME);
     }
 
-    /** Пустые разделы {@code network.yml} заменяются стандартными: дальше их читают прямо из {@code Config}. */
+    /** Пустые разделы {@code config.yml → network} заменяются стандартными: дальше их читают прямо из {@code Config}. */
     private static void checkCluster(PnAuthYamlConfig yaml) {
         yaml.network = or(yaml.network, NetworkFile::new);
         yaml.network.CLUSTER = or(yaml.network.CLUSTER, NetworkFile.Cluster::new);
@@ -330,7 +332,7 @@ public record AuthConfig(
                 HttpSettings.parseHeaders(value.HEADERS, SecretResolver::resolve)
             );
         } catch (IllegalArgumentException error) {
-            throw new IOException("network.yml → proxy: " + error.getMessage(), error);
+            throw new IOException("config.yml → network.proxy: " + error.getMessage(), error);
         }
     }
 

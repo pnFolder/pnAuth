@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.service;
 
+import ru.privatenull.pnauth.security.password.HashAlgorithm;
+import ru.privatenull.pnauth.config.Config;
 import ru.privatenull.pnauth.config.files.MainFile;
 import ru.privatenull.pnauth.config.files.LoginMethodsFile;
 import ru.privatenull.pnauth.config.PnAuthYamlConfig;
@@ -676,7 +678,7 @@ class AuthServiceTest {
     void respectsLegacyBcryptHashDuringLogin() {
         UUID uniqueId = UUID.randomUUID();
         String bcryptHashString = BCrypt.withDefaults().hashToString(10, "legacyPass".toCharArray());
-        PasswordHash legacyHash = new PasswordHash("BCRYPT", "", bcryptHashString, 10);
+        PasswordHash legacyHash = new PasswordHash(HashAlgorithm.BCRYPT, "", bcryptHashString, 10);
         repository.create(
             new AuthRecord(
                 uniqueId, "legacyuser", "LegacyUser", legacyHash, 1_000, 1_000L,
@@ -688,7 +690,7 @@ class AuthServiceTest {
         assertEquals(AuthResult.SUCCESS, service.login(uniqueId, "legacyPass").join());
 
         AuthRecord updatedRecord = repository.findByUniqueId(uniqueId).orElseThrow();
-        assertNotEquals("BCRYPT", updatedRecord.passwordHash().algorithm());
+        assertNotEquals(HashAlgorithm.BCRYPT, updatedRecord.passwordHash().algorithm());
     }
 
     @Test
@@ -742,7 +744,7 @@ class AuthServiceTest {
     }
 
     @Test
-    void doesNotExposePremiumModeAsASelfServiceCommand() throws IOException {
+    void premiumIsRefusedBeforePasswordLogin() throws IOException {
         UUID uniqueId = UUID.randomUUID();
         service.onJoin(uniqueId, "PremiumUser").join();
         AuthCommandService commands = new AuthCommandService(service, AuthMessages.load("en"));
@@ -757,7 +759,7 @@ class AuthServiceTest {
             )
         ).toCompletableFuture().join();
 
-        assertTrue(output.get(0).contains("You do not have permission."));
+        assertEquals(List.of(Config.TEXTS.COMMANDS.RESULT.NOT_AUTHENTICATED.text()), output);
     }
 
     @Test

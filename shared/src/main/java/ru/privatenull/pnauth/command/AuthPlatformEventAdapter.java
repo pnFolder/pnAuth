@@ -15,9 +15,13 @@ public class AuthPlatformEventAdapter implements AutoCloseable {
 
     public AuthPlatformEventAdapter(EventScope events, AuthPlatformBridge platform) {
         this.subscriptions = List.of(
-            events.subscribe(UserAuthenticatedEvent.class, event ->
-                platform.authenticated(event.uniqueId(), event.cause() == UserAuthenticatedEvent.Cause.REGISTER)
-            ),
+            events.subscribe(UserAuthenticatedEvent.class, event -> {
+                if (event.cause() == UserAuthenticatedEvent.Cause.SESSION
+                    || event.cause() == UserAuthenticatedEvent.Cause.PREMIUM) {
+                    platform.instantly(event.uniqueId());
+                }
+                platform.authenticated(event.uniqueId(), event.cause() == UserAuthenticatedEvent.Cause.REGISTER);
+            }),
             events.subscribe(UserLoggedOutEvent.class, event -> platform.loggedOut(event.uniqueId())),
             events.subscribe(UserUnregisteredEvent.class, event -> platform.accountDeleted(event.uniqueId())),
             events.subscribe(BroadcastRequestedEvent.class, event -> platform.broadcast(event.message()))

@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.bungee;
 
+import ru.privatenull.pnauth.routing.ServerHealth;
 import ru.privatenull.pnauth.config.Config;
 import ru.privatenull.pnauth.service.session.ClientTraits;
 import com.github.retrooper.packetevents.PacketEvents;
@@ -222,7 +223,11 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
                         }
                         return player.getPendingConnection().getVirtualHost().getHostString();
                     }
-                ).refusals(null, this::probeBackend))
+                ).refusals(null, this::probeBackend)
+                    .commands((uniqueId, line) -> {
+                        ProxiedPlayer player = proxyServer.getPlayer(uniqueId);
+                        return player != null && proxyServer.getPluginManager().dispatchCommand(player, line);
+                    }))
                 .retainedLimbo(retainedLimbo)
                 .build();
             this.bootstrap = boot;
@@ -435,6 +440,16 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
     }
 
     private void validateServerTargets(AuthConfig config) {
+        ServerHealth.pinger(name -> {
+            CompletableFuture<Boolean> alive = new CompletableFuture<>();
+            ServerInfo info = ProxyServer.getInstance().getServerInfo(name);
+            if (info == null) {
+                alive.complete(false);
+            } else {
+                info.ping((ping, error) -> alive.complete(error == null));
+            }
+            return alive;
+        });
         ProxyAuthFlow.warnUnregisteredServers(
             config,
             name -> proxyServer.getServerInfo(name) != null,

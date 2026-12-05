@@ -15,7 +15,7 @@ import ru.privatenull.pnauth.config.files.ServersFile;
 
 /**
  * Действующие настройки: класс файла и поле, без строк. {@code Config.NETWORK.CLUSTER.SINGLE_SESSION} —
- * это {@code network.yml → cluster.single-session}. Меняются только когда pnAuth принял настройки и запускается с ними:
+ * это {@code config.yml → network.cluster.single-session}. Меняются только когда pnAuth принял настройки и запускается с ними:
  * отклонённый {@code /auth reload} сюда не попадает.
  */
 public final class Config {

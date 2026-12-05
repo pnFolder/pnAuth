@@ -3,9 +3,9 @@ package ru.privatenull.pnauth.verification.bot;
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
 import org.pnfolder.pnlibrary.api.config.ConfigLines;
 
-/** Файл {@code texts/telegram.yml}, {@code texts/vk.yml} или {@code texts/discord.yml}: тексты бота и кнопки. */
+/** Файл {@code messengers/telegram.yml}, {@code messengers/vk.yml} или {@code messengers/discord.yml}: тексты бота и кнопки. */
 @ConfigComment({
-    "pnAuth: тексты бота и подписи кнопок. Настройки бота — в messengers.yml.",
+    "pnAuth: тексты бота и подписи кнопок. Настройки бота — в messengers/common.yml.",
     "{service} — название мессенджера, {command} — команда привязки, {player} — ник.",
     "Разметка: Telegram — HTML (<b>, <i>, <code>, <tg-spoiler>); Discord — Markdown (**жирный**, `код`, ||спойлер||);",
     "VK — без разметки. Кнопки в VK не длиннее 40 символов.",

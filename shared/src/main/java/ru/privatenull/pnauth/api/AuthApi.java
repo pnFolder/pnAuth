@@ -24,6 +24,16 @@ public interface AuthApi extends
 
     CompletableFuture<AuthResult> togglePremium(UUID uniqueId);
 
+    /** Может ли игрок сам включить вход по лицензии: нужна платформа, умеющая проверять лицензию. */
+    default boolean premiumSelfService() {
+        return false;
+    }
+
+    /** Если за это время не будет лицензионного входа, режим выключится. */
+    default java.util.concurrent.CompletableFuture<Boolean> startPremiumTrial(UUID uniqueId, java.time.Duration within) {
+        return java.util.concurrent.CompletableFuture.completedFuture(false);
+    }
+
     CompletableFuture<AuthResult> unregister(UUID uniqueId, String password);
 
     @Override

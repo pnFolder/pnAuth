@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.hub;
 
+import ru.privatenull.pnauth.security.password.HashAlgorithm;
 import ru.privatenull.pnauth.config.files.SecurityFile;
 import ru.privatenull.pnauth.config.files.NetworkFile;
 import org.junit.jupiter.api.Test;
@@ -48,7 +49,7 @@ class HubDirectoryTest {
                     .get(10, TimeUnit.SECONDS);
                 var found = authority.accounts("ip", "1.2.3.4").toCompletableFuture().get(5, TimeUnit.SECONDS);
                 assertEquals("Steve", found.get(0).realName());
-                assertEquals("REMOTE", found.get(0).passwordHash().algorithm());
+                assertEquals(HashAlgorithm.REMOTE, found.get(0).passwordHash().algorithm());
 
                 HubBackupService backups = new HubBackupService(client, local, executor);
                 var created = backups.create().get(5, TimeUnit.SECONDS);

@@ -2,37 +2,43 @@ package ru.privatenull.pnauth.config;
 
 import java.util.List;
 
-/**
- * Файлы настроек pnAuth и что в каждом. Тексты для игроков лежат отдельно, в {@link MessageLayout#FOLDER}.
- */
+/** Файлы настроек pnAuth и что в каждом. Настройки функции и её тексты лежат вместе. */
 public final class ConfigLayout {
     /** Файл настроек и что в нём. {@code paperOnly} — создаётся только на Paper/Folia. */
     public record File(String path, String description, boolean paperOnly) {
     }
 
     public static final String MAIN = "config.yml";
-    public static final String DATABASE = "database.yml";
-    public static final String SERVERS = "servers.yml";
-    public static final String COMMANDS = "commands.yml";
-    public static final String SECURITY = "security.yml";
-    public static final String METHODS = "login-methods.yml";
-    public static final String MESSENGERS = "messengers.yml";
-    public static final String NETWORK = "network.yml";
-    public static final String LIMBO = "limbo.yml";
+    public static final String PASSWORD = "login/password.yml";
+    public static final String SESSION = "login/session.yml";
+    public static final String PREMIUM = "login/premium.yml";
+    public static final String TOTP = "login/2fa.yml";
+    public static final String SCREEN = "login/screen.yml";
+    public static final String MESSENGERS = "messengers/common.yml";
+    public static final String TELEGRAM = "messengers/telegram.yml";
+    public static final String VK = "messengers/vk.yml";
+    public static final String DISCORD = "messengers/discord.yml";
+    public static final String PASSWORDS = "protection/passwords.yml";
+    public static final String CAPTCHA = "protection/captcha.yml";
+    public static final String ACCOUNTS = "protection/accounts.yml";
+    public static final String ADMIN = "admin.yml";
     public static final String PAPER = "paper.yml";
-    public static final String FIGURES = "figures.yml";
 
     public static final List<File> FILES = List.of(
-        new File(MAIN, "язык, время на вход, что нельзя до входа, вид экрана входа, форматы, журналы", false),
-        new File(DATABASE, "база аккаунтов и резервные копии", false),
-        new File(SERVERS, "серверы входа и после входа", false),
-        new File(COMMANDS, "команды игроков и ярлыки", false),
-        new File(SECURITY, "пароль, попытки входа, ник, аккаунты на IP, хеширование", false),
-        new File(METHODS, "вход без пароля, лицензия, 2FA, капча", false),
-        new File(FIGURES, "фигуры из блоков рядом с карточками входа", false),
-        new File(MESSENGERS, "привязка к Telegram, VK, Discord и боты", false),
-        new File(NETWORK, "исходящий прокси и сеть из нескольких прокси", false),
-        new File(LIMBO, "встроенный Limbo", false),
+        new File(MAIN, "главное: язык, база, сеть и Hub, серверы, встроенный Limbo", false),
+        new File(PASSWORD, "регистрация и вход по паролю, команды, что нельзя до входа", false),
+        new File(SESSION, "вход без пароля по IP", false),
+        new File(PREMIUM, "вход по лицензии", false),
+        new File(TOTP, "2FA — код из приложения", false),
+        new File(SCREEN, "этапы, окна, боссбар, фигуры", false),
+        new File(MESSENGERS, "привязка, /link, защита из бота", false),
+        new File(TELEGRAM, "бот Telegram", false),
+        new File(VK, "бот VK", false),
+        new File(DISCORD, "бот Discord", false),
+        new File(PASSWORDS, "требования к паролю, попытки, хеши", false),
+        new File(CAPTCHA, "капча", false),
+        new File(ACCOUNTS, "аккаунты на IP, ник, перезаход", false),
+        new File(ADMIN, "админские ответы и журналы", false),
         new File(PAPER, "только Paper/Folia: точка ожидания и запреты до входа", true)
     );
 

@@ -11,7 +11,7 @@ import java.util.Random;
 import java.util.UUID;
 
 /**
- * Какую фигуру поставить рядом с карточкой входа. Сами фигуры лежат в {@code figures.yml} ({@link FiguresFile}).
+ * Какую фигуру поставить рядом с карточкой входа. Сами фигуры лежат в {@code login/screen.yml} ({@link FiguresFile}).
  *
  * <p>Что писать в {@code config.yml → interface.steps.figure}:
  * <ul>
@@ -54,7 +54,7 @@ public final class Figures {
 
     public static final String GHAST = "ghast";
 
-    /** Все фигуры из {@code figures.yml}, в том числе выключенные. */
+    /** Все фигуры из {@code login/screen.yml}, в том числе выключенные. */
     public static List<Figure> all() {
         return Config.FIGURES.FIGURES.entrySet().stream().map(entry -> figure(entry.getKey(), entry.getValue())).toList();
     }

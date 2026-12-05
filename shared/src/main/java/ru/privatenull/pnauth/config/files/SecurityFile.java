@@ -10,10 +10,10 @@ import org.pnfolder.pnlibrary.api.config.ConfigComment;
 import java.time.Duration;
 import java.util.List;
 
-/** Файл {@code security.yml}: пароль, попытки входа, ник, аккаунты на IP, хеширование. */
+/** Файл {@code папке protection}: пароль, попытки входа, ник, аккаунты на IP, хеширование. */
 @ConfigComment({
     "pnAuth: защита — пароль, попытки входа, ник, аккаунты на один IP, хеширование.",
-    "Связано: выгонять ли за блокировку — config.yml → login.kick; блокировки 2FA — login-methods.yml → totp.",
+    "Связано: выгонять ли за блокировку — config.yml → login.kick; блокировки 2FA — папке login → totp.",
     "Изменили файл — выполните /auth reload.",
     "Время: 30s, 5m, 2h, 7d; ещё ms, w (недели), mo (месяцы), y (годы). Можно складывать: 1h30m.",
 })
@@ -57,33 +57,33 @@ public class SecurityFile {
     public void check() {
         PASSWORD.normalize();
         if (PASSWORD.MIN_LENGTH < 1) {
-            throw new IllegalArgumentException("security.yml → password.min-length должен быть больше 0");
+            throw new IllegalArgumentException("папке protection → password.min-length должен быть больше 0");
         }
         if (PASSWORD.MAX_LENGTH < PASSWORD.MIN_LENGTH) {
-            throw new IllegalArgumentException("security.yml → password.max-length меньше min-length");
+            throw new IllegalArgumentException("папке protection → password.max-length меньше min-length");
         }
         if (ATTEMPTS.MAX < 1) {
-            throw new IllegalArgumentException("security.yml → attempts.max должен быть больше 0");
+            throw new IllegalArgumentException("папке protection → attempts.max должен быть больше 0");
         }
         if (ATTEMPTS.LOCKOUT == null || ATTEMPTS.LOCKOUT.isZero() || ATTEMPTS.LOCKOUT.isNegative()) {
-            throw new IllegalArgumentException("security.yml → attempts.lockout должен быть больше 0");
+            throw new IllegalArgumentException("папке protection → attempts.lockout должен быть больше 0");
         }
         REJOIN_DELAY.AFTER_FAILED_LOGIN = REJOIN_DELAY.delay(REJOIN_DELAY.AFTER_FAILED_LOGIN);
         REJOIN_DELAY.AFTER_PLAY = REJOIN_DELAY.delay(REJOIN_DELAY.AFTER_PLAY);
         if (NICKNAME.PATTERN == null || NICKNAME.PATTERN.isBlank()) {
-            throw new IllegalArgumentException("security.yml → nickname.pattern пуст");
+            throw new IllegalArgumentException("папке protection → nickname.pattern пуст");
         }
         try {
             Pattern.compile(NICKNAME.PATTERN);
         } catch (RuntimeException exception) {
-            throw new IllegalArgumentException("security.yml → nickname.pattern неверен", exception);
+            throw new IllegalArgumentException("папке protection → nickname.pattern неверен", exception);
         }
         HASHING.check();
         ACCOUNTS_PER_IP.check();
         if (ATTEMPTS.IP_BAN_TIME == null) {
             ATTEMPTS.IP_BAN_TIME = Duration.ZERO;
         } else if (ATTEMPTS.IP_BAN_TIME.isNegative()) {
-            throw new IllegalArgumentException("security.yml → attempts.ip-ban-time не может быть отрицательным");
+            throw new IllegalArgumentException("папке protection → attempts.ip-ban-time не может быть отрицательным");
         }
     }
 
@@ -229,7 +229,7 @@ public class SecurityFile {
             ALERTS.FROM = Math.max(2, ALERTS.FROM);
             RECENT_DAYS = Math.max(0, RECENT_DAYS);
             if (MAX_ONLINE < 1 || MAX_REGISTERED < 1) {
-                throw new IllegalArgumentException("security.yml → accounts-per-ip: max-online и max-registered должны быть больше 0");
+                throw new IllegalArgumentException("папке protection → accounts-per-ip: max-online и max-registered должны быть больше 0");
             }
         }
 
@@ -272,9 +272,13 @@ public class SecurityFile {
                 return HashAlgorithm.PBKDF2;
             }
             try {
-                return HashAlgorithm.valueOf(ALGORITHM.trim().toUpperCase(Locale.ROOT));
+                HashAlgorithm chosen = HashAlgorithm.valueOf(ALGORITHM.trim().toUpperCase(Locale.ROOT));
+                if (!chosen.forNewPasswords()) {
+                    throw new IllegalArgumentException(chosen + " только для перенесённых паролей");
+                }
+                return chosen;
             } catch (IllegalArgumentException exception) {
-                throw new IllegalArgumentException("security.yml → hashing.algorithm: '" + ALGORITHM
+                throw new IllegalArgumentException("папке protection → hashing.algorithm: '" + ALGORITHM
                     + "'. Можно PBKDF2, BCRYPT или ARGON2.", exception);
             }
         }
@@ -283,13 +287,13 @@ public class SecurityFile {
             ARGON2 = ARGON2 == null ? new Argon2() : ARGON2;
             algorithm();
             if (PBKDF2_ITERATIONS < 10_000) {
-                throw new IllegalArgumentException("security.yml → hashing.pbkdf2-iterations слишком мал (от 10000)");
+                throw new IllegalArgumentException("папке protection → hashing.pbkdf2-iterations слишком мал (от 10000)");
             }
             if (BCRYPT_COST < 4 || BCRYPT_COST > 31) {
-                throw new IllegalArgumentException("security.yml → hashing.bcrypt-cost должен быть от 4 до 31");
+                throw new IllegalArgumentException("папке protection → hashing.bcrypt-cost должен быть от 4 до 31");
             }
             if (ARGON2.ITERATIONS < 1 || ARGON2.MEMORY_KB < 8 || ARGON2.PARALLELISM < 1) {
-                throw new IllegalArgumentException("security.yml → hashing.argon2: неверные значения");
+                throw new IllegalArgumentException("папке protection → hashing.argon2: неверные значения");
             }
         }
 

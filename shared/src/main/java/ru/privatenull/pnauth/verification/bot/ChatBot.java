@@ -1,6 +1,7 @@
 package ru.privatenull.pnauth.verification.bot;
 
 import ru.privatenull.pnauth.config.Config;
+import ru.privatenull.pnauth.event.BotInputEvent;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import ru.privatenull.pnauth.api.AddonStorage;
 import ru.privatenull.pnauth.api.AuthApi;
@@ -113,6 +114,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
     public void protection(AccountProtection value) {
         this.protection = value;
     }
+    private final BotFlood flood = new BotFlood();
     private final BotAdminPanel adminPanel = new BotAdminPanel(this);
     private final BotMiniApp miniApp = new BotMiniApp(this, adminPanel);
     private final AtomicBoolean running = new AtomicBoolean();
@@ -342,8 +344,8 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
             boolean proxied = !"напрямую".equals(route);
             if (error != null) {
                 String sourceHint = proxied
-                    ? "проверьте messengers.yml → " + id + " и network.yml → proxy (прокси " + route + ")"
-                    : "проверьте messengers.yml → " + id;
+                    ? "проверьте messengers/common.yml → " + id + " и config.yml → network.proxy (прокси " + route + ")"
+                    : "проверьте messengers/common.yml → " + id;
                 logger.error(displayName + "-бот не запустился, " + sourceHint + ": " + cause(error));
                 return;
             }
@@ -386,6 +388,9 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
     }
 
     protected final void onText(String chat, String account, String text, String messageId) {
+        if (!flood.accepts(this, BotInputEvent.Kind.MESSAGE, chat, text)) {
+            return;
+        }
         String said = text == null ? "" : text.trim();
         boolean menu = said.equals(buttons.home) || said.equals(buttons.accounts) || said.equals(buttons.help)
             || said.equals("/menu") || said.equals("/help") || said.equals("/start");
@@ -428,8 +433,16 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         }
     }
 
+    @Override
+    public CompletableFuture<Boolean> sendMessage(String chat, String text) {
+        return send(chat, text, List.of()).thenApply(sentId -> true).exceptionally(error -> false);
+    }
+
     /** Нажатие кнопки под сообщением {@code messageId} в чате {@code chat}. */
     protected final void onButton(String chat, String messageId, String data) {
+        if (!flood.accepts(this, BotInputEvent.Kind.BUTTON, chat, data)) {
+            return;
+        }
         int split = data.indexOf(':');
         String action = split < 0 ? data : data.substring(0, split);
         String argument = split < 0 ? "" : data.substring(split + 1);

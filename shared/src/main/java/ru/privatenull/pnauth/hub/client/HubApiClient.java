@@ -189,6 +189,11 @@ public class HubApiClient implements AutoCloseable {
         return post("/api/v1/admin/toggle-premium", Map.of("username", username));
     }
 
+    public CompletableFuture<HubPremiumResult> premiumTrial(String username, long seconds) {
+        return post("/api/v1/account/premium-trial", Map.of("username", username, "seconds", Long.toString(seconds)),
+            HubPremiumResult.class);
+    }
+
     public CompletableFuture<HubPremiumResult> premium(String username) {
         return post("/api/v1/account/premium", Map.of("username", username), HubPremiumResult.class);
     }

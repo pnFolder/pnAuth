@@ -231,15 +231,15 @@ public class PnAuthBootstrap implements AutoCloseable {
 
             AuthConfig config = Objects.requireNonNull(configuration, "A validated module configuration must be supplied");
             AuthEnvironment environment = Objects.requireNonNull(platformAdapter, "pnAuth requires its registered module context");
-            // Активируем network.yml сразу — до запуска PicoLimbo, HubApiClient и ботов.
+            // Активируем config.yml → network сразу — до запуска PicoLimbo, HubApiClient и ботов.
             Config.use(config.files());
             HttpSettings.activate(config.http());
             PnLogger logger = environment.module().getLogger().with("component", "bootstrap");
             if (config.http().hasConfiguredProxy()) {
-                logger.with("component", "network").info("Активные прокси (network.yml): " + config.http().describeActiveSummary());
+                logger.with("component", "network").info("Активные прокси (config.yml → network): " + config.http().describeActiveSummary());
             } else if (config.http().proxy().isPresent()) {
                 logger.with("component", "network").warning(
-                    "В network.yml указан общий proxy, но в разделе services все сервисы отключены (false) — прокси не используется.");
+                    "В config.yml → network указан общий proxy, но в разделе services все сервисы отключены (false) — прокси не используется.");
             }
             StartupResources resources = new StartupResources();
             Supplier<ScheduledExecutorService> background = () -> new ModuleExecutor(environment.module().getTasks());

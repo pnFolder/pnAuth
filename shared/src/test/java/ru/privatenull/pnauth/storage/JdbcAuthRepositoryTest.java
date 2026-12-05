@@ -19,7 +19,7 @@ class JdbcAuthRepositoryTest {
         AuthRecord record = new AuthRecord(
             uniqueId,
             "steve",
-            new PasswordHash("salt", "hash", 120_000),
+            PasswordHash.pbkdf2("salt", "hash", 120_000),
             1000L,
             null
         );

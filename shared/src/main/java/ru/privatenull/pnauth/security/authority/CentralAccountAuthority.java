@@ -26,6 +26,11 @@ public interface CentralAccountAuthority {
 
     CompletionStage<Boolean> isPremium(String username);
 
+    /** Проба лицензии: {@code seconds} больше нуля — начать, ноль — снять. {@code false}, если это не удалось. */
+    default CompletionStage<Boolean> premiumTrial(String username, long seconds) {
+        return CompletableFuture.completedFuture(false);
+    }
+
     CompletionStage<AdmissionDecision> checkAdmission(
             String username,
             String ip,

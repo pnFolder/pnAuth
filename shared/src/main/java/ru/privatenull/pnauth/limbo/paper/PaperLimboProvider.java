@@ -41,7 +41,7 @@ public final class PaperLimboProvider implements LimboServerProvider {
         LimboFile process = settings;
         if (!process.ACCEPT_EULA) {
             throw new IllegalStateException("для provider: paper нужно принять EULA Minecraft "
-                + "(https://aka.ms/MinecraftEULA): поставьте accept-eula: true в limbo.yml");
+                + "(https://aka.ms/MinecraftEULA): поставьте accept-eula: true в config.yml → limbo");
         }
         Path pnAuth = context.dataDirectory().toAbsolutePath();
         return new ProcessLimboServer(id(), pnAuth.resolve("limbo/paper-" + process.version()),
@@ -147,7 +147,7 @@ public final class PaperLimboProvider implements LimboServerProvider {
         properties.setProperty("max-players", "1000");
         properties.setProperty("reduced-debug-info", Boolean.toString(world.REDUCED_DEBUG_INFO));
         StringWriter text = new StringWriter();
-        properties.store(text, "pnAuth: limbo.yml");
+        properties.store(text, "pnAuth: config.yml → limbo");
         Files.writeString(file, text.toString(), StandardCharsets.ISO_8859_1);
 
         yaml(folder.resolve("spigot.yml"), List.of("settings"),

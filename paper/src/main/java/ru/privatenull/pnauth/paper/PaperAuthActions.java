@@ -45,6 +45,16 @@ class PaperAuthActions implements AuthPlatformBridge {
     }
 
     @Override
+    public boolean runAsPlayer(UUID uniqueId, String commandLine) {
+        Player player = Bukkit.getPlayer(uniqueId);
+        if (player == null) {
+            return false;
+        }
+        schedule(player, () -> player.performCommand(commandLine));
+        return true;
+    }
+
+    @Override
     public void loggedOut(UUID uniqueId) {
         disconnect(uniqueId, Config.TEXTS.COMMANDS.LOGOUT.DISCONNECT.text());
     }

@@ -78,8 +78,16 @@ public final class HubProxyFiles {
                 value = merge(value, SafeYaml.create().load(Files.readString(special)));
                 rewrite = true;
             }
-            if (path.equals("messengers.yml")) {
-                value = withoutSecrets(value);
+            if (path.equals("config.yml") && value instanceof Map<?, ?> main) {
+                Map<Object, Object> shared = new LinkedHashMap<>(main);
+                HubConfigSync.LOCAL_SECTIONS.forEach(shared::remove);
+                value = shared;
+                rewrite = true;
+            }
+            if (path.startsWith("messengers/") && value instanceof Map<?, ?> file && file.get("bot") != null) {
+                Map<Object, Object> bot = new LinkedHashMap<>(file);
+                bot.put("bot", withoutSecrets(file.get("bot")));
+                value = bot;
                 rewrite = true;
             }
             if (!rewrite) {

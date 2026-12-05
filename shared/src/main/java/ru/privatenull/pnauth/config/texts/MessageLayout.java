@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.config.texts;
 
+import ru.privatenull.pnauth.config.ConfigLayout;
+
 import ru.privatenull.pnauth.config.Config;
 import java.util.stream.Stream;
 import java.util.LinkedHashMap;
@@ -9,47 +11,20 @@ import java.util.Map;
 import java.util.ArrayList;
 import org.pnfolder.pnlibrary.api.config.ConfigLines;
 
-/**
- * В каком файле папки {@code texts/} лежит каждый текст. Файл — дерево разделов в kebab-case:
- * {@code result: {password-leaked: …}}, без обёртки {@code texts:}.
- */
+/** В разделе {@code messages} какого файла лежит каждый текст. */
 public final class MessageLayout {
-    /** Папка текстов внутри папки pnAuth. */
-    public static final String FOLDER = "texts/";
-
-    public static final String LOGIN = FOLDER + "login.yml";
-    public static final String SECURITY = FOLDER + "security.yml";
-    public static final String TOTP = FOLDER + "2fa.yml";
-    public static final String CAPTCHA = FOLDER + "captcha.yml";
-    public static final String SESSION = FOLDER + "session.yml";
-    public static final String MESSENGERS = FOLDER + "messengers.yml";
-    public static final String ADMIN = FOLDER + "admin.yml";
+    public static final String LOGIN = ConfigLayout.SCREEN;
+    public static final String SECURITY = ConfigLayout.PASSWORDS;
+    public static final String ACCOUNTS = ConfigLayout.ACCOUNTS;
+    public static final String TOTP = ConfigLayout.TOTP;
+    public static final String CAPTCHA = ConfigLayout.CAPTCHA;
+    public static final String SESSION = ConfigLayout.SESSION;
+    public static final String MESSENGERS = ConfigLayout.MESSENGERS;
+    public static final String ADMIN = ConfigLayout.ADMIN;
+    public static final String PASSWORD = ConfigLayout.PASSWORD;
+    public static final String PREMIUM = ConfigLayout.PREMIUM;
     /** Всё остальное: общие ответы команд, подсказки по использованию, статус. */
-    public static final String FALLBACK = FOLDER + "commands.yml";
-
-    /** Файл текстов и что в нём; порядок — как показывать админу. */
-    public record TextFile(String path, String description) {
-    }
-
-    public static final List<TextFile> FILES = List.of(
-        new TextFile(LOGIN, "экран входа: приветствие, подсказки, напоминания, title, окно входа, кик"),
-        new TextFile(SECURITY, "пароль, неверные попытки, ник, аккаунты на один IP"),
-        new TextFile(TOTP, "2FA"),
-        new TextFile(CAPTCHA, "капча"),
-        new TextFile(SESSION, "вход без пароля"),
-        new TextFile(MESSENGERS, "привязка к мессенджерам в игре"),
-        new TextFile(FALLBACK, "ответы команд, подсказки, /status"),
-        new TextFile(ADMIN, "админ-команды и уведомления"));
-
-    public static final String TELEGRAM = FOLDER + "telegram.yml";
-    public static final String VK = FOLDER + "vk.yml";
-    public static final String DISCORD = FOLDER + "discord.yml";
-
-    /** Тексты ботов: разделы {@code messages:} и {@code buttons:}. Их читает запуск ботов, а не {@link #FILES}. */
-    public static final List<TextFile> BOT_FILES = List.of(
-        new TextFile(TELEGRAM, "бот Telegram: сообщения и кнопки"),
-        new TextFile(VK, "бот VK: сообщения и кнопки"),
-        new TextFile(DISCORD, "бот Discord: сообщения и кнопки"));
+    public static final String FALLBACK = ConfigLayout.MAIN;
 
     private MessageLayout() {
     }
@@ -61,17 +36,6 @@ public final class MessageLayout {
 
     public static String fileOf(String key) {
         return Texts.fileOf(norm(key));
-    }
-
-    /** Встроенные тексты одного файла на нужном языке, в порядке встроенного перевода. */
-    public static Map<String, Object> defaultsFor(String file, String locale) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        AuthMessagesYamlConfig.forLocale(locale).toFlatMap().forEach((key, value) -> {
-            if (value != null && file.equals(fileOf(key))) {
-                nest(result, norm(key), value);
-            }
-        });
-        return result;
     }
 
     /** Кладёт {@code a.b.c} вложенными разделами; уже занятое место не перезаписывается. */
@@ -152,28 +116,4 @@ public final class MessageLayout {
             }
         });
     }
-
-    /** Прежние названия экранов. */
-    private static final Map<String, String> RENAMED = Map.ofEntries(
-        Map.entry("title.login.success", "screen.login-success.title"),
-        Map.entry("subtitle.login.success", "screen.login-success.subtitle"),
-        Map.entry("title.register.success", "screen.register-success.title"),
-        Map.entry("subtitle.register.success", "screen.register-success.subtitle"),
-        Map.entry("title.error", "screen.error.title"),
-        Map.entry("subtitle.error", "screen.error.subtitle"),
-        Map.entry("title.processing", "screen.processing.title"),
-        Map.entry("title.processing-speed", "screen.processing.speed"),
-        Map.entry("subtitle.processing", "screen.processing.subtitle"),
-        Map.entry("display.title", "screen.waiting.title"),
-        Map.entry("display.subtitle", "screen.waiting.subtitle"),
-        Map.entry("captcha.title", "screen.captcha.title"),
-        Map.entry("captcha.subtitle", "screen.captcha.subtitle"),
-        Map.entry("verification.waiting-title", "screen.verification.title"),
-        Map.entry("verification.waiting-subtitle", "screen.verification.subtitle"));
-
-    public static String renamed(String key) {
-        String normalized = norm(key);
-        return RENAMED.getOrDefault(normalized, normalized);
-    }
-
 }

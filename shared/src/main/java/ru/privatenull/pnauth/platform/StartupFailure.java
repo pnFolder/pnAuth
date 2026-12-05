@@ -72,7 +72,7 @@ public final class StartupFailure {
         }
         if (!busy.isEmpty()) {
             throw new Problem("Команды уже заняты другим плагином: " + String.join(", ", busy) + ".",
-                "Уберите тот плагин либо переименуйте команды в pnauth/commands.yml (aliases, shortcuts) и перезапустите.");
+                "Уберите тот плагин либо переименуйте команды в файле команды (aliases, shortcuts) и перезапустите.");
         }
     }
 

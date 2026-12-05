@@ -23,6 +23,7 @@ import ru.privatenull.pnauth.message.Messages;
 
 /** Команды самого игрока: регистрация, вход, выход, пароль, 2FA, статус. */
 final class PlayerCommands {
+    private PremiumCommand premium;
     private final CommandSupport support;
     private final AuthApi api;
     private final AuthMessages messages;
@@ -38,6 +39,7 @@ final class PlayerCommands {
         this.files = files;
         this.links = links;
         this.securityCommand = securityCommand;
+        this.premium = new PremiumCommand(support.api);
     }
 
     void passwordGate(Predicate<UUID> gate) {
@@ -97,7 +99,7 @@ final class PlayerCommands {
                 return links.run(uniqueId, args, request.permissionChecker());
             }
             case "premium" -> {
-                return completed(Config.TEXTS.COMMANDS.NO_PERMISSION.text());
+                return premium.run(uniqueId, args);
             }
             case "ui", "dialogs" -> {
                 if (args.size() != 1) {

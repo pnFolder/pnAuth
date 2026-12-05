@@ -26,6 +26,7 @@ import ru.privatenull.pnauth.flow.AuthDeadlines;
 import ru.privatenull.pnauth.flow.OnlineIpIndex;
 import ru.privatenull.pnauth.flow.PlayerConnection;
 import ru.privatenull.pnauth.flow.ProxyAuthFlow;
+import ru.privatenull.pnauth.flow.FirstShow;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
 import ru.privatenull.pnauth.ui.AuthUiCoordinator;
@@ -119,12 +120,18 @@ public class BungeeAuthListener implements Listener, AutoCloseable {
     @EventHandler
     public void onServerConnected(ServerConnectedEvent event) {
         ProxiedPlayer player = event.getPlayer();
-        if (flow.isAuthServer(event.getServer().getInfo().getName())) {
-            deadlines.start(player.getUniqueId(), player.getPendingConnection().getVersion());
-        } else {
+        if (!flow.isAuthServer(event.getServer().getInfo().getName())) {
             deadlines.cancel(player.getUniqueId());
+            scheduleDialog(player);
+            return;
         }
-        scheduleDialog(player);
+        FirstShow.run(() -> {
+            // За время задержки игрок мог выйти или уже уйти с сервера входа.
+            if (player.isConnected() && (player.getServer() == null || flow.isAuthServer(player.getServer().getInfo().getName()))) {
+                deadlines.start(player.getUniqueId(), player.getPendingConnection().getVersion());
+                scheduleDialog(player);
+            }
+        });
     }
 
     @EventHandler

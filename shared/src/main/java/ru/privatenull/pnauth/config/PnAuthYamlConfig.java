@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.config;
 
+import ru.privatenull.pnauth.verification.bot.BotTextsFile;
 import ru.privatenull.pnauth.config.files.FiguresFile;
 import java.util.List;
 import java.time.Duration;
@@ -41,7 +42,12 @@ public class PnAuthYamlConfig {
 
     public FiguresFile figures = new FiguresFile();
 
-    /** Тексты всех файлов {@code texts/}: ключ {@code a.b.c} в kebab-case → текст. */
+    /** Тексты ботов; {@code null} — встроенные. */
+    public BotTextsFile telegramTexts;
+    public BotTextsFile vkTexts;
+    public BotTextsFile discordTexts;
+
+    /** Тексты всех файлов настроек: ключ {@code a.b.c} в kebab-case → текст. */
     public Map<String, Object> texts = new LinkedHashMap<>();
 
     /** Только основное: без дополнительных проверок, сессий и капчи. Для Hub без настроек и тестов. */

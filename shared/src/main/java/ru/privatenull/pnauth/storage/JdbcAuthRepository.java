@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.storage;
 
+import ru.privatenull.pnauth.security.password.HashAlgorithm;
 import ru.privatenull.pnauth.api.DialogPreference;
 
 import java.sql.Connection;
@@ -71,7 +72,7 @@ public class JdbcAuthRepository implements AuthRepository {
             statement.setString(1, record.uniqueId().toString());
             statement.setString(2, record.username());
             statement.setString(3, record.realName());
-            statement.setString(4, record.passwordHash().algorithm());
+            statement.setString(4, record.passwordHash().algorithm().name());
             statement.setString(5, record.passwordHash().salt());
             statement.setString(6, record.passwordHash().hash());
             statement.setInt(7, record.passwordHash().iterations());
@@ -157,7 +158,7 @@ public class JdbcAuthRepository implements AuthRepository {
     @Override
     public void updatePassword(UUID uniqueId, PasswordHash passwordHash) {
         executeUpdate("UPDATE pnauth_users SET algorithm = ?, salt = ?, password_hash = ?, iterations = ? WHERE uuid = ?", statement -> {
-            statement.setString(1, passwordHash.algorithm());
+            statement.setString(1, passwordHash.algorithm().name());
             statement.setString(2, passwordHash.salt());
             statement.setString(3, passwordHash.hash());
             statement.setInt(4, passwordHash.iterations());
@@ -648,7 +649,7 @@ public class JdbcAuthRepository implements AuthRepository {
                 result.getString("username"),
                 result.getString("real_name"),
                 new PasswordHash(
-                        result.getString("algorithm"),
+                        HashAlgorithm.fromStored(result.getString("algorithm")),
                         result.getString("salt"),
                         result.getString("password_hash"),
                         result.getInt("iterations")

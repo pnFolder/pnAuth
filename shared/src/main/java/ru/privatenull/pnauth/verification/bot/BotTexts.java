@@ -52,6 +52,7 @@ public class BotTexts {
     public ConfigLines unlinkInGame = ConfigLines.of("Отвязать можно только в игре: <code>{command}</code>.");
     public ConfigLines unlinkByAdmin = ConfigLines.of("Отвязать может только администрация сервера.");
     public ConfigLines myId = ConfigLines.of("Ваш ID: <code>{id}</code>");
+    public ConfigLines tooOften = ConfigLines.of("❄ <b>Слишком часто</b>\n<blockquote>Подождите несколько секунд.</blockquote>");
     public ConfigLines adminMenu = ConfigLines.of("🛠 <b>Админ-панель</b>\n<blockquote>Ваша роль: <b>{role}</b></blockquote>");
     public ConfigLines adminAskPlayer = ConfigLines.of("🔎 Напишите ник игрока.");
     public ConfigLines adminNoPlayer = ConfigLines.of("Игрока <b>{player}</b> нет.");
@@ -105,6 +106,7 @@ public class BotTexts {
         t.unlinkInGame = t.unlinkInGame.map(markup::convert);
         t.unlinkByAdmin = t.unlinkByAdmin.map(markup::convert);
         t.myId = t.myId.map(markup::convert);
+        t.tooOften = t.tooOften.map(markup::convert);
         t.adminMenu = t.adminMenu.map(markup::convert);
         t.adminAskPlayer = t.adminAskPlayer.map(markup::convert);
         t.adminNoPlayer = t.adminNoPlayer.map(markup::convert);
@@ -171,6 +173,7 @@ public class BotTexts {
         t.menuCard = ConfigLines.of("<h3>👤 {player}</h3><table bordered striped><tr><td>📶 Status</td><td>{online}</td></tr><tr><td>🕒 Last seen</td><td><b>{last_login}</b></td></tr><tr><td>🌐 IP</td><td><code>{ip}</code></td></tr><tr><td>🛡 Confirmation</td><td><b>{confirm}</b></td></tr></table><footer>pnAuth · your account</footer>");
         t.adminPlayerCard = ConfigLines.of("<h3>👤 {player}</h3><table bordered striped><tr><td>📶 Status</td><td>{online}</td></tr><tr><td>🕒 Last seen</td><td><b>{last_login}</b></td></tr><tr><td>🌐 IP</td><td><code>{ip}</code></td></tr></table><footer>pnAuth · admin panel</footer>");
         t.myId = ConfigLines.of("Your ID: <code>{id}</code>");
+        t.tooOften = ConfigLines.of("❄ <b>Too often</b>\n<blockquote>Wait a few seconds.</blockquote>");
         t.adminMenu = ConfigLines.of("🛠 <b>Admin panel</b>\n<blockquote>Your role: <b>{role}</b></blockquote>");
         t.adminAskPlayer = ConfigLines.of("🔎 Send the player nickname.");
         t.adminNoPlayer = ConfigLines.of("There is no player <b>{player}</b>.");

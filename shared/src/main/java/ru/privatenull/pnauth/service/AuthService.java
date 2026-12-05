@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.service;
 
+import ru.privatenull.pnauth.service.premium.PremiumSelfService;
 import ru.privatenull.pnauth.config.PnAuthYamlConfig;
 import org.pnfolder.pnlibrary.api.events.bus.EventScope;
 import org.pnfolder.pnlibrary.api.events.listener.EventSubscription;
@@ -44,7 +45,6 @@ import ru.privatenull.pnauth.storage.AddonDataKeys;
 import ru.privatenull.pnauth.storage.AuthRepository;
 import ru.privatenull.pnauth.verification.DefaultVerificationService;
 import ru.privatenull.pnauth.verification.VerificationService;
-
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Collections;
@@ -73,8 +73,10 @@ import ru.privatenull.pnauth.storage.AuthRecord;
  * Части: {@link SessionService} (подключение и вход), {@link AccountService} (аккаунты и команды администратора),
  * {@link SecondFactorService} (TOTP), {@link AdmissionService} (допуск на сервер), {@link DialogPreferenceService} (диалоги).
  */
-public class AuthService implements AuthApi {
+public class AuthService implements AuthApi, PremiumSelfService {
     private final AuthState state;
+    @Override
+    public AuthState premiumState() { return state; }
     private final Authenticator authenticator;
     private final OperationGuard guard;
     private final SessionService sessions;
@@ -107,8 +109,7 @@ public class AuthService implements AuthApi {
         this.admission = new AdmissionService(state);
         this.preferences = new DialogPreferenceService(state);
         this.messenger = new DefaultClusterMessenger((channel, targetNode, attributes) ->
-                publishClusterEvent(channel, targetNode, null, attributes)
-        );
+                publishClusterEvent(channel, targetNode, null, attributes));
         this.verification = new DefaultVerificationService(
                 addonStorage(DefaultVerificationService.BINDINGS_NAMESPACE),
                 addonStorage(DefaultVerificationService.LINK_CODES_NAMESPACE),
@@ -178,8 +179,7 @@ public class AuthService implements AuthApi {
             SecurityFile settings,
             TotpService totp,
             PnAuthYamlConfig files,
-            EventScope events
-    ) {
+            EventScope events) {
         this(repository, settings, totp, files, Clock.systemUTC(), events, new DefaultAuthExtensionRegistry(), null);
     }
 
@@ -320,6 +320,10 @@ public class AuthService implements AuthApi {
         return accounts.adminChangePassword(username, newPassword);
     }
 
+    @Override
+    public CompletableFuture<AuthResult> importBcryptPassword(String username, String bcryptHash) {
+        return accounts.importBcryptPassword(username, bcryptHash);
+    }
     @Override
     public CompletableFuture<AuthResult> forceRegister(String username, String password) {
         return accounts.forceRegister(username, password);

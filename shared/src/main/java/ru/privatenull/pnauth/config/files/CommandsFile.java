@@ -10,7 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Файл {@code commands.yml}: команды игроков и ярлыки. */
+/** Файл {@code файле команды}: команды игроков и ярлыки. */
 @ConfigComment({
     "pnAuth: команды.",
     "У каждой команды:",
@@ -51,9 +51,14 @@ public class CommandsFile {
     @ConfigComment("/link: привязка к VK, Telegram, Discord.")
     public Command LINK = new Command(List.of(), 700);
 
+    @ConfigComment("/premium: вход по лицензии.")
+    public Command PREMIUM = new Command(List.of(), 3000);
+
     @ConfigComment({
         "Ярлыки: своя команда → команда pnAuth, аргументы передаются дальше.",
         "vk: link vk создаёт /vk. Ярлык с именем занятой команды пропускается.",
+        "Можно вести и на чужую команду: survival: server survival. Такой ярлык работает только после входа,",
+        "от имени игрока и с его правами. На прокси выполняются только команды прокси, на Paper — любые.",
     })
     public Map<String, String> SHORTCUTS = new LinkedHashMap<>(Map.of(
         "vk", "link vk",
@@ -63,7 +68,7 @@ public class CommandsFile {
 
     /** Основные имена команд игроков в том порядке, в каком они регистрируются. */
     public static final List<String> NAMES =
-        List.of("auth", "register", "login", "logout", "changepassword", "totp", "unregister", "status", "link");
+        List.of("auth", "register", "login", "logout", "changepassword", "totp", "unregister", "status", "link", "premium");
 
     public Command command(String name) {
         return switch (name) {
@@ -76,6 +81,7 @@ public class CommandsFile {
             case "unregister" -> UNREGISTER;
             case "status" -> STATUS;
             case "link" -> LINK;
+            case "premium" -> PREMIUM;
             default -> null;
         };
     }
@@ -124,7 +130,7 @@ public class CommandsFile {
         return file;
     }
 
-    private static String clean(String value) {
+    public static String clean(String value) {
         String text = value.trim().toLowerCase(Locale.ROOT);
         return text.startsWith("/") ? text.substring(1) : text;
     }

@@ -8,7 +8,7 @@ import ru.privatenull.pnauth.verification.bot.ChatBot;
 import ru.privatenull.pnauth.verification.bot.Markup;
 import java.time.Duration;
 
-/** Настройки бота из {@code messengers.yml → discord} вместе с текстами из {@code texts/discord.yml}. */
+/** Настройки бота из {@code messengers/common.yml → discord} вместе с текстами из {@code messengers/discord.yml}. */
 public class DiscordConfig {
     public boolean enabled = false;
     public String token = "";
@@ -19,7 +19,7 @@ public class DiscordConfig {
     public BotTexts texts = BotTexts.forLocale("ru", Markup.MARKDOWN);
     public BotButtons buttons = new BotButtons();
 
-    /** Тексты и кнопки по умолчанию для {@code texts/discord.yml}. */
+    /** Тексты и кнопки по умолчанию для {@code messengers/discord.yml}. */
     public static BotTextsFile defaultTexts(String locale) {
         return BotTextsFile.forLocale(locale, Markup.MARKDOWN, "en".equalsIgnoreCase(locale == null ? "" : locale.trim()) ? "The bot profile opens: press Message and send the code" : "Откроется профиль бота: нажмите «Написать» и отправьте код");
     }

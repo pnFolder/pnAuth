@@ -73,9 +73,7 @@ public final class PacketEventsBootstrap {
         Path temporary = Files.createTempFile(target.getParent(), ".pnauth-packetevents-", ".download");
         try {
             URI downloadUri = validateDownloadUri(settings.url(), log);
-            Path networkFile = dataDirectory.resolve("network.yml");
-            HttpSettings http = HttpSettings.loadQuick(Files.isRegularFile(networkFile)
-                ? networkFile : dataDirectory.resolve("network/proxy.yml"));
+            HttpSettings http = HttpSettings.loadQuick(dataDirectory.resolve("config.yml"));
             String route = http.describeRoute(HttpSettings.DOWNLOADS);
             log.accept("Downloading PacketEvents for " + platform.configKey() + " from " + downloadUri
                 + ("напрямую".equals(route) ? "" : " (via proxy " + route + ")"));
@@ -145,7 +143,7 @@ public final class PacketEventsBootstrap {
             "# pnAuth: PacketEvents — библиотека пакетов, без неё не работают окно входа и запреты до входа.",
             "# Если её нет, pnAuth один раз скачивает её, проверяет SHA-256 и останавливает сервер.",
             "# Запустите сервер ещё раз (или поставьте автоперезапуск), чтобы PacketEvents загрузился.",
-            "# Прокси для скачивания — в network.yml (services: downloads).",
+            "# Прокси для скачивания — в config.yml → network (services: downloads).",
             "",
             "# Скачать PacketEvents, если его нет. false — поставите сами.",
             "auto-install: true",

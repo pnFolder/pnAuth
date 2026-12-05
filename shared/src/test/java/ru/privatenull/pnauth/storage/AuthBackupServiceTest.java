@@ -22,8 +22,27 @@ class AuthBackupServiceTest {
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-03T10:00:00Z"), ZoneOffset.UTC);
 
     private static AuthRecord record(String name, String ip) {
-        return new AuthRecord(UUID.randomUUID(), name.toLowerCase(), name, new PasswordHash("salt", "hash-" + name, 1000),
+        return new AuthRecord(UUID.randomUUID(), name.toLowerCase(), name, PasswordHash.pbkdf2("salt", "hash-" + name, 1000),
             1000L, 2000L, false, ip, ip, "secret-" + name, DialogPreference.AUTO);
+    }
+
+    @Test
+    void forcedRestoreReplacesAccountsAndKeepsACopyOfTheOldOnes(@TempDir Path dir) {
+        try (JdbcAuthRepository repository = new JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("a.db"), "", "")) {
+            AuthRecord steve = record("Steve", "1.1.1.1");
+            repository.create(steve);
+            AuthBackupService backups = new AuthBackupService(repository, dir.resolve("backups"), CLOCK, Runnable::run);
+            String name = backups.create("good one").join().name();
+            assertEquals("good one", backups.info(name).join().comment());
+
+            repository.updatePassword(steve.uniqueId(), PasswordHash.pbkdf2("salt", "changed", 1000));
+            assertEquals(1, backups.restore(name).join().skipped());
+            assertEquals("changed", repository.findByUsername("steve").orElseThrow().passwordHash().hash());
+
+            assertEquals(1, backups.restoreOver(name).join().accounts());
+            assertEquals("hash-Steve", repository.findByUsername("steve").orElseThrow().passwordHash().hash());
+            assertEquals(2, backups.list().join().size(), "the state before replacing is saved");
+        }
     }
 
     @Test
@@ -44,7 +63,7 @@ class AuthBackupServiceTest {
             repository.clearRecoveryCodes(steve.uniqueId());
             repository.deleteAddonData("pnauth-tg-chat", steve.uniqueId().toString(), "account");
             repository.deleteByUniqueId(steve.uniqueId());
-            repository.updatePassword(alex.uniqueId(), new PasswordHash("salt", "fresh", 1000));
+            repository.updatePassword(alex.uniqueId(), PasswordHash.pbkdf2("salt", "fresh", 1000));
 
             AuthBackupService.Restored restored = backups.restoreNow(backup.name());
             assertEquals(1, restored.accounts());

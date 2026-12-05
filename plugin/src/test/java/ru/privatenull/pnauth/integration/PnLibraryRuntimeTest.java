@@ -35,8 +35,8 @@ class PnLibraryRuntimeTest {
     void diagnosticsCoverEverySettingsAndTextFilePaperOnlyOnPaper() {
         List<String> proxy = PnLibraryRuntime.diagnosticFiles("Velocity");
         List<String> paper = PnLibraryRuntime.diagnosticFiles("Paper");
-        assertTrue(proxy.contains("config.yml") && proxy.contains("network.yml") && proxy.contains("limbo.yml"), proxy.toString());
-        assertTrue(proxy.contains("texts/login.yml") && proxy.contains("texts/admin.yml") && proxy.contains("texts/telegram.yml"), proxy.toString());
+        assertTrue(proxy.contains("config.yml") && proxy.contains("login/password.yml") && proxy.contains("admin.yml"), proxy.toString());
+        assertTrue(proxy.contains("login/screen.yml") && proxy.contains("protection/captcha.yml") && proxy.contains("messengers/telegram.yml"), proxy.toString());
         assertFalse(proxy.contains("paper.yml"), proxy.toString());
         assertTrue(paper.contains("paper.yml"), paper.toString());
         assertEquals(proxy.size() + 1, paper.size());

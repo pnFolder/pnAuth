@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.service.account;
 
+import ru.privatenull.pnauth.service.premium.PremiumTrial;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.api.AuthStatus;
 import ru.privatenull.pnauth.event.PasswordChangedEvent;
@@ -238,6 +239,29 @@ public class AccountService {
         });
     }
 
+    public CompletableFuture<AuthResult> importBcryptPassword(String username, String bcryptHash) {
+        return guard.guarded(guard.adminContext(AuthOperation.ADMIN_CHANGE_PASSWORD, username), () -> {
+            if (state.centralAccountAuthority != null) {
+                return AuthResult.OPERATION_DENIED;
+            }
+            AuthRecord record = findByName(username);
+            if (record == null) {
+                return AuthResult.PLAYER_NOT_FOUND;
+            }
+            PasswordHash passwordHash;
+            try {
+                passwordHash = PasswordHash.fromBcrypt(bcryptHash);
+            } catch (IllegalArgumentException notBcrypt) {
+                return AuthResult.INVALID_PASSWORD_FORMAT;
+            }
+            state.repository.updatePassword(record.uniqueId(), passwordHash);
+            state.repository.updateLastIp(record.uniqueId(), null);
+            updateOnlineRecord(record.withPasswordHash(passwordHash).withLastIp(null));
+            state.events.callEvent(new PasswordChangedEvent(record.uniqueId(), record.realName(), true));
+            return AuthResult.SUCCESS;
+        });
+    }
+
     public CompletableFuture<AuthResult> forceRegister(String username, String password) {
         return guard.guarded(guard.adminContext(AuthOperation.ADMIN_FORCE_REGISTER, username), () -> {
             CentralAccountAuthority authority = state.centralAccountAuthority;
@@ -336,6 +360,9 @@ public class AccountService {
                 CredentialDecision decision = Credentials.await(authority.togglePremium(username));
                 AuthResult result = Credentials.toAuthResult(decision.status());
                 if (result == AuthResult.SUCCESS) {
+                    if (session != null && session.record() != null) {
+                        updateOnlineRecord(session.record().withPremium(decision.premium()));
+                    }
                     state.events.callEvent(new PremiumStateChangedEvent(uniqueId, username, decision.premium()));
                 }
                 return result;
@@ -389,6 +416,7 @@ public class AccountService {
     private AuthResult togglePremiumLocal(AuthRecord record) {
         boolean premium = !record.premium();
         state.repository.updatePremium(record.uniqueId(), premium);
+        PremiumTrial.clear(state.repository, record.username());
         updateOnlineRecord(record.withPremium(premium));
         state.events.callEvent(new PremiumStateChangedEvent(record.uniqueId(), record.realName(), premium));
         return AuthResult.SUCCESS;

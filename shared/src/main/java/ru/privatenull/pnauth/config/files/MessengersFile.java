@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.config.files;
 
+import java.util.Collection;
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
 import org.pnfolder.pnlibrary.api.config.ConfigSecret;
 
@@ -7,12 +8,12 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 
-/** Файл {@code messengers.yml}: привязка аккаунта к Telegram, VK и Discord и боты. */
+/** Файл {@code messengers/common.yml}: привязка аккаунта к Telegram, VK и Discord и боты. */
 @ConfigComment({
     "pnAuth: привязка к мессенджерам и боты.",
     "Игрок пишет /link и привязывает аккаунт; дальше вход подтверждается в боте.",
-    "На сети из нескольких прокси включайте ботов только на одном. Тексты ботов — в texts/telegram.yml, vk.yml, discord.yml.",
-    "Связано: прокси для Telegram и Discord — network.yml → proxy; экран ожидания — config.yml → interface.waiting.",
+    "На сети из нескольких прокси включайте ботов только на одном. Тексты ботов — в messengers/telegram.yml, vk.yml, discord.yml.",
+    "Связано: прокси для Telegram и Discord — config.yml → network.proxy; экран ожидания — config.yml → interface.waiting.",
     "Изменили файл — выполните /auth reload.",
     "Время: 30s, 5m, 2h, 7d; ещё ms, w (недели), mo (месяцы), y (годы). Можно складывать: 1h30m.",
 })
@@ -56,6 +57,20 @@ public class MessengersFile {
     @ConfigComment("Защита, которой игрок управляет из бота.")
     public Protection PROTECTION = new Protection();
 
+    @ConfigComment("Защита ботов от слишком частых сообщений и нажатий из одного чата.")
+    public Flood FLOOD = new Flood();
+
+    public static class Flood {
+        @ConfigComment("Включить ограничение.")
+        public boolean ENABLED = true;
+
+        @ConfigComment("Сколько сообщений и нажатий принимается за окно. Остальные пропускаются.")
+        public int ACTIONS = 20;
+
+        @ConfigComment("Длина окна.")
+        public Duration WINDOW = Duration.ofSeconds(10);
+    }
+
     public static class Protection {
         @ConfigComment("Кнопка «Заморозить»: никто не войдёт в аккаунт, даже с паролем, пока владелец не разморозит.")
         public boolean FREEZE = true;
@@ -89,10 +104,13 @@ public class MessengersFile {
         public Duration REMIND_AFTER = Duration.ofSeconds(3);
 
         @ConfigComment({
-            "Серверы, куда пускают только с привязкой. Не пишите сюда серверы из servers.yml,",
+            "Серверы, куда пускают только с привязкой. Не пишите сюда серверы из config.yml → servers,",
             "только те, куда игроков отправляют другие плагины.",
         })
         public List<String> REQUIRED_ON_SERVERS = List.of();
+
+        @ConfigComment("Какие привязки пускают туда: [telegram, vk, discord]. Пусто — любая.")
+        public List<String> REQUIRED_METHODS = List.of();
 
         @ConfigComment("Право пускать туда без привязки. Пусто — такого права нет.")
         public String BYPASS_PERMISSION = "pnauth.bypass.require-link";
@@ -133,6 +151,12 @@ public class MessengersFile {
 
         public String bypassPermission() {
             return BYPASS_PERMISSION == null ? "" : BYPASS_PERMISSION.trim();
+        }
+
+        /** Подходит ли хоть одна из привязок игрока для защищённых серверов. */
+        public boolean allowsMethods(Collection<String> linked) {
+            return REQUIRED_METHODS == null || REQUIRED_METHODS.isEmpty() ? !linked.isEmpty()
+                : REQUIRED_METHODS.stream().anyMatch(method -> linked.stream().anyMatch(method.trim()::equalsIgnoreCase));
         }
 
         public boolean requiresLink(String server) {

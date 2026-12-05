@@ -1,6 +1,8 @@
 package ru.privatenull.pnauth.config;
 
-import ru.privatenull.pnauth.config.texts.MessageLayout;
+import java.util.LinkedHashMap;
+import org.yaml.snakeyaml.DumperOptions;
+import org.yaml.snakeyaml.Yaml;
 import ru.privatenull.pnauth.config.files.NetworkFile;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import ru.privatenull.pnauth.config.yaml.SafeYaml;
@@ -12,14 +14,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Режим HUB: настройки и тексты берутся из Hub. Локально остаются только {@code network.yml} (как подключиться)
- * и {@code database.yml}. Полученные файлы лежат на диске: Hub недоступен — прокси работает на последней копии.
+ * Режим HUB: настройки и тексты берутся из Hub. Локально остаются только {@code config.yml → network} (как подключиться)
+ * и {@code config.yml → database}. Полученные файлы лежат на диске: Hub недоступен — прокси работает на последней копии.
  */
 public final class HubConfigSync {
     private static volatile Duration interval = Duration.ofSeconds(30);
@@ -31,13 +32,10 @@ public final class HubConfigSync {
 
     /** Файлы, общие для всех прокси; ничего другого Hub записать на прокси не может. */
     public static List<String> sharedFiles() {
-        List<String> files = new ArrayList<>(List.of(ConfigLayout.MAIN, ConfigLayout.SERVERS, ConfigLayout.COMMANDS,
-            ConfigLayout.SECURITY, ConfigLayout.METHODS, ConfigLayout.MESSENGERS, ConfigLayout.LIMBO));
-        MessageLayout.FILES.forEach(text -> files.add(text.path()));
-        return files;
+        return ConfigLayout.FILES.stream().filter(file -> !file.paperOnly()).map(ConfigLayout.File::path).toList();
     }
 
-    /** {@code network.yml → cluster.hub.check-every}; ноль — не проверять. */
+    /** {@code config.yml → network.cluster.hub.check-every}; ноль — не проверять. */
     public static void interval(Duration value) {
         interval = value == null || value.isNegative() ? Duration.ZERO : value;
     }
@@ -97,6 +95,9 @@ public final class HubConfigSync {
                 continue;
             }
             Path target = folder.resolve(path);
+            if (path.equals(ConfigLayout.MAIN)) {
+                content = keepLocal(target, content);
+            }
             if (Files.isRegularFile(target)) {
                 if (Files.readString(target).equals(content)) {
                     continue;
@@ -117,11 +118,35 @@ public final class HubConfigSync {
         return changed;
     }
 
+    /** Разделы config.yml, которые у каждого прокси свои: Hub их не получает и не заменяет. */
+    public static final List<String> LOCAL_SECTIONS = List.of("database", "network");
+
+    private static String keepLocal(Path target, String incoming) throws IOException {
+        Map<Object, Object> result = new LinkedHashMap<>();
+        if (SafeYaml.create().load(incoming) instanceof Map<?, ?> remote) {
+            result.putAll(remote);
+        }
+        LOCAL_SECTIONS.forEach(result::remove);
+        if (Files.isRegularFile(target) && SafeYaml.create().load(Files.readString(target)) instanceof Map<?, ?> own) {
+            LOCAL_SECTIONS.forEach(section -> {
+                if (own.get(section) != null) {
+                    result.put(section, own.get(section));
+                }
+            });
+        }
+        DumperOptions options = new DumperOptions();
+        options.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
+        options.setAllowUnicode(true);
+        return "# Получено из pnAuth Hub. Локальные здесь только разделы database и network.\n"
+            + new Yaml(options).dump(result);
+    }
+
     private static NetworkFile.HubAddress connection(Path folder) {
         try {
-            Path network = folder.resolve(ConfigLayout.NETWORK);
+            Path network = folder.resolve(ConfigLayout.MAIN);
             if (!Files.isRegularFile(network)
-                || !(SafeYaml.create().load(Files.readString(network)) instanceof Map<?, ?> root)
+                || !(SafeYaml.create().load(Files.readString(network)) instanceof Map<?, ?> main)
+                || !(main.get("network") instanceof Map<?, ?> root)
                 || !(root.get("cluster") instanceof Map<?, ?> cluster)
                 || !"HUB".equalsIgnoreCase(String.valueOf(cluster.get("mode")).trim())
                 || !(cluster.get("hub") instanceof Map<?, ?> hub)) {
@@ -133,7 +158,7 @@ public final class HubConfigSync {
             settings.check();
             return settings;
         } catch (IOException | RuntimeException broken) {
-            // Ошибку в network.yml покажет обычная загрузка.
+            // Ошибку в config.yml → network покажет обычная загрузка.
             return null;
         }
     }

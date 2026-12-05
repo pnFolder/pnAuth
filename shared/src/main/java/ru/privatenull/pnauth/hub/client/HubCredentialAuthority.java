@@ -122,6 +122,12 @@ public class HubCredentialAuthority implements
     }
 
     @Override
+    public CompletionStage<Boolean> premiumTrial(String username, long seconds) {
+        // Старый Hub не знает этого адреса: тогда self-service не включается.
+        return client.premiumTrial(username, seconds).thenApply(value -> value.premium).exceptionally(ignored -> false);
+    }
+
+    @Override
     public CompletionStage<Boolean> isPremium(String username) {
         return client.premium(username).thenApply(value -> value.premium).exceptionally(ignored -> false);
     }

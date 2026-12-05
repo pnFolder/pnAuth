@@ -18,8 +18,8 @@ class LoginStepsFilesTest extends ConfigTestSupport {
     @Test
     void textsComeFromFiles(@TempDir Path dir) throws Exception {
         AuthConfig loaded = configuration(dir.resolve("config.yml")).load();
-        assertTrue(Files.readString(dir.resolve("config.yml")).contains("repeat-every: 8s"));
-        String file = Files.readString(dir.resolve("texts/login.yml"));
+        assertTrue(Files.readString(dir.resolve("login/screen.yml")).contains("repeat-every: 8s"));
+        String file = Files.readString(dir.resolve("login/screen.yml"));
         assertTrue(file.contains("steps:") && file.contains("short:") && file.contains("time-hurry:"), file);
 
         AuthMessages messages = AuthMessagesYamlConfig.compose("ru", loaded.texts(), MessageFormat.MINI_MESSAGE);

@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/** Файл {@code figures.yml}: фигуры из блоков рядом с карточками в чате. */
+/** Файл {@code login/screen.yml}: фигуры из блоков рядом с карточками в чате. */
 @ConfigComment({
     "pnAuth: фигуры из блоков рядом с карточками входа. Можно править, выключать и добавлять свои.",
     "Какую показывать: config.yml → interface.steps.figure (random, player, daily, season, id или список id).",
@@ -90,7 +90,7 @@ public class FiguresFile {
         });
         if (checked.values().stream().noneMatch(figure -> figure.ENABLED)) {
             throw new IllegalArgumentException(
-                "figures.yml: все фигуры выключены. Чтобы убрать рисунок, поставьте config.yml → interface.ghast.enabled: false");
+                "login/screen.yml: все фигуры выключены. Чтобы убрать рисунок, поставьте config.yml → interface.ghast.enabled: false");
         }
         FIGURES = checked;
     }
@@ -115,7 +115,7 @@ public class FiguresFile {
     }
 
     private static IllegalArgumentException broken(String id, String reason) {
-        return new IllegalArgumentException("figures.yml → figures." + id + ": " + reason);
+        return new IllegalArgumentException("login/screen.yml → figures." + id + ": " + reason);
     }
 
     private static Map<String, Figure> defaults() {

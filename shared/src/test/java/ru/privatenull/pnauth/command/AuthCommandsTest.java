@@ -81,7 +81,7 @@ class AuthCommandsTest {
                 AuthMessages.load("en"),
                 () -> "reloaded"
         );
-        assertEquals(9, definitions.size());
+        assertEquals(10, definitions.size());
         assertEquals(Set.of("pnauth"), singleCommand(definitions, "auth").getAliases());
         assertEquals(Set.of("reg"), singleCommand(definitions, "register").getAliases());
         Map<String, CommandNode> nodes = new LinkedHashMap<>();
@@ -127,9 +127,9 @@ class AuthCommandsTest {
         AuthMessages messages = AuthMessages.load("en");
         AuthCommandService service = new AuthCommandService(api, messages);
         try (JdbcAuthRepository repository = new JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("a.db"), "", "")) {
-            repository.create(new AuthRecord(UUID.randomUUID(), "steve", "Steve", new PasswordHash("s", "h", 1),
+            repository.create(new AuthRecord(UUID.randomUUID(), "steve", "Steve", PasswordHash.pbkdf2("s", "h", 1),
                     1000L, null, false, "1.1.1.1", "1.1.1.1", null, DialogPreference.AUTO));
-            repository.create(new AuthRecord(UUID.randomUUID(), "alex", "Alex", new PasswordHash("s", "h", 1),
+            repository.create(new AuthRecord(UUID.randomUUID(), "alex", "Alex", PasswordHash.pbkdf2("s", "h", 1),
                     1000L, null, false, "2.2.2.2", "1.1.1.1", null, DialogPreference.AUTO));
             service.admin(repository, new AuthBackupService(repository, dir.resolve("backups"), null, Runnable::run),
                     Runnable::run);
@@ -168,11 +168,11 @@ class AuthCommandsTest {
         assertEquals(List.of(messages.text("no-permission")), run(service, permission -> false, "config"));
         List<String> lines = run(service, permission -> true, "config");
         String all = String.join(" | ", lines);
-        assertTrue(all.contains("config.yml") && all.contains("texts/login.yml") && all.contains("texts/discord.yml") && all.contains("limbo.yml"), all);
+        assertTrue(all.contains("config.yml") && all.contains("login/screen.yml") && all.contains("messengers/discord.yml") && all.contains("admin.yml"), all);
         assertTrue(!all.contains("paper.yml"), "paper.yml не показывается, пока его нет");
         assertEquals(messages.text("admin.files.line", Map.of("file", "config.yml",
                 "description", ConfigLayout.FILES.get(0).description())), lines.get(1));
-        assertTrue(lines.get(2).equals(messages.text("admin.files.missing", Map.of("file", "database.yml",
+        assertTrue(lines.get(2).equals(messages.text("admin.files.missing", Map.of("file", "login/password.yml",
                 "description", ConfigLayout.FILES.get(1).description()))), lines.get(2));
 
         Files.writeString(dir.resolve("paper.yml"), "");
@@ -221,7 +221,7 @@ class AuthCommandsTest {
 
         List<String> names = service.definitions().stream().map(CommandDefinition::getName).toList();
         assertTrue(names.contains("bye") && names.contains("register") && !names.contains("status"), names.toString());
-        assertTrue(!names.contains("web"), "shortcuts only lead to pnAuth commands");
+        assertTrue(names.contains("web"), "a shortcut may lead to a foreign command");
         assertEquals(Set.of("leave"), Set.copyOf(singleCommand(service.definitions(), "logout").getAliases()));
         assertEquals(1, names.stream().filter("login"::equals).count(), "a shortcut never hides a command");
 

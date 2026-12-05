@@ -9,11 +9,11 @@ import org.pnfolder.pnlibrary.api.config.ConfigSecret;
 
 import java.time.Duration;
 
-/** Файл {@code database.yml}: где хранятся аккаунты и как делаются копии. */
+/** Файл {@code config.yml → database}: где хранятся аккаунты и как делаются копии. */
 @ConfigComment({
     "pnAuth: база аккаунтов.",
     "Один сервер — SQLITE, ничего настраивать не нужно. Сеть серверов — MYSQL, MARIADB или POSTGRESQL.",
-    "Связано: несколько прокси на одной базе — network.yml → cluster.",
+    "Связано: несколько прокси на одной базе — config.yml → network.cluster.",
     "Изменили файл — выполните /auth reload.",
     "Время: 30s, 5m, 2h, 7d; ещё ms, w (недели), mo (месяцы), y (годы). Можно складывать: 1h30m.",
 })
@@ -63,7 +63,7 @@ public class DatabaseFile {
                 || port > 65_535) {
                 throw new IOException(
                     "Некорректные параметры подключения к базе данных " + type.toLowerCase(Locale.ROOT) + ". "
-                        + "Проверьте host, port и database в database.yml → connection."
+                        + "Проверьте host, port и database в config.yml → database.connection."
                 );
             }
             String scheme;
@@ -81,7 +81,7 @@ public class DatabaseFile {
                 ZoneId.of(timezone);
             } catch (RuntimeException exception) {
                 throw new IOException(
-                    "Неизвестный часовой пояс базы database.yml → connection.timezone: '" + timezone + "'. "
+                    "Неизвестный часовой пояс базы config.yml → database.connection.timezone: '" + timezone + "'. "
                         + "Укажите корректный идентификатор зоны (например, UTC или Europe/Moscow).",
                     exception
                 );

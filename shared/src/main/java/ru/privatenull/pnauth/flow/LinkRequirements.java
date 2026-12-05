@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.flow;
 
+import ru.privatenull.pnauth.verification.VerificationBinding;
+import java.util.Set;
 import ru.privatenull.pnauth.config.Config;
 import org.pnfolder.pnlibrary.api.audience.AudienceExtensions;
 import org.pnfolder.pnlibrary.api.events.bus.EventScope;
@@ -23,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Привязки к мессенджерам после входа: помнит, есть ли у игрока привязка, напоминает привязаться
- * и не пускает без привязки на серверы из {@code messengers.yml → link}.
+ * и не пускает без привязки на серверы из {@code messengers/common.yml → link}.
  */
 public final class LinkRequirements implements AutoCloseable {
     private final NetworkProxy proxy;
@@ -33,6 +35,8 @@ public final class LinkRequirements implements AutoCloseable {
     private final ScheduledExecutorService scheduler;
     /** Есть ли у игрока в сети хоть одна привязка. */
     private final Map<UUID, Boolean> linked = new ConcurrentHashMap<>();
+    /** Какие именно мессенджеры привязаны. */
+    private final Map<UUID, Set<String>> methods = new ConcurrentHashMap<>();
     private final List<EventSubscription> subscriptions;
 
     public LinkRequirements(
@@ -50,7 +54,10 @@ public final class LinkRequirements implements AutoCloseable {
         this.scheduler = scheduler;
         this.subscriptions = List.of(
             events.subscribe(UserAuthenticatedEvent.class, event -> authenticated(event.uniqueId())),
-            events.subscribe(VerificationBoundEvent.class, event -> linked.put(event.binding().uniqueId(), true)),
+            events.subscribe(VerificationBoundEvent.class, event -> {
+                methods.computeIfAbsent(event.binding().uniqueId(), id -> ConcurrentHashMap.newKeySet()).add(event.binding().providerId());
+                linked.put(event.binding().uniqueId(), true);
+            }),
             events.subscribe(VerificationUnboundEvent.class, event -> refresh(event.previousBinding().uniqueId())),
             events.subscribe(UserQuitEvent.class, event -> linked.remove(event.uniqueId()))
         );
@@ -63,7 +70,7 @@ public final class LinkRequirements implements AutoCloseable {
         }
         // Привязать или отвязать могли в Hub: события сюда не приходят, поэтому перечитываем.
         refresh(uniqueId);
-        if (Boolean.TRUE.equals(linked.get(uniqueId))) {
+        if (Config.MESSENGERS.LINK.allowsMethods(methods.getOrDefault(uniqueId, Set.of()))) {
             return true;
         }
         if (!Config.MESSENGERS.LINK.bypassPermission().isEmpty() && proxy != null) {
@@ -81,6 +88,7 @@ public final class LinkRequirements implements AutoCloseable {
     private void authenticated(UUID uniqueId) {
         verification.bindings(uniqueId).thenAccept(bindings -> {
             boolean has = !bindings.isEmpty();
+            methods.put(uniqueId, providers(bindings));
             linked.put(uniqueId, has);
             if (!has && Config.MESSENGERS.LINK.REMIND && botsRunning && scheduler != null) {
                 scheduler.schedule(() -> remind(uniqueId), Config.MESSENGERS.LINK.REMIND_AFTER.toMillis(), TimeUnit.MILLISECONDS);
@@ -90,8 +98,17 @@ public final class LinkRequirements implements AutoCloseable {
 
     private void refresh(UUID uniqueId) {
         if (linked.containsKey(uniqueId)) {
-            verification.bindings(uniqueId).thenAccept(bindings -> linked.computeIfPresent(uniqueId, (id, old) -> !bindings.isEmpty()));
+            verification.bindings(uniqueId).thenAccept(bindings -> {
+                methods.put(uniqueId, providers(bindings));
+                linked.computeIfPresent(uniqueId, (id, old) -> !bindings.isEmpty());
+            });
         }
+    }
+
+    private static Set<String> providers(List<VerificationBinding> bindings) {
+        Set<String> result = ConcurrentHashMap.newKeySet();
+        bindings.forEach(binding -> result.add(binding.providerId()));
+        return result;
     }
 
     private void remind(UUID uniqueId) {
@@ -109,5 +126,6 @@ public final class LinkRequirements implements AutoCloseable {
     public void close() {
         subscriptions.forEach(EventSubscription::close);
         linked.clear();
+        methods.clear();
     }
 }

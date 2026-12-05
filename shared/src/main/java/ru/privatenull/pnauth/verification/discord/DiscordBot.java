@@ -330,7 +330,7 @@ public final class DiscordBot extends ChatBot {
             if (statusCode == 4004 || statusCode == 4013 || statusCode == 4014) {
                 connected = false;
                 logger.error("Discord отклонил бота (" + statusCode + " " + reason + "). "
-                    + (statusCode == 4004 ? "Проверьте token в messengers.yml → discord." : "Проверьте права бота."));
+                    + (statusCode == 4004 ? "Проверьте token в messengers/common.yml → discord." : "Проверьте права бота."));
                 return null;
             }
             reconnect(current, statusCode + " " + reason);

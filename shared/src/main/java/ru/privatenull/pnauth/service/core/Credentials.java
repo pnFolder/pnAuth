@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.service.core;
 
+import ru.privatenull.pnauth.security.password.HashAlgorithm;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.api.DialogPreference;
 import ru.privatenull.pnauth.security.authority.CredentialDecision;
@@ -13,7 +14,7 @@ import java.util.concurrent.CompletionStage;
 
 public final class Credentials {
     public static final String REMOTE_MARKER = "REMOTE";
-    public static final PasswordHash REMOTE_PASSWORD = new PasswordHash(REMOTE_MARKER, "", "", 0);
+    public static final PasswordHash REMOTE_PASSWORD = PasswordHash.imported(HashAlgorithm.REMOTE, "");
 
     private Credentials() {
     }

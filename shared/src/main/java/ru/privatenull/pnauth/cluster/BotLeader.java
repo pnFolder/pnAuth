@@ -26,7 +26,7 @@ public final class BotLeader implements AutoCloseable {
     private static volatile Duration configuredLease = Duration.ofSeconds(15);
     private static volatile String configuredNode = "";
 
-    /** {@code network.yml → cluster.bot-lease / bot-node}. */
+    /** {@code config.yml → network.cluster.bot-lease / bot-node}. */
     public static void configure(Duration lease, String node) {
         configuredLease = lease == null ? Duration.ofSeconds(15) : lease;
         configuredNode = node == null ? "" : node.trim();

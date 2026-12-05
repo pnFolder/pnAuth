@@ -1,5 +1,8 @@
 package ru.privatenull.pnauth.velocity.listener;
 
+import java.nio.charset.StandardCharsets;
+import com.velocitypowered.api.event.player.GameProfileRequestEvent;
+import ru.privatenull.pnauth.flow.FirstShow;
 import ru.privatenull.pnauth.config.Config;
 import com.velocitypowered.api.event.EventTask;
 import com.velocitypowered.api.event.Subscribe;
@@ -90,6 +93,19 @@ public class VelocityAuthListener implements AutoCloseable {
         }
     }
 
+    /**
+     * Лицензионному игроку на пиратском прокси оставляет прежний UUID (login/premium.yml → keep-uuid):
+     * иначе после /premium у него «пропали» бы вещи и права. Скин остаётся лицензионный.
+     */
+    @Subscribe
+    public void onProfile(GameProfileRequestEvent event) {
+        // Лицензионную проверку на самом прокси включил его владелец: там UUID и так всегда от Mojang.
+        if (event.isOnlineMode() && !proxy.getConfiguration().isOnlineMode() && Config.METHODS.PREMIUM.KEEP_UUID) {
+            UUID offline = UUID.nameUUIDFromBytes(("OfflinePlayer:" + event.getUsername()).getBytes(StandardCharsets.UTF_8));
+            event.setGameProfile(event.getGameProfile().withId(offline));
+        }
+    }
+
     @Subscribe
     public EventTask onPreLogin(PreLoginEvent event) {
         int onlineFromIp = onlineIps.count(event.getConnection().getRemoteAddress());
@@ -120,8 +136,13 @@ public class VelocityAuthListener implements AutoCloseable {
             return;
         }
         int protocol = player.getProtocolVersion().getProtocol();
-        deadlines.start(playerId, protocol);
-        showAuthPrompt(player, playerId, protocol);
+        FirstShow.run(() -> {
+            // За время задержки игрок мог выйти или уже уйти с сервера входа.
+            if (player.isActive() && flow.isAuthServer(currentServerName(player))) {
+                deadlines.start(playerId, protocol);
+                showAuthPrompt(player, playerId, protocol);
+            }
+        });
     }
 
     private void showAuthPrompt(Player player, UUID playerId, int protocol) {

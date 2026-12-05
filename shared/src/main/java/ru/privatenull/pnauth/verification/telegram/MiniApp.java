@@ -28,7 +28,7 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * Мини-приложение Telegram: одна страница и один адрес {@code /api}. Само HTTPS не делает: перед ним ставят
- * обратный прокси или туннель, а адрес пишут в {@code messengers.yml → telegram-mini-app.public-url}.
+ * обратный прокси или туннель, а адрес пишут в {@code messengers/common.yml → telegram-mini-app.public-url}.
  *
  * <p>Кто открыл страницу, берётся только из {@code initData}, подписанной Telegram ключом бота; всё, что игрок
  * может, проверяет сам бот.

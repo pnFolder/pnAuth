@@ -357,23 +357,7 @@ class HttpSettingsTest {
     }
 
     @Test
-    void loadsAndValidatesNetworkYmlAndMigratesLegacySchema(@TempDir Path dir) throws Exception {
-        // 1. Старый формат (proxy-for + service-proxies) автоматически переводится в services
-        Files.createDirectories(dir.resolve("network"));
-        Files.writeString(dir.resolve("network/proxy.yml"), """
-            proxy: 'socks5://user:pass@1.2.3.4:1080'
-            proxy-for:
-              - telegram
-              - vk
-              - discord
-              - leak-check
-              - hub
-            service-proxies:
-              telegram: 'http://5.6.7.8:3128'
-              vk: none
-            connect-timeout-seconds: 15
-            """);
-
+    void loadsAndValidatesProxyFromConfigYml(@TempDir Path dir) throws Exception {
         YamlConfigurations service = new YamlConfigurations(new PlatformOwnership() {
             @Override
             public Path ownerDataFolder(Object owner) {
@@ -391,33 +375,21 @@ class HttpSettingsTest {
                 dir.resolve("config.yml"),
                 (PnLogger) null
             );
-            AuthConfig loaded = config.load();
-            assertEquals(HttpSettings.ProxyType.SOCKS5, loaded.http().proxy().orElseThrow().type());
-            assertEquals("1.2.3.4", loaded.http().proxy().orElseThrow().host());
-            assertEquals("5.6.7.8", loaded.http().proxyFor(HttpSettings.TELEGRAM).orElseThrow().host());
-            assertTrue(loaded.http().proxyFor(HttpSettings.VK).isEmpty());
-            assertEquals("1.2.3.4", loaded.http().proxyFor(HttpSettings.HUB).orElseThrow().host());
-            assertEquals(Duration.ofSeconds(15), loaded.http().connectTimeout());
+            config.load();
 
-            String migratedYaml = Files.readString(dir.resolve("network.yml"));
-            assertTrue(migratedYaml.contains("services:"), migratedYaml);
-            assertTrue(migratedYaml.contains("timeout: 15s"), migratedYaml);
-            assertFalse(migratedYaml.contains("proxy-for:"));
-            assertFalse(migratedYaml.contains("service-proxies:"));
-            assertFalse(Files.exists(dir.resolve("network")));
-
-            // 2. Понятный формат services с булевыми true / false без кавычек и персональным прокси
-            Files.writeString(dir.resolve("network.yml"), """
-                proxy:
-                  address: '1.2.3.4:1080:main:pw'
-                  services:
-                    telegram: 'socks5://5.6.7.8:1080:tg:tgpass'
-                    discord: true
-                    vk: false
-                    leak-check: true
-                    hub: false
-                    downloads: true
-                  timeout: 12s
+            // 1. Понятный формат services с булевыми true / false без кавычек и персональным прокси
+            Files.writeString(dir.resolve("config.yml"), """
+                network:
+                  proxy:
+                    address: '1.2.3.4:1080:main:pw'
+                    services:
+                      telegram: 'socks5://5.6.7.8:1080:tg:tgpass'
+                      discord: true
+                      vk: false
+                      leak-check: true
+                      hub: false
+                      downloads: true
+                    timeout: 12s
                 """);
             AuthConfig reloaded = config.reload();
             assertEquals(HttpSettings.ProxyType.SOCKS5, reloaded.http().proxyFor(HttpSettings.TELEGRAM).orElseThrow().type());
@@ -426,22 +398,24 @@ class HttpSettingsTest {
             assertTrue(reloaded.http().proxyFor(HttpSettings.VK).isEmpty());
             assertTrue(reloaded.http().proxyFor(HttpSettings.HUB).isEmpty());
             assertEquals(Duration.ofSeconds(12), reloaded.http().connectTimeout());
-            assertEquals("5.6.7.8", HttpSettings.loadQuick(dir.resolve("network.yml")).proxyFor(HttpSettings.TELEGRAM)
+            assertEquals("5.6.7.8", HttpSettings.loadQuick(dir.resolve("config.yml")).proxyFor(HttpSettings.TELEGRAM)
                 .orElseThrow().host());
 
-            // 3. Ошибки в services и timeout отклоняются при reload
-            Files.writeString(dir.resolve("network.yml"), """
-                proxy:
-                  services:
-                    telegram: 'socks4://user:password@1.2.3.4:1080'
+            // 2. Ошибки в services и timeout отклоняются при reload
+            Files.writeString(dir.resolve("config.yml"), """
+                network:
+                  proxy:
+                    services:
+                      telegram: 'socks4://user:password@1.2.3.4:1080'
                 """);
             assertThrows(IOException.class, config::reload);
 
-            Files.writeString(dir.resolve("network.yml"), """
-                proxy:
-                  services:
-                    telegram: auto
-                  timeout: 0s
+            Files.writeString(dir.resolve("config.yml"), """
+                network:
+                  proxy:
+                    services:
+                      telegram: auto
+                    timeout: 0s
                 """);
             assertThrows(IOException.class, config::reload);
         } finally {

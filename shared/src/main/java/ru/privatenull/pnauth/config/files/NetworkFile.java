@@ -11,10 +11,10 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Файл {@code network.yml}: исходящий прокси и сеть из нескольких прокси. */
+/** Файл {@code config.yml → network}: исходящий прокси и сеть из нескольких прокси. */
 @ConfigComment({
     "pnAuth: сеть — исходящий прокси для ботов и сервисов, сеть из нескольких прокси.",
-    "Связано: общая база для нескольких прокси — database.yml; боты — messengers.yml.",
+    "Связано: общая база для нескольких прокси — config.yml → database; боты — messengers/common.yml.",
     "Изменили файл — выполните /auth reload.",
     "Время: 30s, 5m, 2h, 7d; ещё ms, w (недели), mo (месяцы), y (годы). Можно складывать: 1h30m.",
 })
@@ -115,7 +115,7 @@ public class NetworkFile {
                 return ClusterMode.valueOf(MODE.trim().toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException error) {
                 throw new IllegalArgumentException(
-                    "network.yml → cluster.mode: неизвестный режим '" + MODE + "'. Можно: STANDALONE, SHARED_DATABASE, REDIS, HUB.", error);
+                    "config.yml → network.cluster.mode: неизвестный режим '" + MODE + "'. Можно: STANDALONE, SHARED_DATABASE, REDIS, HUB.", error);
             }
         }
 
@@ -184,7 +184,7 @@ public class NetworkFile {
         public HubAddress address() {
             long timeout = TIMEOUT == null ? 0 : TIMEOUT.toMillis();
             if (timeout < 0) {
-                throw new IllegalArgumentException("network.yml → cluster.hub.timeout не может быть отрицательным");
+                throw new IllegalArgumentException("config.yml → network.cluster.hub.timeout не может быть отрицательным");
             }
             return new HubAddress(URL == null ? "" : URL.replaceAll("/+$", ""), CLIENT_ID.trim(),
                 SecretResolver.resolve(CLIENT_SECRET), (int) Math.min(Integer.MAX_VALUE, timeout));

@@ -27,7 +27,7 @@ import static ru.privatenull.pnauth.event.AuthEvents.authEvents;
 
 class MultiAccountAlertsTest {
     private static AuthRecord record(String name, String registeredIp, String lastIp) {
-        return new AuthRecord(UUID.randomUUID(), name.toLowerCase(), name, new PasswordHash("s", "h", 1),
+        return new AuthRecord(UUID.randomUUID(), name.toLowerCase(), name, PasswordHash.pbkdf2("s", "h", 1),
             1000L, null, false, registeredIp, lastIp, null, DialogPreference.AUTO);
     }
 

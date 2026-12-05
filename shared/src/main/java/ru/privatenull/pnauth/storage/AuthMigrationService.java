@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.storage;
 
+import ru.privatenull.pnauth.security.password.HashAlgorithm;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -7,6 +8,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -60,8 +62,27 @@ public class AuthMigrationService implements AutoCloseable {
         }
     }
 
+    /**
+     * Что получилось. {@code imported} — перенесены (в пробном прогоне: были бы перенесены), {@code existing} —
+     * такой аккаунт уже есть и не тронут, {@code noPassword} — перенесены без пароля (ники), {@code failed} —
+     * строки, которые прочитать не удалось.
+     */
+    public record Report(int imported, int existing, List<String> noPassword, List<String> failed) {
+    }
+
+    private volatile Report lastReport = new Report(0, 0, List.of(), List.of());
+
+    public Report lastReport() {
+        return lastReport;
+    }
+
     public CompletableFuture<Integer> migrate(Source source, String jdbcUrl, String username, String password) {
-        Supplier<Integer> work = () -> run(source, jdbcUrl, username, password);
+        return migrate(source, jdbcUrl, username, password, false);
+    }
+
+    /** {@code dryRun} — только прочитать и посчитать, ничего не записывая. */
+    public CompletableFuture<Integer> migrate(Source source, String jdbcUrl, String username, String password, boolean dryRun) {
+        Supplier<Integer> work = () -> run(source, jdbcUrl, username, password, dryRun);
         CompletableFuture<Integer> result = submitWork != null
                 ? submitWork.apply(work)
                 : CompletableFuture.supplyAsync(work, Objects.requireNonNull(executor));
@@ -70,19 +91,40 @@ public class AuthMigrationService implements AutoCloseable {
         return result;
     }
 
-    private int run(Source source, String url, String username, String password) {
+    private int run(Source source, String url, String username, String password, boolean dryRun) {
         int migrated = 0;
+        int existing = 0;
+        int row = 0;
+        List<String> noPassword = new ArrayList<>();
+        List<String> failed = new ArrayList<>();
         try (Connection conn = (username == null || username.isBlank())
                 ? DriverManager.getConnection(url)
                 : DriverManager.getConnection(url, username, password != null ? password : "");
              Statement statement = conn.createStatement();
              ResultSet result = statement.executeQuery(source.query())) {
             while (result.next()) {
-                AuthRecord record = source.read(result);
-                if (target.create(record)) {
-                    migrated++;
+                row++;
+                AuthRecord record;
+                try {
+                    record = source.read(result);
+                } catch (SQLException | RuntimeException broken) {
+                    // Одна испорченная строка не должна останавливать перенос остальных.
+                    failed.add("строка " + row + ": " + broken.getMessage());
+                    continue;
+                }
+                boolean created = dryRun
+                    ? target.findByUsername(record.username()).isEmpty() && target.findByUniqueId(record.uniqueId()).isEmpty()
+                    : target.create(record);
+                if (!created) {
+                    existing++;
+                    continue;
+                }
+                migrated++;
+                if (record.passwordHash().hash().isEmpty()) {
+                    noPassword.add(record.realName());
                 }
             }
+            lastReport = new Report(migrated, existing, List.copyOf(noPassword), List.copyOf(failed));
             return migrated;
         } catch (SQLException exception) {
             throw new IllegalStateException("Could not migrate authentication database", exception);
@@ -175,7 +217,75 @@ public class AuthMigrationService implements AutoCloseable {
                         timestamp(result, "last_seen")
                 );
             }
+        },
+        /** Свой UUID берётся из uniqueId; premiumId значит, что игрок входил по лицензии. */
+        JPREMIUM("SELECT * FROM user_profiles") {
+            @Override
+            public AuthRecord read(ResultSet result) throws SQLException {
+                String name = required(result.getString("lastNickname"), "нет ника");
+                String premiumId = result.getString("premiumId");
+                return imported(
+                    uuid(result.getString("uniqueId")),
+                    name,
+                    MigratedPasswords.jpremium(result.getString("hashedPassword")),
+                    premiumId != null && !premiumId.isBlank(),
+                    optional(result, "firstAddress"),
+                    optional(result, "lastAddress"),
+                    timestamp(result, "firstSeen"),
+                    timestamp(result, "lastSeen")
+                );
+            }
+        },
+        /** Лицензия не переносится: по этой базе нельзя надёжно понять, что игрок входит по ней. */
+        LIBRELOGIN("SELECT * FROM librepremium_data") {
+            @Override
+            public AuthRecord read(ResultSet result) throws SQLException {
+                String name = required(result.getString("last_nickname"), "нет ника");
+                String ip = optional(result, "ip");
+                return imported(
+                    uuid(result.getString("uuid")),
+                    name,
+                    MigratedPasswords.libreLogin(result.getString("algo"), result.getString("hashed_password"),
+                        result.getString("salt")),
+                    false,
+                    ip,
+                    ip,
+                    timestamp(result, "joined"),
+                    timestamp(result, result.getTimestamp("last_authentication") != null ? "last_authentication" : "last_seen")
+                );
+            }
         };
+
+        private static String required(String value, String problem) {
+            if (value == null || value.isBlank()) {
+                throw new IllegalArgumentException(problem);
+            }
+            return value;
+        }
+
+        /** UUID с дефисами или без. */
+        private static UUID uuid(String value) {
+            String text = required(value, "нет UUID").replace("-", "");
+            if (!text.matches("[0-9a-fA-F]{32}")) {
+                throw new IllegalArgumentException("не UUID: " + value);
+            }
+            return UUID.fromString(text.replaceFirst("(.{8})(.{4})(.{4})(.{4})(.{12})", "$1-$2-$3-$4-$5"));
+        }
+
+        /** Столбец, которого в старых версиях может не быть. */
+        private static String optional(ResultSet result, String column) {
+            try {
+                return result.getString(column);
+            } catch (SQLException absent) {
+                return null;
+            }
+        }
+
+        private static AuthRecord imported(UUID id, String name, PasswordHash password, boolean premium,
+                String registeredIp, String lastIp, long registeredAt, long lastLoginAt) {
+            return new AuthRecord(id, name.toLowerCase(Locale.ROOT), name, password, registeredAt, lastLoginAt,
+                premium, registeredIp, lastIp, null);
+        }
 
         private final String query;
 
@@ -204,21 +314,21 @@ public class AuthMigrationService implements AutoCloseable {
                 long lastLoginAt
         ) {
             String normalized = username.toLowerCase(Locale.ROOT);
-            String algorithm;
+            HashAlgorithm algorithm;
             if (password != null && password.startsWith("$2")) {
-                algorithm = "BCRYPT";
+                algorithm = HashAlgorithm.BCRYPT;
             } else if (password != null && password.startsWith("$argon2")) {
-                algorithm = "ARGON2";
+                algorithm = HashAlgorithm.ARGON2;
             } else if (password != null && password.startsWith("$SHA$")) {
-                algorithm = "SHA256_AUTHME";
+                algorithm = HashAlgorithm.SHA256_AUTHME;
             } else {
-                algorithm = "SHA256";
+                algorithm = HashAlgorithm.SHA256;
             }
             return new AuthRecord(
                     UUID.nameUUIDFromBytes(("OfflinePlayer:" + realName).getBytes(StandardCharsets.UTF_8)),
                     normalized,
                     realName,
-                    PasswordHash.legacy(algorithm, password != null ? password : ""),
+                    PasswordHash.imported(algorithm, password),
                     registeredAt,
                     lastLoginAt,
                     premium,

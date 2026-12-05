@@ -94,6 +94,7 @@ public class HubHttpServer implements AutoCloseable {
         this.server.createContext("/api/v1/admin/register", exchange -> secured(exchange, AdminPasswordRequest.class, credentials::forceRegister));
         this.server.createContext("/api/v1/admin/toggle-premium", exchange -> secured(exchange, UsernameRequest.class, credentials::togglePremium));
         this.server.createContext("/api/v1/account/premium", exchange -> secured(exchange, UsernameRequest.class, credentials::premium));
+        this.server.createContext("/api/v1/account/premium-trial", exchange -> secured(exchange, Map.class, credentials::premiumTrial));
         this.server.createContext("/api/v1/admission/check", exchange -> secured(exchange, AdmissionRequest.class, credentials::admission));
         this.server.createContext("/api/v1/addon/claim", exchange -> secured(exchange, Map.class, credentials::addonClaim));
         this.server.createContext("/api/v1/addon/release", exchange -> secured(exchange, Map.class, credentials::addonRelease));

@@ -6,7 +6,6 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -14,19 +13,15 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 import org.pnfolder.pnlibrary.api.audience.Audiences;
 import org.pnfolder.pnlibrary.api.audience.OnlinePlayer;
 import org.pnfolder.pnlibrary.api.config.ConfigScope;
-import org.pnfolder.pnlibrary.api.config.ManagedConfig;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import org.pnfolder.pnlibrary.api.network.NetworkPlayer;
 import org.pnfolder.pnlibrary.api.network.NetworkProxy;
 import ru.privatenull.pnauth.cluster.BotLeader;
 import ru.privatenull.pnauth.command.AuthCommandService;
-import ru.privatenull.pnauth.config.AddonConfigs;
 import ru.privatenull.pnauth.config.AuthConfig;
-import ru.privatenull.pnauth.config.texts.MessageLayout;
 import ru.privatenull.pnauth.config.files.MessengersFile;
 import ru.privatenull.pnauth.event.ClusterMessageEvent;
 import ru.privatenull.pnauth.event.UserAuthenticatedEvent;
@@ -54,22 +49,8 @@ public final class BotStartup {
     private BotStartup() {
     }
 
-    /** Файлы texts/<бот>.yml на область конфигов: при перезагрузке они перечитываются, а не регистрируются заново. */
-    private static final Map<ConfigScope, Map<String, ManagedConfig<?>>> BOT_CONFIGS =
-        Collections.synchronizedMap(new WeakHashMap<>());
-
-    @SuppressWarnings("unchecked")
-    private static <T> T botConfig(ConfigScope scope, String path, Class<T> type, Supplier<T> defaults) {
-        synchronized (BOT_CONFIGS) {
-            Map<String, ManagedConfig<?>> files = BOT_CONFIGS.computeIfAbsent(scope, ignored -> new HashMap<>());
-            ManagedConfig<T> document = (ManagedConfig<T>) files.get(path);
-            if (document == null) {
-                document = AddonConfigs.registerYaml(scope, path, type, defaults);
-                files.put(path, document);
-                return document.loadValue();
-            }
-            return document.reloadValue();
-        }
+    private static BotTextsFile botTexts(BotTextsFile own, BotTextsFile defaults) {
+        return own != null ? own : defaults;
     }
 
     /** Картинки сообщений ботов: свои из banners/ или встроенные. */
@@ -81,7 +62,7 @@ public final class BotStartup {
         try {
             List<String> unknown = banners.prepare();
             if (!unknown.isEmpty()) {
-                logger.warning("messengers.yml → banners.off: нет таких картинок: " + String.join(", ", unknown));
+                logger.warning("messengers/telegram.yml → banners.off: нет таких картинок: " + String.join(", ", unknown));
             }
         } catch (IOException failure) {
             logger.warning("Не удалось создать папку banners/, берутся встроенные картинки: " + failure.getMessage());
@@ -137,7 +118,7 @@ public final class BotStartup {
         })::close);
     }
 
-    /** Запускает ботов из messengers.yml; их тексты — в texts/telegram.yml, vk.yml, discord.yml. */
+    /** Запускает ботов из messengers/common.yml; их тексты — в messengers/telegram.yml, vk.yml, discord.yml. */
     static List<ChatBot> start(
         Path dataFolder,
         AuthEnvironment environment,
@@ -221,7 +202,7 @@ public final class BotStartup {
         return List.copyOf(bots);
     }
 
-    /** Боты по {@code messengers.yml}, ещё не запущенные. Одни и те же на прокси и в Hub. */
+    /** Боты по {@code messengers/common.yml}, ещё не запущенные. Одни и те же на прокси и в Hub. */
     public static List<ChatBot> createBots(
         Path dataFolder,
         ConfigScope scope,
@@ -234,15 +215,15 @@ public final class BotStartup {
         ScheduledExecutorService executor
     ) {
         TelegramConfig telegram = TelegramConfig.of(Config.MESSENGERS.TELEGRAM,
-            botConfig(scope, MessageLayout.TELEGRAM, BotTextsFile.class, () -> TelegramConfig.defaultTexts(config.locale())))
+            botTexts(config.files().telegramTexts, TelegramConfig.defaultTexts(config.locale())))
             .miniApp(Config.MESSENGERS.TELEGRAM_MINI_APP)
             .widget(Config.MESSENGERS.TELEGRAM_WIDGET)
             .rich(Config.MESSENGERS.TELEGRAM_RICH)
             .banners(banners(dataFolder, config, logger));
         VkConfig vk = VkConfig.of(Config.MESSENGERS.VK,
-            botConfig(scope, MessageLayout.VK, BotTextsFile.class, () -> VkConfig.defaultTexts(config.locale())));
+            botTexts(config.files().vkTexts, VkConfig.defaultTexts(config.locale())));
         DiscordConfig discord = DiscordConfig.of(Config.MESSENGERS.DISCORD,
-            botConfig(scope, MessageLayout.DISCORD, BotTextsFile.class, () -> DiscordConfig.defaultTexts(config.locale())));
+            botTexts(config.files().discordTexts, DiscordConfig.defaultTexts(config.locale())));
         List<ChatBot> bots = new ArrayList<>();
         if (TelegramBot.usable(telegram)) {
             bots.add(new TelegramBot(telegram, authService, authService.addonStorage(TelegramBot.CHATS_NAMESPACE),

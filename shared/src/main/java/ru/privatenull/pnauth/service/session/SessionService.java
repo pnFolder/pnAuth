@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.service.session;
 
+import ru.privatenull.pnauth.service.premium.PremiumTrial;
 import ru.privatenull.pnauth.message.Message;
 import ru.privatenull.pnauth.config.Config;
 import ru.privatenull.pnauth.config.files.LoginMethodsFile;
@@ -94,6 +95,12 @@ public class SessionService {
             // Настройки клиент присылает позже входа: сначала обычный вход, пароль снимет проверка клиента.
             boolean frozen = record != null && (trusted || byIp) && state.protection.frozen(record.uniqueId());
             boolean trustedPremium = trusted && !frozen;
+            if (trusted) {
+                PremiumTrial.clear(state.repository, record.username());
+                if (state.centralAccountAuthority != null) {
+                    state.centralAccountAuthority.premiumTrial(record.username(), 0);
+                }
+            }
             boolean sameIp = byIp && !frozen;
             boolean checkClient = sameIp && state.files.methods.SESSION.CLIENT.active();
             boolean restored = trustedPremium || (sameIp && !checkClient);

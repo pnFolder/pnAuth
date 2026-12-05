@@ -398,12 +398,20 @@ public final class AdminTexts {
                     "  <color:#9EFC65>✔</color>  <color:#EFFFF2>Imported accounts <color:#69747E>↳</color> "
                         + "<color:#A7F3D0><bold>{count}</bold></color></color>");
                 ERROR = Message.of("  <color:#FF8A8A>✖</color>  <color:#FFEDED>Database migration failed.</color>");
+                CHECKED = Message.of("  <color:#FFB347>✦</color>  <color:#FFFFFF>Dry run, nothing written. Would import "
+                    + "<color:#A7F3D0>{count}</color></color>");
+                DETAILS = Message.of("     <color:#69747E>already here {existing} · without password {nopassword} · "
+                    + "unreadable {failed}</color>");
             }
 
             public Message SUCCESS = Message.of(
                 "  <color:#9EFC65>✔</color>  <color:#EFFFF2>Перенесено аккаунтов <color:#69747E>↳</color> "
                     + "<color:#A7F3D0><bold>{count}</bold></color></color>");
             public Message ERROR = Message.of("  <color:#FF8A8A>✖</color>  <color:#FFEDED>Не удалось перенести базу данных.</color>");
+            public Message CHECKED = Message.of("  <color:#FFB347>✦</color>  <color:#FFFFFF>Пробный прогон, ничего не записано. "
+                + "Перенеслось бы <color:#A7F3D0>{count}</color></color>");
+            public Message DETAILS = Message.of("     <color:#69747E>уже есть {existing} · без пароля {nopassword} · "
+                + "не прочитаны {failed}</color>");
         }
 
         public static final class AdminBroadcast {

@@ -59,8 +59,8 @@ public final class AdminSectionTexts {
                         + "migrate</bold></color><newline><newline> <color:#C2CBD3>Import accounts from another "
                         + "plugin</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
                         + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/auth "
-                        + "migrate</underlined></color> <color:#69747E><TIAUTH|AUTHME|MCAUTH|LIMBOAUTH|NLOGIN> <JDBC URL> "
-                        + "[user] [password]</color></hover></click></color>");
+                        + "migrate</underlined></color> <color:#69747E><TIAUTH|AUTHME|MCAUTH|LIMBOAUTH|NLOGIN|JPREMIUM|LIBRELOGIN> <JDBC URL> "
+                        + "[user] [password] [--check]</color></hover></click></color>");
                 BROADCAST = Message.of(
                     "  <color:#FFB347>✦</color>  <color:#FFFFFF><color:#C2CBD3>Usage:</color> "
                         + "<click:suggest_command:'/auth broadcast '><hover:show_text:' <color:#FFC27A><bold>/auth "
@@ -88,8 +88,8 @@ public final class AdminSectionTexts {
                         + "backup</bold></color><newline><newline> <color:#C2CBD3>Database "
                         + "backups</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
                         + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/auth "
-                        + "backup</underlined></color> <color:#69747E>[list | restore "
-                        + "<file>]</color></hover></click></color>");
+                        + "backup</underlined></color> <color:#69747E>[create | list | info | restore "
+                        + "<file> [--force]]</color></hover></click></color>");
                 UNLOCK = Message.of(
                     "  <color:#FFB347>✦</color>  <color:#FFFFFF><color:#C2CBD3>Usage:</color> "
                         + "<click:suggest_command:'/auth unlock '><hover:show_text:' <color:#FFC27A><bold>/auth "
@@ -157,8 +157,8 @@ public final class AdminSectionTexts {
                     + "migrate</bold></color><newline><newline> <color:#C2CBD3>Перенести аккаунты из другого "
                     + "плагина</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
                     + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/auth "
-                    + "migrate</underlined></color> <color:#69747E><TIAUTH|AUTHME|MCAUTH|LIMBOAUTH|NLOGIN> <JDBC URL> "
-                    + "[user] [password]</color></hover></click></color>");
+                    + "migrate</underlined></color> <color:#69747E><TIAUTH|AUTHME|MCAUTH|LIMBOAUTH|NLOGIN|JPREMIUM|LIBRELOGIN> <JDBC URL> "
+                    + "[user] [password] [--check]</color></hover></click></color>");
             public Message BROADCAST = Message.of(
                 "  <color:#FFB347>✦</color>  <color:#FFFFFF><color:#C2CBD3>Использование:</color> "
                     + "<click:suggest_command:'/auth broadcast '><hover:show_text:' <color:#FFC27A><bold>/auth "
@@ -186,8 +186,8 @@ public final class AdminSectionTexts {
                     + "backup</bold></color><newline><newline> <color:#C2CBD3>Резервные копии "
                     + "базы</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
                     + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/auth "
-                    + "backup</underlined></color> <color:#69747E>[list | restore "
-                    + "<файл>]</color></hover></click></color>");
+                    + "backup</underlined></color> <color:#69747E>[create | list | info | restore "
+                    + "<файл> [--force]]</color></hover></click></color>");
             public Message UNLOCK = Message.of(
                 "  <color:#FFB347>✦</color>  <color:#FFFFFF><color:#C2CBD3>Использование:</color> "
                     + "<click:suggest_command:'/auth unlock '><hover:show_text:' <color:#FFC27A><bold>/auth "
@@ -509,6 +509,11 @@ public final class AdminSectionTexts {
                     "  <color:#9EFC65>✔</color>  <color:#EFFFF2>Restored accounts <color:#69747E>↳</color> "
                         + "<color:#A7F3D0>{accounts}</color><color:#69747E> · already present {skipped} · bot data "
                         + "{data}</color></color>");
+                INFO = Message.of(List.of(
+                    "",
+                    "  <color:#FFB347>▸</color> <color:#FFC27A>{file}</color>",
+                    "    <color:#C2CBD3>{date} · {size} · accounts: {accounts} · bot data: {data}</color>",
+                    "    <color:#69747E>Comment: {comment}</color>"));
                 NOT_FOUND = Message.of(
                     "  <color:#FF8A8A>✖</color>  <color:#FFEDED>Backup not found <color:#69747E>↳</color> "
                         + "<click:run_command:'/pnauth backup list'><hover:show_text:' <color:#FFFFFF><bold>list "
@@ -546,6 +551,11 @@ public final class AdminSectionTexts {
                 "  <color:#9EFC65>✔</color>  <color:#EFFFF2>Восстановлено аккаунтов <color:#69747E>↳</color> "
                     + "<color:#A7F3D0>{accounts}</color><color:#69747E> · уже были {skipped} · данных ботов "
                     + "{data}</color></color>");
+            public Message INFO = Message.of(List.of(
+                "",
+                "  <color:#FFB347>▸</color> <color:#FFC27A>{file}</color>",
+                "    <color:#C2CBD3>{date} · {size} · аккаунтов: {accounts} · данных ботов: {data}</color>",
+                "    <color:#69747E>Комментарий: {comment}</color>"));
             public Message NOT_FOUND = Message.of(
                 "  <color:#FF8A8A>✖</color>  <color:#FFEDED>Копия не найдена <color:#69747E>↳</color> "
                     + "<click:run_command:'/pnauth backup list'><hover:show_text:' <color:#FFFFFF><bold>список "

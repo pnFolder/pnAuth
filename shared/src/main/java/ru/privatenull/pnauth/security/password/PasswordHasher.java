@@ -34,7 +34,7 @@ public final class PasswordHasher {
     private PasswordHasher() {
     }
 
-    /** {@code security.yml → hashing.max-parallel}; 0 — половина ядер. */
+    /** {@code папке protection → hashing.max-parallel}; 0 — половина ядер. */
     public static void parallelism(int value) {
         parallelism = value > 0 ? value : automaticParallelism();
         gate = new Semaphore(parallelism, true);
@@ -63,21 +63,23 @@ public final class PasswordHasher {
             case BCRYPT -> hashBcrypt(password, settings.HASHING.BCRYPT_COST);
             case ARGON2 -> hashArgon2(password, settings);
             case PBKDF2 -> hashPbkdf2(password, settings.HASHING.PBKDF2_ITERATIONS);
+            default -> throw new IllegalStateException("Новые пароли этим алгоритмом не создаются");
         });
     }
 
     public static boolean matches(String password, PasswordHash expected) {
-        if (password == null || expected == null || expected.algorithm().isBlank() || expected.hash().isBlank()) {
+        if (password == null || expected == null || expected.hash().isBlank()) {
             return false;
         }
         try {
-            return switch (expected.algorithm().toUpperCase(Locale.ROOT)) {
-                case "BCRYPT" -> inTurn(() -> verifyBcrypt(password, expected.hash()));
-                case "ARGON2" -> inTurn(() -> verifyArgon2(password, expected.hash()));
-                case "PBKDF2" -> inTurn(() -> matchesPbkdf2(password, expected));
-                case "SHA256" -> matchesHex(sha256(password), expected.hash());
-                case "SHA256_AUTHME" -> verifyAuthMeSha(password, expected.hash());
-                default -> false;
+            return switch (expected.algorithm()) {
+                case BCRYPT -> inTurn(() -> verifyBcrypt(password, expected.hash()));
+                case ARGON2 -> inTurn(() -> verifyArgon2(password, expected.hash()));
+                case PBKDF2 -> inTurn(() -> matchesPbkdf2(password, expected));
+                case SHA256 -> matchesHex(sha256(password), expected.hash());
+                case SHA256_AUTHME -> verifyAuthMeSha(password, expected.hash());
+                case SHA512_SALTED -> verifySaltedSha512(password, expected.hash());
+                case REMOTE, NONE -> false;
             };
         } catch (RuntimeException exception) {
             // A corrupt or legacy database entry must never crash the login worker.
@@ -91,24 +93,24 @@ public final class PasswordHasher {
      * to reset a password.
      */
     public static boolean needsRehash(PasswordHash hash, SecurityFile settings) {
-        if (hash == null || hash.algorithm().isBlank() || settings == null) {
+        if (hash == null || settings == null) {
             return false;
         }
-        String expectedAlgorithm = settings.HASHING.algorithm().name();
-        if (!expectedAlgorithm.equalsIgnoreCase(hash.algorithm())) {
+        if (settings.HASHING.algorithm() != hash.algorithm()) {
             return true;
         }
         return switch (settings.HASHING.algorithm()) {
             case PBKDF2 -> hash.iterations() != settings.HASHING.PBKDF2_ITERATIONS;
             case BCRYPT -> hash.iterations() != settings.HASHING.BCRYPT_COST;
             case ARGON2 -> hash.iterations() != settings.HASHING.ARGON2.ITERATIONS || !hash.hash().startsWith("$argon2id$");
+            default -> true;
         };
     }
 
     private static PasswordHash hashBcrypt(String password, int cost) {
         char[] chars = password.toCharArray();
         try {
-            return new PasswordHash("BCRYPT", "", BCrypt.withDefaults().hashToString(cost, chars), cost);
+            return PasswordHash.bcrypt(BCrypt.withDefaults().hashToString(cost, chars), cost);
         } finally {
             Arrays.fill(chars, '\u0000');
         }
@@ -179,6 +181,20 @@ public final class PasswordHasher {
             return matchesHex(sha256(hex(sha256(password)) + parts[2]), parts[3]);
         }
         return matchesHex(sha256(password), hash);
+    }
+
+    /** {@code соль$хеш}, где хеш — SHA-512 от (SHA-512 пароля + соль): перенесённые из других плагинов. */
+    private static boolean verifySaltedSha512(String password, String stored) {
+        String[] parts = stored.split("[$]", -1);
+        return parts.length == 2 && matchesHex(sha512(hex(sha512(password)) + parts[0]), parts[1]);
+    }
+
+    private static byte[] sha512(String value) {
+        try {
+            return MessageDigest.getInstance("SHA-512").digest(value.getBytes(StandardCharsets.UTF_8));
+        } catch (GeneralSecurityException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     private static byte[] sha256(String value) {

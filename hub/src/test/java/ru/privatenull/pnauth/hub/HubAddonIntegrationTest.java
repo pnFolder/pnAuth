@@ -76,7 +76,7 @@ class HubAddonIntegrationTest {
                              SecurityFile.plain()
                      )
              )) {
-            repository.create(new AuthRecord(playerId, "steve", new PasswordHash("s", "h", 10), 1000L, null));
+            repository.create(new AuthRecord(playerId, "steve", PasswordHash.pbkdf2("s", "h", 10), 1000L, null));
 
             HubAddonManager addonManager = new HubAddonManager(dir.resolve("addons"), repository, server);
             addonManager.loadFromDirectory();

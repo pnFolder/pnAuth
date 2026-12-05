@@ -2,15 +2,46 @@ package ru.privatenull.pnauth.security.password;
 
 import java.util.Locale;
 
+/**
+ * Чем захеширован пароль. Имя значения — то, что лежит в базе и в копиях, поэтому имена не переименовывают.
+ * Новые пароли можно создавать только тремя: {@link #PBKDF2}, {@link #BCRYPT}, {@link #ARGON2}. Остальные
+ * приходят из других плагинов: проверяются и после удачного входа заменяются настроенным.
+ */
 public enum HashAlgorithm {
-    PBKDF2,
-    BCRYPT,
-    ARGON2;
+    PBKDF2(true),
+    BCRYPT(true),
+    ARGON2(true),
+    /** SHA-256 пароля без соли, hex. */
+    SHA256(false),
+    /** AuthMe, JPremium, LibreLogin: {@code $SHA$соль$хеш}, SHA-256 от (SHA-256 пароля + соль). */
+    SHA256_AUTHME(false),
+    /** То же на SHA-512: {@code соль$хеш}. */
+    SHA512_SALTED(false),
+    /** Пароль проверяет Hub: на прокси хеша нет. */
+    REMOTE(false),
+    /** Пароля нет или формат незнаком: войти по паролю нельзя. */
+    NONE(false);
 
-    public static HashAlgorithm parse(String value) {
-        if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("Hash algorithm is blank");
+    private final boolean forNewPasswords;
+
+    HashAlgorithm(boolean forNewPasswords) {
+        this.forNewPasswords = forNewPasswords;
+    }
+
+    /** Можно ли выбрать в настройках для новых паролей. */
+    public boolean forNewPasswords() {
+        return forNewPasswords;
+    }
+
+    /** Значение из базы или копии; незнакомое становится {@link #NONE}. */
+    public static HashAlgorithm fromStored(String value) {
+        if (value == null) {
+            return NONE;
         }
-        return valueOf(value.trim().toUpperCase(Locale.ROOT));
+        try {
+            return valueOf(value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException unknown) {
+            return NONE;
+        }
     }
 }

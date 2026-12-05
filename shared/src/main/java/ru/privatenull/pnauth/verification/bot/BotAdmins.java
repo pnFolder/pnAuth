@@ -17,7 +17,7 @@ import java.util.concurrent.CompletableFuture;
  *   <li>{@link Role#OWNER} — ещё выдавать и снимать SUPER.</li>
  * </ul>
  *
- * <p>ID из {@code messengers.yml → <мессенджер>.admins} снять из бота нельзя. Выданные в боте лежат в базе
+ * <p>ID из {@code messengers/common.yml → <мессенджер>.admins} снять из бота нельзя. Выданные в боте лежат в базе
  * pnAuth, поэтому общие для всех прокси с этой базой и переживают перезапуск.
  */
 public final class BotAdmins {

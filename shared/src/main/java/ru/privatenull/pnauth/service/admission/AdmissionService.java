@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.service.admission;
 
+import ru.privatenull.pnauth.service.premium.PremiumTrial;
 import ru.privatenull.pnauth.config.files.SecurityFile;
 import ru.privatenull.pnauth.api.AccessBlocks;
 import ru.privatenull.pnauth.api.AdmissionDecision;
@@ -113,7 +114,8 @@ public class AdmissionService {
             if (locked > 0) {
                 return new AdmissionDecision(false, false, AdmissionDecision.Reason.LOCKED_OUT, List.of(), locked);
             }
-            boolean premium = record != null && record.premium() && state.files.methods.PREMIUM.ENABLED;
+            boolean premium = record != null && record.premium() && state.files.methods.PREMIUM.ENABLED
+                && !PremiumTrial.rollbackExpired(state.repository, record, state.clock.millis());
             return new AdmissionDecision(true, premium, AdmissionDecision.Reason.ALLOWED);
         });
     }

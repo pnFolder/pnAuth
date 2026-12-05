@@ -14,7 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class UnlinkRulesTest extends ConfigTestSupport {
     @Test
     void eachMessengerHasItsOwnPlaces(@TempDir Path dir) throws Exception {
-        Files.writeString(dir.resolve("messengers.yml"),
+        Files.createDirectories(dir.resolve("messengers"));
+        Files.writeString(dir.resolve("messengers/common.yml"),
             "link:\n  unlink:\n    vk: [game]\n    discord: []\n  unlink-permission: 'pnauth.unlink.{service}'\n");
         MessengersFile.Link links = configuration(dir.resolve("config.yml")).load().files().messengers.LINK;
         assertTrue(links.unlinkInGame("telegram") && links.unlinkInBot("telegram"));

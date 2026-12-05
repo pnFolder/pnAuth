@@ -11,11 +11,11 @@ import org.pnfolder.pnlibrary.api.config.ConfigSecret;
 
 import java.util.List;
 
-/** Файл {@code limbo.yml}: встроенный лёгкий сервер, где игрок ждёт входа. */
+/** Файл {@code config.yml → limbo}: встроенный лёгкий сервер, где игрок ждёт входа. */
 @ConfigComment({
     "pnAuth: встроенный Limbo — лёгкий сервер, где игрок вводит пароль.",
-    "Чтобы игроки входили в нём, его server-name должен стоять в servers.yml → auth.",
-    "Связано: имя сервера должно стоять в servers.yml → auth.",
+    "Чтобы игроки входили в нём, его server-name должен стоять в config.yml → servers.auth.",
+    "Связано: имя сервера должно стоять в config.yml → servers.auth.",
     "Изменили файл — перезапустите прокси.",
 })
 public class LimboFile {
@@ -35,7 +35,7 @@ public class LimboFile {
     @ConfigComment("Запускать Limbo вместе с pnAuth.")
     public boolean ENABLED = false;
 
-    @ConfigComment("Имя сервера на прокси. Добавьте его в servers.yml → auth.")
+    @ConfigComment("Имя сервера на прокси. Добавьте его в config.yml → servers.auth.")
     public String SERVER_NAME = "auth";
 
     @ConfigComment("Адрес и порт Limbo. Порт 0 — pnAuth возьмёт свободный.")

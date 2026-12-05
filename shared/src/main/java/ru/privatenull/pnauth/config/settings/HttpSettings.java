@@ -32,7 +32,7 @@ import java.util.stream.Collectors;
 import ru.privatenull.pnauth.config.AuthConfig;
 
 /**
- * Исходящие HTTP-запросы pnAuth из {@code network.yml → proxy}: прокси и таймаут подключения.
+ * Исходящие HTTP-запросы pnAuth из {@code config.yml → network.proxy}: прокси и таймаут подключения.
  * Нужен, когда Telegram, Discord или другой сервис недоступен с машины сервера напрямую.
  *
  * @param proxy          общий прокси; пусто — без прокси
@@ -65,7 +65,7 @@ public record HttpSettings(Optional<Proxy> proxy, Set<String> services, Map<Stri
 
     private static volatile HttpSettings active;
 
-    /** Настройки сети из network.yml, которые сейчас действуют. */
+    /** Настройки сети из config.yml → network, которые сейчас действуют. */
     public static HttpSettings active() {
         HttpSettings current = active;
         return current != null ? current : DIRECT;
@@ -241,7 +241,7 @@ public record HttpSettings(Optional<Proxy> proxy, Set<String> services, Map<Stri
     }
 
     /**
-     * Быстрое чтение {@code network.yml} до полной инициализации ConfigScope (например, при загрузке PacketEvents).
+     * Быстрое чтение {@code config.yml → network} до полной инициализации ConfigScope (например, при загрузке PacketEvents).
      * Поддерживает как актуальный блок {@code services}, так и старые {@code proxy-for} / {@code service-proxies}.
      */
     public static HttpSettings loadQuick(Path networkFile) {
@@ -254,7 +254,12 @@ public record HttpSettings(Optional<Proxy> proxy, Set<String> services, Map<Stri
                 return DIRECT;
             }
             Map<?, ?> map = root;
-            // network.yml: всё внутри секции proxy (address, timeout, headers, services).
+            // config.yml: настройки прокси лежат в network.proxy.
+            if (root.get("network") instanceof Map<?, ?> network) {
+                root = network;
+                map = network;
+            }
+            // всё внутри секции proxy (address, timeout, headers, services).
             if (root.get("proxy") instanceof Map<?, ?> section) {
                 Map<Object, Object> flat = new LinkedHashMap<>();
                 flat.put("proxy", section.get("address"));

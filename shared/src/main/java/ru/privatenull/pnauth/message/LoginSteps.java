@@ -377,7 +377,7 @@ public final class LoginSteps {
                 : "Figures (" + Figures.all().size() + "), interface.steps.figure is ") + style().figure();
             List<String> unknown = Figures.unknown(style().figure());
             if (!unknown.isEmpty()) {
-                head += (ru ? ". Нет в figures.yml: " : ". Missing in figures.yml: ") + String.join(", ", unknown);
+                head += (ru ? ". Нет в login/screen.yml: " : ". Missing in login/screen.yml: ") + String.join(", ", unknown);
             }
             return List.of(head, list.toString());
         }

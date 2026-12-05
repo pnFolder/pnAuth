@@ -1,6 +1,5 @@
 package ru.privatenull.pnauth.config;
 
-import ru.privatenull.pnauth.config.legacy.LegacyConfigSplit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.pnfolder.pnlibrary.api.chat.style.ChatTone;
@@ -47,7 +46,7 @@ class ServerRoutingConfigTest extends ConfigTestSupport {
         assertEquals(100, config.files().servers.limits().get("auth"));
         assertEquals(200, config.files().servers.limits().get("hub"));
 
-        String generated = Files.readString(directory.resolve("servers.yml"));
+        String generated = Files.readString(directory.resolve("config.yml"));
         assertTrue(generated.contains("auth:"));
         assertTrue(generated.contains("backend:"));
         assertTrue(generated.contains("server:"));
@@ -62,7 +61,6 @@ class ServerRoutingConfigTest extends ConfigTestSupport {
     void readsMultipleAuthAndBackendTargets(@TempDir Path directory) throws Exception {
         Path configFile = directory.resolve("config.yml");
         String currentConfig = """
-                config-version: 13
                 servers:
                   auth:
                     - server: auth-1
@@ -89,50 +87,11 @@ class ServerRoutingConfigTest extends ConfigTestSupport {
         assertEquals(250, config.files().servers.limits().get("lobby-2"));
         assertTrue(config.files().servers.isAuthServer("AUTH-2"));
         assertTrue(config.files().servers.isBackendServer("Lobby-2"));
-        String synced = Files.readString(directory.resolve("servers.yml"));
+        String synced = Files.readString(directory.resolve("config.yml"));
         assertTrue(synced.contains("auth-1"));
         assertTrue(synced.contains("lobby-2"));
         assertTrue(synced.contains("LOWEST_LOAD_PERCENT"));
-        assertEquals(synced, Files.readString(directory.resolve("servers.yml")));
-    }
-
-    @Test
-    void migratesLegacyV12ServerFieldsWithoutLosingTargets(@TempDir Path directory) throws Exception {
-        Path configFile = directory.resolve("config.yml");
-        String legacy = """
-                config-version: 12
-                servers:
-                  auth-server: auth-main
-                  auth-servers:
-                    - auth-a
-                    - auth-b
-                  backend-server: hub-main
-                  backend-servers:
-                    - lobby-a
-                    - lobby-b
-                  max-players-per-server: 150
-                  server-limits:
-                    auth-a: 75
-                    lobby-b: 300
-                  balancer-mode: LEAST_PLAYERS
-                  require-auth-before-server: true
-                """.stripTrailing();
-        Files.writeString(configFile, legacy);
-
-        AuthConfig config = loadConfig(configFile);
-
-        assertEquals(List.of("auth-a", "auth-b"), config.files().servers.authServers());
-        assertEquals(List.of("lobby-a", "lobby-b"), config.files().servers.backendServers());
-        assertEquals(75, config.files().servers.limits().get("auth-a"));
-        assertEquals(150, config.files().servers.limits().get("auth-b"));
-        assertEquals(150, config.files().servers.limits().get("lobby-a"));
-        assertEquals(300, config.files().servers.limits().get("lobby-b"));
-
-        String migrated = Files.readString(directory.resolve("servers.yml"));
-        assertFalse(migrated.contains("auth-server:"));
-        assertTrue(migrated.contains("auth-a"));
-        assertFalse(Files.readString(configFile).contains("servers:"));
-        assertEquals(legacy.stripTrailing(), readString(directory.resolve("old-config").resolve(LegacyConfigSplit.BACKUP)).stripTrailing());
+        assertEquals(synced, Files.readString(directory.resolve("config.yml")));
     }
 
     @Test
@@ -141,7 +100,6 @@ class ServerRoutingConfigTest extends ConfigTestSupport {
         Files.writeString(
                 configFile,
                 """
-                config-version: 13
                 servers:
                   auth:
                     - server: auth
@@ -168,7 +126,6 @@ class ServerRoutingConfigTest extends ConfigTestSupport {
     void acceptsOldTypeFieldsButLeavesThemUntouched(@TempDir Path directory) throws Exception {
         Path configFile = directory.resolve("config.yml");
         String oldConfig = """
-                config-version: 13
                 servers:
                   auth:
                     - server: auth
@@ -188,10 +145,10 @@ class ServerRoutingConfigTest extends ConfigTestSupport {
 
         assertEquals(ServerTargetType.LIMBO, config.files().servers.serverType("auth", config.files().limbo));
         assertEquals(ServerTargetType.SERVER, config.files().servers.serverType("lobby", config.files().limbo));
-        String synced = Files.readString(directory.resolve("servers.yml"));
+        String synced = Files.readString(directory.resolve("config.yml"));
         assertTrue(synced.contains("type: LIMBO"));
         assertTrue(synced.contains("type: SERVER"));
-        assertTrue(Files.readString(directory.resolve("limbo.yml")).contains("server-name: auth"));
+        assertTrue(Files.readString(directory.resolve("config.yml")).contains("server-name: auth"));
     }
 
     @Test
@@ -200,7 +157,6 @@ class ServerRoutingConfigTest extends ConfigTestSupport {
         Files.writeString(
                 configFile,
                 """
-                config-version: 13
                 servers:
                   auth:
                     - server: lobby
@@ -212,7 +168,7 @@ class ServerRoutingConfigTest extends ConfigTestSupport {
         );
 
         IOException error = assertThrows(IOException.class, () -> loadConfig(configFile));
-        assertTrue(error.getMessage().contains("указан и в auth, и в backend (servers.yml)"));
+        assertTrue(error.getMessage().contains("указан и в auth, и в backend (config.yml → servers)"));
         assertFalse(error.getMessage().contains("Invalid configuration"));
     }
 
@@ -222,7 +178,6 @@ class ServerRoutingConfigTest extends ConfigTestSupport {
         Files.writeString(
                 configFile,
                 """
-                config-version: 13
                 servers:
                   auth:
                     - server: auth-real

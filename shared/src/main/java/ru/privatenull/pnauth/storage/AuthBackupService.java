@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.storage;
 
+import ru.privatenull.pnauth.security.password.HashAlgorithm;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -74,6 +76,40 @@ public class AuthBackupService {
         return CompletableFuture.supplyAsync(this::createNow, executor);
     }
 
+    /** Копия с пометкой, зачем она сделана. */
+    public CompletableFuture<Backup> create(String comment) {
+        return CompletableFuture.supplyAsync(() -> createNow(comment), executor);
+    }
+
+    /** Что лежит внутри копии. */
+    public record Details(String name, Instant createdAt, long size, int accounts, int addonRows, String comment) {
+    }
+
+    public CompletableFuture<Details> info(String name) {
+        return CompletableFuture.supplyAsync(() -> {
+            Path file = resolve(name);
+            JsonNode root = read(file, name);
+            try {
+                return new Details(file.getFileName().toString(), Instant.ofEpochMilli(root.path("created-at").asLong()),
+                    Files.size(file), root.path("accounts").size(), root.path("addon-data").size(), root.path("comment").asText(""));
+            } catch (IOException error) {
+                throw new UncheckedIOException("Could not read backup " + name, error);
+            }
+        }, executor);
+    }
+
+    /**
+     * Восстановление с заменой: совпадающие аккаунты и данные берутся из копии. Перед этим делается
+     * копия текущей базы, чтобы замену можно было отменить.
+     */
+    public CompletableFuture<Restored> restoreOver(String name) {
+        return CompletableFuture.supplyAsync(() -> {
+            resolve(name);
+            createNow("before restore --force " + name);
+            return restoreNow(name, true);
+        }, executor);
+    }
+
     public CompletableFuture<List<Backup>> list() {
         return CompletableFuture.supplyAsync(this::listNow, executor);
     }
@@ -88,8 +124,15 @@ public class AuthBackupService {
     }
 
     Backup createNow() {
+        return createNow("");
+    }
+
+    private Backup createNow(String comment) {
         Instant now = clock.instant();
         ObjectNode root = json.createObjectNode().put("format", FORMAT).put("created-at", now.toEpochMilli());
+        if (comment != null && !comment.isBlank()) {
+            root.put("comment", comment.strip());
+        }
         ArrayNode accounts = root.putArray("accounts");
         List<AuthRecord> records = repository.findAll();
         for (AuthRecord record : records) {
@@ -97,7 +140,7 @@ public class AuthBackupService {
                 .put("uuid", record.uniqueId().toString())
                 .put("username", record.username())
                 .put("real-name", record.realName())
-                .put("algorithm", record.passwordHash().algorithm())
+                .put("algorithm", record.passwordHash().algorithm().name())
                 .put("salt", record.passwordHash().salt())
                 .put("hash", record.passwordHash().hash())
                 .put("iterations", record.passwordHash().iterations())
@@ -168,14 +211,20 @@ public class AuthBackupService {
         }
     }
 
-    Restored restoreNow(String name) {
-        Path file = resolve(name);
-        JsonNode root;
+    private JsonNode read(Path file, String name) {
         try (InputStream in = new GZIPInputStream(Files.newInputStream(file))) {
-            root = json.readTree(in);
+            return json.readTree(in);
         } catch (IOException error) {
             throw new UncheckedIOException("Could not read backup " + name, error);
         }
+    }
+
+    Restored restoreNow(String name) {
+        return restoreNow(name, false);
+    }
+
+    private Restored restoreNow(String name, boolean overwrite) {
+        JsonNode root = read(resolve(name), name);
         if (root.path("format").asInt() != FORMAT) {
             throw new IllegalArgumentException("Unsupported backup format in " + name);
         }
@@ -185,7 +234,9 @@ public class AuthBackupService {
         for (JsonNode node : root.path("accounts")) {
             UUID uniqueId = UUID.fromString(node.path("uuid").asText());
             String username = node.path("username").asText();
-            if (repository.findByUniqueId(uniqueId).isPresent() || repository.findByUsername(username).isPresent()) {
+            Optional<AuthRecord> sameId = repository.findByUniqueId(uniqueId);
+            Optional<AuthRecord> sameName = repository.findByUsername(username);
+            if (!overwrite && (sameId.isPresent() || sameName.isPresent())) {
                 skipped++;
                 continue;
             }
@@ -193,7 +244,7 @@ public class AuthBackupService {
                 uniqueId,
                 username,
                 node.path("real-name").asText(username),
-                new PasswordHash(node.path("algorithm").asText(), node.path("salt").asText(""),
+                new PasswordHash(HashAlgorithm.fromStored(node.path("algorithm").asText()), node.path("salt").asText(""),
                     node.path("hash").asText(), node.path("iterations").asInt()),
                 node.path("registered-at").asLong(),
                 node.hasNonNull("last-login-at") ? node.path("last-login-at").asLong() : null,
@@ -203,6 +254,10 @@ public class AuthBackupService {
                 text(node, "totp-secret"),
                 preference(node.path("dialog-preference").asText("AUTO"))
             );
+            // Удаляем только когда запись из копии уже разобрана без ошибок.
+            sameId.ifPresent(old -> repository.deleteByUniqueId(old.uniqueId()));
+            sameName.filter(old -> !old.uniqueId().equals(uniqueId))
+                .ifPresent(old -> repository.deleteByUniqueId(old.uniqueId()));
             if (!repository.create(record)) {
                 skipped++;
                 continue;
@@ -222,7 +277,7 @@ public class AuthBackupService {
             if (expiresAt != null && expiresAt <= now) {
                 continue;
             }
-            if (repository.findAddonData(namespace, owner, key, now).isPresent()) {
+            if (!overwrite && repository.findAddonData(namespace, owner, key, now).isPresent()) {
                 continue;
             }
             repository.putAddonData(namespace, owner, key, node.path("value").asText(), expiresAt,

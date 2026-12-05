@@ -18,9 +18,9 @@ import java.util.Map;
 /** Файл {@code config.yml}: язык, вход, что нельзя до входа, вид экрана входа, форматы и журналы. */
 @ConfigComment({
     "pnAuth: главные настройки.",
-    "Остальное лежит рядом: database.yml, servers.yml, commands.yml, security.yml, login-methods.yml,",
-    "messengers.yml, network.yml, limbo.yml. Тексты для игроков — в папке texts/.",
-    "Связано: сами тексты — texts/; число попыток и блокировки — security.yml → attempts.",
+    "Остальное лежит рядом: config.yml → database, config.yml → servers, файле команды, папке protection, папке login,",
+    "messengers/common.yml, config.yml → network, config.yml → limbo. Тексты для игроков — в папке texts/.",
+    "Связано: сами тексты — texts/; число попыток и блокировки — папке protection → attempts.",
     "Изменили файл — выполните /auth reload.",
     "Время: 30s, 5m, 2h, 7d; ещё ms, w (недели), mo (месяцы), y (годы). Можно складывать: 1h30m.",
 })
@@ -76,7 +76,7 @@ public class MainFile {
 
     public static class Kick {
         @ConfigComment({
-            "Пароль или код 2FA ввели неверно больше security.yml → attempts.max раз.",
+            "Пароль или код 2FA ввели неверно больше папке protection → attempts.max раз.",
             "Пока идёт блокировка (attempts.lockout), этот ник не пускает на сервер.",
         })
         public boolean ON_LOCKOUT = true;
@@ -158,6 +158,12 @@ public class MainFile {
     }
 
     public static class Interface {
+        @ConfigComment({
+            "Подождать перед первыми надписями, окном и полосой после захода на сервер входа.",
+            "0s — сразу. Помогает, если клиент не успевает показать первое сообщение. Только прокси.",
+        })
+        public Duration FIRST_SHOW_DELAY = Duration.ZERO;
+
         @ConfigComment("Окно входа с полем для пароля (клиенты 1.21.6 и новее).")
         public Dialogs DIALOGS = new Dialogs();
 
@@ -207,7 +213,7 @@ public class MainFile {
 
         @ConfigComment({
             "Фигура слева: random — новая на каждый вход, player — своя у каждого ника, daily — меняется каждый день,",
-            "season — по времени года, id (ghast, cat) или список через запятую. Сами фигуры: figures.yml, посмотреть: /pnauth figures.",
+            "season — по времени года, id (ghast, cat) или список через запятую. Сами фигуры: login/screen.yml, посмотреть: /pnauth figures.",
         })
         public String FIGURE = "random";
 
@@ -323,7 +329,7 @@ public class MainFile {
         @ConfigComment("false — гаста нет нигде.")
         public boolean ENABLED = true;
 
-        @ConfigComment("Свой гаст вместо того, что в figures.yml. Лучше правьте figures.yml.")
+        @ConfigComment("Свой гаст вместо того, что в login/screen.yml. Лучше правьте login/screen.yml.")
         public List<String> SHAPE = new ArrayList<>(GhastStyle.DEFAULT.shape());
 
         @ConfigComment("Цвета тела сверху вниз.")

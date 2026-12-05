@@ -48,6 +48,7 @@ public class AuthCommandService implements AutoCloseable {
     private final AuthMessages messages;
     private final SecurityFile security;
     private final AuthPlatformEventAdapter platformEvents;
+    private final AuthPlatformBridge platform;
     private final CommandSupport support;
     private final AccountLookup accounts;
     private final LinkCommand links;
@@ -100,6 +101,7 @@ public class AuthCommandService implements AutoCloseable {
         this.api = api;
         this.messages = messages;
         Messages.use(messages);
+        this.platform = actions != null ? actions : AuthPlatformBridge.NONE;
         this.platformEvents = (actions == null || actions == AuthPlatformBridge.NONE)
             ? null
             : new AuthPlatformEventAdapter(api.events(), actions);
@@ -115,7 +117,7 @@ public class AuthCommandService implements AutoCloseable {
         this.suggestions = new CommandSuggestions(links, serverAdmin);
     }
 
-    /** Алиасы, кулдауны, права и ярлыки из commands.yml. Ставится до регистрации команд. */
+    /** Алиасы, кулдауны, права и ярлыки из файле команды. Ставится до регистрации команд. */
     public AuthCommandService commands(CommandsFile file) {
         this.commandsFile = file != null ? file : CommandsFile.plain();
         return this;
@@ -190,7 +192,8 @@ public class AuthCommandService implements AutoCloseable {
             result.add(CommandDefinition.command(name, builder -> builder.aliases(aliases)));
         }
         settings.shortcuts().forEach((shortcut, target) -> {
-            if (taken.add(shortcut) && settings.canonical(target.split("\\s+")[0]).isPresent()) {
+            if (taken.add(shortcut)
+                && (settings.canonical(ExternalShortcuts.root(target)).isPresent() || ExternalShortcuts.allowed(settings, shortcut))) {
                 result.add(CommandDefinition.command(shortcut, builder -> {
                 }));
             }
@@ -282,6 +285,10 @@ public class AuthCommandService implements AutoCloseable {
      * не нагружает сервер.
      */
     public CompletionStage<List<String>> execute(AuthCommandRequest request) {
+        String typed = normalize(request.command());
+        if (ExternalShortcuts.allowed(commandsFile, typed)) {
+            return completed(ExternalShortcuts.run(commandsFile.shortcuts().get(typed), request, api, platform));
+        }
         UUID id = request.uniqueId();
         String effective = effectiveCommand(request);
         if (!request.isPlayer() || id == null || request.arguments().isEmpty()
