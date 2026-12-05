@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.command;
 
+import ru.privatenull.pnauth.message.Figures;
 import static ru.privatenull.pnauth.command.CommandSupport.normalize;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +37,11 @@ final class CommandSuggestions {
                 options.addAll(links.bots().keySet());
             }
             return options.stream().filter(entry -> entry.startsWith(prefix)).toList();
+        }
+        if (("auth".equals(normalized) || "pnauth".equals(normalized)) && arguments.size() == 2
+            && "figures".equals(normalize(arguments.get(0)))) {
+            String prefix = normalize(arguments.get(1));
+            return Figures.all().stream().map(Figures.Figure::id).filter(id -> id.startsWith(prefix)).toList();
         }
         if (("auth".equals(normalized) || "pnauth".equals(normalized)) && arguments.size() == 2
             && "backup".equals(normalize(arguments.get(0)))) {

@@ -6,7 +6,7 @@ import java.util.Map;
 import org.pnfolder.pnlibrary.api.audience.Audiences;
 import org.pnfolder.pnlibrary.api.audience.OnlinePlayer;
 import ru.privatenull.pnauth.config.AuthConfig;
-import ru.privatenull.pnauth.config.AuthMessagesYamlConfig;
+import ru.privatenull.pnauth.config.texts.AuthMessagesYamlConfig;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.message.ViewPreferences;
 import ru.privatenull.pnauth.service.AuthService;

@@ -13,7 +13,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.verification.DefaultVerificationService;
-import ru.privatenull.pnauth.message.Messages;
 
 /** Действия мини-приложения: те же, что у кнопок, с той же проверкой прав. */
 final class BotMiniApp {
@@ -84,7 +83,7 @@ final class BotMiniApp {
             String player = bot.name(target);
             switch (action) {
                 case "kick" -> {
-                    boolean kicked = bot.players.kick(target, Messages.LINK.KICKED.text(Map.of("service", bot.displayName)));
+                    boolean kicked = bot.players.kick(target, Config.TEXTS.MESSENGERS.LINK.KICKED.text(Map.of("service", bot.displayName)));
                     return CompletableFuture.completedFuture(
                         note(bot.fill((kicked ? bot.texts.kicked : bot.texts.notOnline).joined(), Map.of("player", player))));
                 }

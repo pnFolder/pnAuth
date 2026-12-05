@@ -7,7 +7,7 @@
 | Что меняете | Где |
 |---|---|
 | Настройку | `config.files` (ключ и комментарий), затем `config.AuthConfig` и `config.settings` |
-| Текст игроку | `config.RussianMessages`, `config.EnglishMessages`; ключ и комментарий — `config.MessageSections` |
+| Текст игроку | `config.texts`: по классу на файл `texts/*.yml`, русский в полях, английский в `english()` |
 | Команду | `command`: `AdminCommands`, `PlayerCommands`, `LinkCommand` |
 | Что происходит при входе | `flow`, `service` |
 | Порядок запуска | `platform.PnAuthBootstrap` и классы `*Startup` |
@@ -24,9 +24,11 @@
 | `cluster.transport` | Как события доходят до других прокси: общая база, Hub или никак. |
 | `cluster.transport.redis` | События между прокси через Redis. |
 | `command` | Команды игроков и админов: разбор, права, ответы. |
-| `config` | Чтение настроек и текстов, перенос старых раскладок. |
+| `config` | Чтение настроек: сборка файлов, общий вход `Config`, секреты, ошибки. |
 | `config.files` | По классу на файл настроек: ключи, значения по умолчанию и комментарии. |
+| `config.legacy` | Перенос старых раскладок настроек и текстов. |
 | `config.settings` | Проверенные настройки, с которыми работает код. |
+| `config.texts` | Тексты игрокам: классы файлов `texts/*.yml` и их чтение. |
 | `config.yaml` | Разбор YAML. |
 | `dialog` | Окна клиента (диалоги): показ и ответы. |
 | `dialog.model` | Из чего состоит окно: поля, кнопки, тело. |

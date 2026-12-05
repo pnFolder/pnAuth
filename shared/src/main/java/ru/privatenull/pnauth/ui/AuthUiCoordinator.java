@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.ui;
 
+import ru.privatenull.pnauth.message.Message;
 import ru.privatenull.pnauth.config.PnAuthYamlConfig;
 import ru.privatenull.pnauth.config.Config;
 import net.kyori.adventure.identity.Identity;
@@ -51,7 +52,6 @@ import ru.privatenull.pnauth.command.CommandRoots;
 import ru.privatenull.pnauth.command.UiCommand;
 import ru.privatenull.pnauth.flow.ScreenPacing;
 import ru.privatenull.pnauth.service.AuthService;
-import ru.privatenull.pnauth.message.Messages;
 
 /**
  * Owns the complete platform-independent authentication UI lifecycle.
@@ -167,7 +167,7 @@ public class AuthUiCoordinator implements AutoCloseable {
                 }
                 feedback.release();
                 if (success && player(playerId) != null) {
-                    showResult(playerId, messages.screen("login-success", Map.of()), true);
+                    showResult(playerId, messages.screen(Config.TEXTS.LOGIN.SCREEN.LOGIN_SUCCESS.TITLE, Map.of()), true);
                 }
             };
         } catch (RuntimeException failure) {
@@ -298,7 +298,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             chatPasswords.put(playerId, password);
             messages.steps().repeating(playerId, true);
             String column = messages.steps().chat(status, name, playerId);
-            player.sendMessage(renderer.renderText(column != null ? column : Messages.PROMPT.REPEAT_PASSWORD.text()));
+            player.sendMessage(renderer.renderText(column != null ? column : Config.TEXTS.LOGIN.PROMPT.REPEAT_PASSWORD.text()));
         });
     }
 
@@ -413,8 +413,8 @@ public class AuthUiCoordinator implements AutoCloseable {
             messages.steps().pause(playerId, false);
             guard.success(visitor(playerId)[0]);
             captchaVisitors.remove(playerId);
-            player.sendMessage(renderer.render("captcha.success"));
-            Messages.CAPTCHA.SUCCESS.play(playerId, Map.of());
+            player.sendMessage(renderer.render(Config.TEXTS.CAPTCHA.CAPTCHA.SUCCESS));
+            Config.TEXTS.CAPTCHA.CAPTCHA.SUCCESS.play(playerId, Map.of());
             AuthStatus next = auth.status(playerId);
             if (!show(playerId, next, protocols.getOrDefault(playerId, Integer.MAX_VALUE))) {
                 // Диалога не будет: говорим, какую команду вводить дальше.
@@ -424,10 +424,10 @@ public class AuthUiCoordinator implements AutoCloseable {
             }
             return;
         }
-        String key = switch (result) {
-            case INVALID -> "captcha.invalid";
-            case EXPIRED -> "captcha.expired";
-            default -> "captcha.invalid";
+        Message key = switch (result) {
+            case INVALID -> Config.TEXTS.CAPTCHA.CAPTCHA.INVALID;
+            case EXPIRED -> Config.TEXTS.CAPTCHA.CAPTCHA.EXPIRED;
+            default -> Config.TEXTS.CAPTCHA.CAPTCHA.INVALID;
         };
         String[] visitor = visitor(playerId);
         if (result != ClickCaptchaService.Result.EXPIRED && guard.failure(visitor[0], visitor[1])) {
@@ -438,14 +438,14 @@ public class AuthUiCoordinator implements AutoCloseable {
         messages.play(playerId, key, Map.of());
         int left = guard.left(visitor[0]);
         if (left <= 2) {
-            player.sendMessage(renderer.render("captcha.attempts_left", Map.of("count", Integer.toString(left))));
+            player.sendMessage(renderer.render(Config.TEXTS.CAPTCHA.CAPTCHA.ATTEMPTS_LEFT, Map.of("count", Integer.toString(left))));
         }
         if (result == ClickCaptchaService.Result.INVALID) {
             // После ошибки задание всегда новое: перебрать ответы к одной картинке нельзя.
             sendCaptcha(player);
         } else {
             player.sendMessage(
-                renderer.render("captcha.retry")
+                renderer.render(Config.TEXTS.CAPTCHA.CAPTCHA.RETRY)
                     .clickEvent(ClickEvent.runCommand(UI_COMMAND + " open"))
             );
         }
@@ -463,7 +463,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             return false;
         }
         captcha.clear(playerId);
-        Component reason = renderer.render("captcha.blocked",
+        Component reason = renderer.render(Config.TEXTS.CAPTCHA.CAPTCHA.BLOCKED,
             Map.of("time", String.format("%d:%02d", seconds / 60, seconds % 60)));
         if (remote != null) {
             remote.disconnect(reason);
@@ -478,7 +478,7 @@ public class AuthUiCoordinator implements AutoCloseable {
         messages.views().toggle(playerId);
         String card = auth.isAuthenticated(playerId) ? null : messages.views().redraw(playerId);
         if (card == null) {
-            player.sendMessage(renderer.render("view.saved"));
+            player.sendMessage(renderer.render(Config.TEXTS.LOGIN.VIEW.SAVED));
             return;
         }
         player.sendMessage(Component.text("\n".repeat(12)));
@@ -545,12 +545,12 @@ public class AuthUiCoordinator implements AutoCloseable {
         boolean register = status == AuthStatus.UNREGISTERED;
         String command = register ? "register" : "login";
         AuthDialogFormFactory.Content content = new AuthDialogFormFactory.Content(
-            renderer.render(register ? "dialog.register.title" : "dialog.login.title"),
-            renderer.render(register ? "dialog.register.description" : "dialog.login.description"),
+            renderer.render(register ? Config.TEXTS.LOGIN.DIALOG.REGISTER.TITLE : Config.TEXTS.LOGIN.DIALOG.LOGIN.TITLE),
+            renderer.render(register ? Config.TEXTS.LOGIN.DIALOG.REGISTER.DESCRIPTION : Config.TEXTS.LOGIN.DIALOG.LOGIN.DESCRIPTION),
             notice,
-            renderer.render(register ? "dialog.register.password" : "dialog.login.password"),
-            register ? renderer.render("dialog.register.repeat") : null,
-            renderer.render(register ? "dialog.register.button" : "dialog.login.button")
+            renderer.render(register ? Config.TEXTS.LOGIN.DIALOG.REGISTER.PASSWORD : Config.TEXTS.LOGIN.DIALOG.LOGIN.PASSWORD),
+            register ? renderer.render(Config.TEXTS.LOGIN.DIALOG.REGISTER.REPEAT) : null,
+            renderer.render(register ? Config.TEXTS.LOGIN.DIALOG.REGISTER.BUTTON : Config.TEXTS.LOGIN.DIALOG.LOGIN.BUTTON)
         );
         var form = AuthDialogFormFactory.create(
             register ? AuthDialogFormFactory.Mode.REGISTER : AuthDialogFormFactory.Mode.LOGIN,
@@ -558,7 +558,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             maxPasswordLength,
             content,
             credentials -> submit(player.getUniqueId(), command, credentials, session),
-            () -> closeWithError(player.getUniqueId(), Messages.OPERATION_ERROR.text())
+            () -> closeWithError(player.getUniqueId(), Config.TEXTS.COMMANDS.OPERATION_ERROR.text())
         );
         clear(player.getUniqueId());
         DialogHandle handle = platform.getDialogs().show(player, form);
@@ -578,11 +578,11 @@ public class AuthUiCoordinator implements AutoCloseable {
             return;
         }
         if (!onAuthServer(player)) {
-            closeWithError(playerId, Messages.OPERATION_ERROR.text());
+            closeWithError(playerId, Config.TEXTS.COMMANDS.OPERATION_ERROR.text());
             return;
         }
         if (auth.isAuthenticated(playerId)) {
-            player.sendMessage(renderer.render("auth.success"));
+            player.sendMessage(renderer.render(Config.TEXTS.LOGIN.AUTH.SUCCESS));
             return;
         }
         if (!captcha.verified(playerId)) {
@@ -635,7 +635,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             } catch (Throwable failure) {
                 logger.with("player", playerId).error("Authentication result delivery crashed", failure);
                 submissions.remove(playerId, submission);
-                closeWithError(playerId, Messages.OPERATION_ERROR.text());
+                closeWithError(playerId, Config.TEXTS.COMMANDS.OPERATION_ERROR.text());
             }
         };
         OnlinePlayer current = player(playerId);
@@ -669,12 +669,12 @@ public class AuthUiCoordinator implements AutoCloseable {
                 return;
             }
             if (error != null) {
-                completeProcessing(player, submission, false, Messages.OPERATION_ERROR.text());
+                completeProcessing(player, submission, false, Config.TEXTS.COMMANDS.OPERATION_ERROR.text());
                 logger.debug("Delivering operation-error to " + playerId);
-                closeWithError(playerId, Messages.OPERATION_ERROR.text());
+                closeWithError(playerId, Config.TEXTS.COMMANDS.OPERATION_ERROR.text());
             } else if (auth.isAuthenticated(playerId)) {
                 clear(playerId);
-                String success = (output == null || output.isEmpty()) ? Messages.AUTH.SUCCESS.text() : output.get(0);
+                String success = (output == null || output.isEmpty()) ? Config.TEXTS.LOGIN.AUTH.SUCCESS.text() : output.get(0);
                 completeProcessing(player, submission, true, success);
                 player.sendMessage(renderer.renderText(success));
                 logger.debug("Delivered successful authentication result to " + playerId);
@@ -692,7 +692,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             }
         } catch (RuntimeException exception) {
             logger.with("player", playerId).error("Failed to deliver authentication result", exception);
-            closeWithError(playerId, Messages.OPERATION_ERROR.text());
+            closeWithError(playerId, Config.TEXTS.COMMANDS.OPERATION_ERROR.text());
         }
     }
 
@@ -719,7 +719,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             showNotice(playerId, error);
             return;
         }
-        player.sendMessage(renderer.render("dialog.error", Map.of("error", visibleText(error))));
+        player.sendMessage(renderer.render(Config.TEXTS.LOGIN.DIALOG.ERROR, Map.of("error", visibleText(error))));
     }
 
     private void sendCaptcha(OnlinePlayer player) {
@@ -732,9 +732,9 @@ public class AuthUiCoordinator implements AutoCloseable {
         hideMap(player.getUniqueId());
         ClickCaptchaService.Challenge challenge = captcha.issue(player.getUniqueId());
         player.sendMessage(renderer.render(switch (challenge.type()) {
-            case "code" -> "captcha.question_code";
-            case "sequence" -> "captcha.question_sequence";
-            default -> "captcha.question";
+            case "code" -> Config.TEXTS.CAPTCHA.CAPTCHA.QUESTION_CODE;
+            case "sequence" -> Config.TEXTS.CAPTCHA.CAPTCHA.QUESTION_SEQUENCE;
+            default -> Config.TEXTS.CAPTCHA.CAPTCHA.QUESTION;
         }));
         drawCaptcha(player, challenge);
         sendTypeHint(player);
@@ -751,7 +751,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             return false;
         }
         holdingMap.add(playerId);
-        player.sendMessage(renderer.render("captcha." + challenge.type()));
+        player.sendMessage(renderer.render("code".equals(challenge.type()) ? Config.TEXTS.CAPTCHA.CAPTCHA.MAP_CODE : Config.TEXTS.CAPTCHA.CAPTCHA.MAP_MATH));
         sendTypeHint(player);
         // Лимбо может прислать свой инвентарь уже после нас, поэтому показываем ещё раз.
         schedule(player, Duration.ofSeconds(1), null, () -> {
@@ -764,10 +764,10 @@ public class AuthUiCoordinator implements AutoCloseable {
 
     /** Подсказка, как отвечать, кнопка другого задания и крупная надпись на экране. */
     private void sendTypeHint(OnlinePlayer player) {
-        player.sendMessage(renderer.render("captcha.hint_type"));
-        player.sendMessage(renderer.render("captcha.hint_other")
+        player.sendMessage(renderer.render(Config.TEXTS.CAPTCHA.CAPTCHA.HINT_TYPE));
+        player.sendMessage(renderer.render(Config.TEXTS.CAPTCHA.CAPTCHA.HINT_OTHER)
             .clickEvent(ClickEvent.runCommand("/" + ANSWER_COMMAND)));
-        showScreen(player.getUniqueId(), CAPTCHA_TITLE_ID, messages.screen("captcha", Map.of()),
+        showScreen(player.getUniqueId(), CAPTCHA_TITLE_ID, messages.screen(Config.TEXTS.CAPTCHA.SCREEN.CAPTCHA.TITLE, Map.of()),
             Duration.ofMillis(200), Duration.ofSeconds(3), Duration.ofMillis(400));
     }
 

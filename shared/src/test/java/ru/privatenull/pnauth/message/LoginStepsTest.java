@@ -67,11 +67,9 @@ class LoginStepsTest {
     @Test
     void errorStaysInsideTheColumn() {
         AuthMessages messages = messages();
-        assertNull(messages.steps().error("wrong_password", AuthStatus.UNAUTHENTICATED, "Steve", player, Map.of()));
+        assertNull(messages.steps().error(LoginProblem.WRONG_PASSWORD, AuthStatus.UNAUTHENTICATED, "Steve", player, Map.of()));
         messages.welcome(AuthStatus.UNREGISTERED, "Steve", player);
-        for (String problem : new String[] {"wrong_password", "locked", "passwords_mismatch", "password_format",
-            "password_name", "password_common", "password_leaked", "password_only_digits",
-            "password_needs_digits", "password_needs_letters", "totp_invalid"}) {
+        for (LoginProblem problem : LoginProblem.values()) {
             String card = messages.steps().error(problem, AuthStatus.UNREGISTERED, "Steve", player,
                 Map.of("min", "8", "max", "64", "digits", "1", "letters", "1"));
             assertTrue(card.contains("✖") && !card.contains("steps.error"), card);
@@ -93,13 +91,13 @@ class LoginStepsTest {
 
     @Test
     void everyFigureFitsTheCard() {
-        for (Figures.Figure figure : Figures.ALL) {
+        for (Figures.Figure figure : Figures.all()) {
             assertTrue(figure.shape().size() == 10, figure.id());
             assertTrue(figure.shape().stream().allMatch(row -> row.matches("[Xe.]{9}")), figure.id());
             assertTrue(figure.shape().stream().anyMatch(row -> row.contains("e")), figure.id());
             assertTrue(messages().steps().figures(figure.id()).get(0).split("\n", -1).length == 10, figure.id());
         }
-        assertTrue(Figures.ALL.stream().map(Figures.Figure::id).distinct().count() == Figures.ALL.size());
+        assertTrue(Figures.all().stream().map(Figures.Figure::id).distinct().count() == Figures.all().size());
     }
 
     @Test
@@ -107,7 +105,7 @@ class LoginStepsTest {
         LocalDate day = LocalDate.of(2026, 1, 10);
         assertTrue(Figures.pick("cat", "Steve", player, 1, day).id().equals("cat"));
         assertTrue(Figures.pick("нет такой", "Steve", player, 1, day).id().equals("ghast"));
-        assertTrue(Figures.pick("player", "Steve", player, 1, day) == Figures.pick("player", "steve", UUID.randomUUID(), 2, day));
+        assertTrue(Figures.pick("player", "Steve", player, 1, day).equals(Figures.pick("player", "steve", UUID.randomUUID(), 2, day)));
         assertTrue("snowflake,tree,gift,penguin".contains(Figures.pick("season", "Steve", player, 5, day).id()));
         assertTrue(LongStream.range(0, 100)
             .mapToObj(login -> Figures.pick("random", "Steve", player, login, day).id()).distinct().count() > 15);
@@ -132,7 +130,7 @@ class LoginStepsTest {
             StepsStyle.DEFAULT.withTiming(Duration.ofSeconds(60), Duration.ofMillis(400))));
         messages.welcome(AuthStatus.UNREGISTERED, "Steve", player);
         assertFalse(messages.steps().resendDue(player));
-        messages.steps().error("passwords_mismatch", AuthStatus.UNREGISTERED, "Steve", player, Map.of());
+        messages.steps().error(LoginProblem.PASSWORDS_MISMATCH, AuthStatus.UNREGISTERED, "Steve", player, Map.of());
         Thread.sleep(200);
         assertTrue(messages.steps().resendDue(player));
         messages.steps().chat(AuthStatus.UNREGISTERED, "Steve", player);
@@ -145,7 +143,7 @@ class LoginStepsTest {
         messages.welcome(AuthStatus.UNREGISTERED, "Steve", player);
         List<UUID> changed = new ArrayList<>();
         messages.steps().onChange(changed::add);
-        messages.steps().error("password_leaked", AuthStatus.UNREGISTERED, "Steve", player, Map.of());
+        messages.steps().error(LoginProblem.PASSWORD_LEAKED, AuthStatus.UNREGISTERED, "Steve", player, Map.of());
         assertTrue(messages.steps().title(AuthStatus.UNREGISTERED, "Steve", player)[0].contains("уже утёк"));
         assertTrue(messages.steps().bar(AuthStatus.UNREGISTERED, "Steve", player, "02:00").contains("уже утёк"));
         messages.steps().chat(AuthStatus.UNREGISTERED, "Steve", player);

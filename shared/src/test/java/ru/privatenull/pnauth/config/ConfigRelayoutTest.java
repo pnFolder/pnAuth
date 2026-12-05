@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.config;
 
+import ru.privatenull.pnauth.config.texts.AuthMessagesYamlConfig;
+import ru.privatenull.pnauth.config.legacy.ConfigRelayout;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.privatenull.pnauth.message.AuthMessages;

@@ -20,7 +20,6 @@ import ru.privatenull.pnauth.verification.VerificationBinding;
 import ru.privatenull.pnauth.verification.bot.ChatBot;
 import ru.privatenull.pnauth.verification.bot.GameLink;
 import ru.privatenull.pnauth.message.Message;
-import ru.privatenull.pnauth.message.Messages;
 
 /** /link: статус привязок, привязка, подтверждение и отвязка. */
 final class LinkCommand {
@@ -55,7 +54,7 @@ final class LinkCommand {
     /** Строка привязки: с кнопкой «Отвязать», только если это разрешено в игре. */
     private String linkedLine(GameLink bot, VerificationBinding binding,
                               Predicate<String> permissions) {
-        return (mayUnlink(bot.id(), permissions) ? Messages.LINK.STATUS_LINKED : Messages.LINK.STATUS_LOCKED).text(Map.of(
+        return (mayUnlink(bot.id(), permissions) ? Config.TEXTS.MESSENGERS.LINK.STATUS_LINKED : Config.TEXTS.MESSENGERS.LINK.STATUS_LOCKED).text(Map.of(
             "service", bot.displayName(),
             "id", bot.id(),
             "account", binding.metadata().getOrDefault(ChatBot.ACCOUNT, bot.displayName())));
@@ -75,11 +74,11 @@ final class LinkCommand {
     CompletionStage<List<String>> run(UUID uniqueId, List<String> args,
                                               Predicate<String> permissions) {
         if (!api.isAuthenticated(uniqueId)) {
-            return completed(Messages.RESULT.NOT_AUTHENTICATED.text());
+            return completed(Config.TEXTS.COMMANDS.RESULT.NOT_AUTHENTICATED.text());
         }
         Map<String, GameLink> all = bots;
         if (all.isEmpty()) {
-            return completed(Messages.LINK.DISABLED.text());
+            return completed(Config.TEXTS.MESSENGERS.LINK.DISABLED.text());
         }
         String action = args.isEmpty() ? "" : normalize(args.get(0));
         String services = String.join(" | ", all.keySet());
@@ -93,7 +92,7 @@ final class LinkCommand {
                         values.put("id", bot.id());
                         bindings.stream().filter(found -> bot.id().equals(found.providerId())).findFirst().ifPresentOrElse(
                             found -> lines.add(linkedLine(bot, found, permissions)),
-                            () -> lines.add(Messages.LINK.STATUS_FREE.text(values)));
+                            () -> lines.add(Config.TEXTS.MESSENGERS.LINK.STATUS_FREE.text(values)));
                     }
                     return lines;
                 });
@@ -101,43 +100,44 @@ final class LinkCommand {
             case "accept" -> {
                 GameLink waiting = all.values().stream().filter(bot -> bot.hasPending(uniqueId)).findFirst().orElse(null);
                 if (waiting == null) {
-                    return completed(Messages.LINK.NO_PENDING.text());
+                    return completed(Config.TEXTS.MESSENGERS.LINK.NO_PENDING.text());
                 }
                 return waiting.accept(uniqueId).thenApply(accepted -> accepted
                     ? List.<String>of()
-                    : List.of(Messages.LINK.NO_PENDING.text()));
+                    : List.of(Config.TEXTS.MESSENGERS.LINK.NO_PENDING.text()));
             }
             case "deny" -> {
                 boolean denied = false;
                 for (GameLink bot : all.values()) {
                     denied |= bot.deny(uniqueId);
                 }
-                return completed((denied ? Messages.LINK.DENIED : Messages.LINK.NO_PENDING).text());
+                return completed((denied ? Config.TEXTS.MESSENGERS.LINK.DENIED : Config.TEXTS.MESSENGERS.LINK.NO_PENDING).text());
             }
             case "remove", "unlink" -> {
                 GameLink bot = args.size() == 2 ? all.get(service(normalize(args.get(1)))) : null;
                 if (bot == null) {
-                    return completed(Messages.LINK.USAGE.text(Map.of("services", services)));
+                    return completed(Config.TEXTS.MESSENGERS.LINK.USAGE.text(Map.of("services", services)));
                 }
                 Map<String, String> values = Map.of("service", bot.displayName(), "id", bot.id());
                 if (!mayUnlink(bot.id(), permissions)) {
                     // Запрещено настройкой — говорим, где можно; не хватает права — обычный отказ.
                     if (Config.MESSENGERS.LINK.unlinkInGame(bot.id())) {
-                        return completed(Messages.NO_PERMISSION.text());
+                        return completed(Config.TEXTS.COMMANDS.NO_PERMISSION.text());
                     }
-                    Message where = Config.MESSENGERS.LINK.unlinkInBot(bot.id()) ? Messages.LINK.UNLINK_IN_BOT : Messages.LINK.UNLINK_BY_ADMIN;
+                    Message where = Config.MESSENGERS.LINK.unlinkInBot(bot.id()) ? Config.TEXTS.MESSENGERS.LINK.UNLINK_IN_BOT
+                        : Config.TEXTS.MESSENGERS.LINK.UNLINK_BY_ADMIN;
                     return completed(where.text(values));
                 }
                 return bot.unlink(uniqueId).thenApply(removed ->
-                    List.of((removed ? Messages.LINK.REMOVED : Messages.LINK.NOT_LINKED).text(values)));
+                    List.of((removed ? Config.TEXTS.MESSENGERS.LINK.REMOVED : Config.TEXTS.MESSENGERS.LINK.NOT_LINKED).text(values)));
             }
             default -> {
                 GameLink bot = args.size() == 1 ? all.get(service(action)) : null;
                 if (bot == null) {
-                    return completed(Messages.LINK.USAGE.text(Map.of("services", services)));
+                    return completed(Config.TEXTS.MESSENGERS.LINK.USAGE.text(Map.of("services", services)));
                 }
                 if (!bot.ready()) {
-                    return completed(Messages.LINK.STARTING.text(Map.of("service", bot.displayName())));
+                    return completed(Config.TEXTS.MESSENGERS.LINK.STARTING.text(Map.of("service", bot.displayName())));
                 }
                 // Уже привязан — показываем привязку, а не новый код; код ещё действует — тот же самый.
                 return bot.binding(uniqueId).thenCompose(found -> {
@@ -146,9 +146,9 @@ final class LinkCommand {
                     }
                     String waiting = bot.pendingAccount(uniqueId);
                     if (waiting != null) {
-                        return CompletableFuture.completedFuture(List.of(Messages.LINK.CONFIRM.linkCard(uniqueId, GhastCard.Mood.IDLE, Map.of("account", waiting, "service", bot.displayName(), "id", bot.id()), Config.MESSENGERS.LINK.FIGURE)));
+                        return CompletableFuture.completedFuture(List.of(Config.TEXTS.MESSENGERS.LINK.CONFIRM.linkCard(uniqueId, GhastCard.Mood.IDLE, Map.of("account", waiting, "service", bot.displayName(), "id", bot.id()), Config.MESSENGERS.LINK.FIGURE)));
                     }
-                    return bot.issueCode(uniqueId).thenApply(code -> List.of(Messages.LINK.CODE.linkCard(uniqueId, GhastCard.Mood.IDLE, Map.of(
+                    return bot.issueCode(uniqueId).thenApply(code -> List.of(Config.TEXTS.MESSENGERS.LINK.CODE.linkCard(uniqueId, GhastCard.Mood.IDLE, Map.of(
                             "code", code,
                             "service", bot.displayName(),
                             "id", bot.id(),

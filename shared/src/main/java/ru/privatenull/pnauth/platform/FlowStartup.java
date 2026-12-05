@@ -28,7 +28,6 @@ import ru.privatenull.pnauth.service.AuthService;
 import ru.privatenull.pnauth.storage.JdbcAuthRepository;
 import ru.privatenull.pnauth.verification.DefaultVerificationService;
 import ru.privatenull.pnauth.verification.bot.ChatBot;
-import ru.privatenull.pnauth.message.Messages;
 
 /** Всё вокруг входа игрока: маршрут, одна сессия, журнал и предупреждения. */
 final class FlowStartup {
@@ -54,7 +53,7 @@ final class FlowStartup {
                     var player = proxyAdapter.player(id);
                     if (player != null) {
                         player.disconnect(MessageComponents.deserialize(
-                            Messages.ACCESS.ALREADY_ONLINE.text(), messages.format()));
+                            Config.TEXTS.LOGIN.ACCESS.ALREADY_ONLINE.text(), messages.format()));
                     }
                 }, backupExecutor);
             var heartbeat = authService.platform().getTasks().schedule(

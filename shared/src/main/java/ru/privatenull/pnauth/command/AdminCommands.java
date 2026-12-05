@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.command;
 
+import ru.privatenull.pnauth.config.Config;
+import ru.privatenull.pnauth.message.Message;
 import static ru.privatenull.pnauth.command.CommandSupport.completed;
 import java.util.List;
 import java.util.Map;
@@ -9,7 +11,6 @@ import java.util.concurrent.CompletionStage;
 import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.message.AuthMessages;
-import ru.privatenull.pnauth.message.Messages;
 
 /** Разбор /auth <команда> администратора: права и выбор исполнителя. */
 final class AdminCommands {
@@ -53,15 +54,15 @@ final class AdminCommands {
         };
         String permission = "pnauth.admin.commands." + permissionSuffix;
         if (!request.hasPermission(permission)) {
-            return completed(Messages.NO_PERMISSION.text());
+            return completed(Config.TEXTS.COMMANDS.NO_PERMISSION.text());
         }
         // Права достаются по нику: на пиратском сервере зайти под ником админа может кто угодно.
         if (!allowed(request.uniqueId())) {
-            return completed(Messages.RESULT.NOT_AUTHENTICATED.text());
+            return completed(Config.TEXTS.COMMANDS.RESULT.NOT_AUTHENTICATED.text());
         }
         return switch (command) {
-            case "info" -> args.size() == 1 ? accountCommands.info(args.get(0)) : usage("info");
-            case "ip" -> args.size() == 1 ? accountCommands.ip(args.get(0)) : usage("ip");
+            case "info" -> args.size() == 1 ? accountCommands.info(args.get(0)) : usage(Config.TEXTS.ADMIN.ADMIN.COMMANDS.INFO);
+            case "ip" -> args.size() == 1 ? accountCommands.ip(args.get(0)) : usage(Config.TEXTS.ADMIN.ADMIN.COMMANDS.IP);
             case "unlink" -> accountCommands.adminUnlink(args);
             case "unlock" -> accountCommands.unlock(args);
             case "alerts" -> accountCommands.alerts(request);
@@ -77,64 +78,64 @@ final class AdminCommands {
             case "forcelogin" -> forceLogin(args);
             case "forcepremium", "premium" -> forcePremium(args);
             case "forceregister", "forcereg", "register" -> forceRegister(args);
-            default -> completed(Messages.HELP.lines());
+            default -> completed(Config.TEXTS.COMMANDS.HELP.lines());
         };
     }
 
-    private CompletionStage<List<String>> usage(String command) {
-        return completed(messages.text("admin.commands." + command));
+    private CompletionStage<List<String>> usage(Message usage) {
+        return completed(messages.text(usage));
     }
 
     private CompletionStage<List<String>> unregister(List<String> args) {
         if (args.size() != 1) {
-            return completed(Messages.ADMIN.COMMANDS.UNREGISTER.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.COMMANDS.UNREGISTER.text());
         }
         String username = args.get(0);
         return api.unregister(username).thenApply(result ->
-            List.of(adminResult("unregister", result, username))
+            List.of(adminResult(Config.TEXTS.ADMIN.ADMIN.UNREGISTER.SUCCESS, result, username))
         );
     }
 
     private CompletionStage<List<String>> changePassword(List<String> args) {
         if (args.size() != 2) {
-            return completed(Messages.ADMIN.COMMANDS.CHANGEPASSWORD.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.COMMANDS.CHANGEPASSWORD.text());
         }
         return api.adminChangePassword(args.get(0), args.get(1))
-            .thenApply(result -> List.of(adminResult("changepassword", result, args.get(0))));
+            .thenApply(result -> List.of(adminResult(Config.TEXTS.ADMIN.ADMIN.CHANGEPASSWORD.SUCCESS, result, args.get(0))));
     }
 
     private CompletionStage<List<String>> forceLogin(List<String> args) {
         if (args.size() != 1) {
-            return completed(Messages.ADMIN.COMMANDS.FORCELOGIN.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.COMMANDS.FORCELOGIN.text());
         }
         String username = args.get(0);
         return api.forceLogin(username).thenApply(result ->
-            List.of(adminResult("forcelogin", result, username))
+            List.of(adminResult(Config.TEXTS.ADMIN.ADMIN.FORCELOGIN.SUCCESS, result, username))
         );
     }
 
     private CompletionStage<List<String>> forcePremium(List<String> args) {
         if (args.size() != 1) {
-            return completed(Messages.ADMIN.COMMANDS.FORCEPREMIUM.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.COMMANDS.FORCEPREMIUM.text());
         }
         return api.togglePremium(args.get(0))
-            .thenApply(result -> List.of(adminResult("forcepremium", result, args.get(0))));
+            .thenApply(result -> List.of(adminResult(Config.TEXTS.ADMIN.ADMIN.FORCEPREMIUM.SUCCESS, result, args.get(0))));
     }
 
     private CompletionStage<List<String>> forceRegister(List<String> args) {
         if (args.size() != 2) {
-            return completed(Messages.ADMIN.COMMANDS.FORCEREGISTER.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.COMMANDS.FORCEREGISTER.text());
         }
         return api.forceRegister(args.get(0), args.get(1))
-            .thenApply(result -> List.of(adminResult("forceregister", result, args.get(0))));
+            .thenApply(result -> List.of(adminResult(Config.TEXTS.ADMIN.ADMIN.FORCEREGISTER.SUCCESS, result, args.get(0))));
     }
 
-    private String adminResult(String command, AuthResult result, String player) {
+    private String adminResult(Message success, AuthResult result, String player) {
         if (result == AuthResult.SUCCESS) {
-            return messages.text("admin." + command + ".success", Map.of("player", player));
+            return messages.text(success, Map.of("player", player));
         }
         if (result == AuthResult.PLAYER_NOT_FOUND) {
-            return Messages.PLAYER_NOT_FOUND.text();
+            return Config.TEXTS.COMMANDS.PLAYER_NOT_FOUND.text();
         }
         return support.resultMessage(result);
     }

@@ -13,7 +13,7 @@ import ru.privatenull.pnauth.cluster.transport.ClusterTransport;
 import ru.privatenull.pnauth.command.AuthCommandService;
 import ru.privatenull.pnauth.command.AuthPlatformBridge;
 import ru.privatenull.pnauth.config.AuthConfig;
-import ru.privatenull.pnauth.config.AuthMessagesYamlConfig;
+import ru.privatenull.pnauth.config.texts.AuthMessagesYamlConfig;
 import ru.privatenull.pnauth.config.PnAuthConfiguration;
 import ru.privatenull.pnauth.config.settings.HttpSettings;
 import ru.privatenull.pnauth.extension.DefaultAuthExtensionRegistry;

@@ -43,7 +43,17 @@ public class ServersFile {
     })
     public String REFUSAL_MESSAGE = "SERVER";
 
-    @ConfigComment("Домен входа → сервер после входа, например play.example.com: survival.")
+    @ConfigComment({
+        "Свой сервер после входа для домена, по которому зашёл игрок. Пример:",
+        "forced-hosts:",
+        "  survival.example.com: survival",
+        "  mini.example.com: minigames",
+        "Слева домен без порта, целиком, регистр не важен; маски вроде *.example.com не работают.",
+        "Справа один сервер, как он назван в настройках прокси. Он заменяет весь список backend, balancer не нужен.",
+        "Домена нет в списке — сервер выбирается из backend. Вход всё равно идёт через auth.",
+        "Это не [forced-hosts] из velocity.toml: тот список прокси, после входа pnAuth смотрит сюда.",
+        "Пусто: {}",
+    })
     public Map<String, String> FORCED_HOSTS = new LinkedHashMap<>();
 
     /** Проверяет файл целиком вместе с настройками встроенного Limbo. */

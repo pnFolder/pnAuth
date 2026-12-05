@@ -1,5 +1,12 @@
-package ru.privatenull.pnauth.config;
+package ru.privatenull.pnauth.config.texts;
 
+import ru.privatenull.pnauth.config.AuthConfig;
+import ru.privatenull.pnauth.config.Config;
+import ru.privatenull.pnauth.config.ConfigLayout;
+import ru.privatenull.pnauth.config.legacy.LegacyConfigSplit;
+import ru.privatenull.pnauth.config.legacy.LegacyMessagesSplit;
+import ru.privatenull.pnauth.config.PnAuthConfiguration;
+import ru.privatenull.pnauth.config.ConfigTestSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.privatenull.pnauth.message.AuthMessages;
@@ -101,12 +108,23 @@ class MessageTextsTest extends ConfigTestSupport {
     }
 
     @Test
+    void ownScreenSpeedStaysAfterReload(@TempDir Path dir) throws Exception {
+        PnAuthConfiguration configuration = configuration(dir.resolve("config.yml"));
+        configuration.load();
+        Path login = dir.resolve("texts/login.yml");
+        Files.writeString(login, Files.readString(login).replaceFirst("(?m)^screen:(\r?\n)", "screen:$1  my-own:$1    speed: 7$1"));
+
+        assertEquals(7, ((Number) configuration.reload().texts().get("screen.my-own.speed")).intValue());
+    }
+
+    @Test
     void oldMessagesFileMovesOnlyChangedTexts(@TempDir Path dir) throws Exception {
         Path config = dir.resolve("config.yml");
         Files.writeString(config, "locale: ru\n");
         Path messages = dir.resolve("messages");
         Files.createDirectories(messages);
-        String unchanged = (String) AuthMessagesYamlConfig.forLocale("ru").toFlatMap().get("result.totp_invalid");
+        String unchanged = LegacyMessagesSplit.plain(
+            AuthMessagesYamlConfig.forLocale("ru").toFlatMap().get(Config.TEXTS.TWO_FACTOR.RESULT.TOTP_INVALID.key()));
         Files.writeString(messages.resolve("messages_ru.yml"), """
             access:
               ip-online-limit: Слишком много игроков с вашего адреса

@@ -1,8 +1,11 @@
 package ru.privatenull.pnauth.message;
 
+import ru.privatenull.pnauth.config.Config;
+import ru.privatenull.pnauth.config.texts.Texts;
+
 import org.pnfolder.pnlibrary.api.config.ConfigLines;
 import ru.privatenull.pnauth.api.AuthStatus;
-import ru.privatenull.pnauth.config.AuthMessagesYamlConfig;
+import ru.privatenull.pnauth.config.texts.AuthMessagesYamlConfig;
 import ru.privatenull.pnauth.display.Screen;
 import ru.privatenull.pnauth.message.render.MessageRenderer;
 import ru.privatenull.pnauth.message.render.MessageRenderers;
@@ -22,11 +25,18 @@ public final class AuthMessages {
     private final Map<String, Object> values;
     private final MessageFormat format;
     private final MessageRenderer renderer;
+    private final Texts texts;
 
     private AuthMessages(Map<String, Object> values, MessageFormat format) {
         this.values = Map.copyOf(values);
+        this.texts = new Texts().fill(this.values);
         this.format = format;
         this.renderer = MessageRenderers.forFormat(format);
+    }
+
+    /** Эти же тексты полями: их и получает {@code Config.TEXTS}. */
+    public Texts texts() {
+        return texts;
     }
 
     /** Кто выполняет действия из текстов: игрок, список действий, значения для {имён}. */
@@ -121,6 +131,32 @@ public final class AuthMessages {
         return String.join("\n", kept);
     }
 
+    public String text(Message message) {
+        return text(message.key());
+    }
+
+    public String text(Message message, Map<String, String> replacements) {
+        return text(message.key(), replacements);
+    }
+
+    public List<String> lines(Message message) {
+        return lines(message.key());
+    }
+
+    public void play(UUID playerId, Message message, Map<String, String> values) {
+        play(playerId, message.key(), values);
+    }
+
+    public String card(Message message, UUID playerId, GhastCard.Mood mood, Map<String, String> replacements) {
+        return card(message.key(), playerId, mood, replacements);
+    }
+
+    /** Экран по его {@code title}: рядом лежат subtitle, speed и subtitle-speed. */
+    public Screen screen(Message title, Map<String, String> replacements) {
+        String key = title.key();
+        return screenAt(key.substring(0, key.lastIndexOf('.') + 1), replacements);
+    }
+
     public String text(String key) {
         Object value = resolve(key);
         return renderer.render(value != null ? body(value) : key);
@@ -191,7 +227,10 @@ public final class AuthMessages {
 
     /** Экран {@code screen.<name>}: title, subtitle, speed и subtitle-speed. */
     public Screen screen(String name, Map<String, String> replacements) {
-        String root = "screen." + name + ".";
+        return screenAt(Texts.prefix(Texts.declared().LOGIN.SCREEN) + name + ".", replacements);
+    }
+
+    private Screen screenAt(String root, Map<String, String> replacements) {
         Duration speed = Screen.ticks(resolve(root + "speed"), Duration.ofMillis(100));
         return new Screen(frames(root + "title", replacements), frames(root + "subtitle", replacements),
             speed, Screen.ticks(resolve(root + "subtitle-speed"), speed));
@@ -222,7 +261,7 @@ public final class AuthMessages {
     }
 
     public String prompt(AuthStatus status) {
-        return text("prompt." + status.name().toLowerCase(Locale.ROOT));
+        return text(Messages.prompt(status));
     }
 
     private volatile ViewPreferences views = new ViewPreferences(null);
@@ -293,8 +332,7 @@ public final class AuthMessages {
         String body = text(key, values);
         // {how} — разметка с кликом, поэтому подставляется после остальных значений: те экранируются.
         if (body.contains("{how}")) {
-            body = body.replace("{how}", text("prompt.how_" + (passwordInChat ? "chat_" : "command_")
-                + (key.endsWith("unregistered") ? "register" : "login")));
+            body = body.replace("{how}", text(how(key.equals(Config.TEXTS.LOGIN.WELCOME.UNREGISTERED.key()))));
         }
         GhastStyle style = formats.ghast();
         GhastCard.Mood shown = ghastMood(key, mood);
@@ -302,19 +340,22 @@ public final class AuthMessages {
             return body;
         }
         return views.compact(playerId)
-            ? GhastCard.compact(shown, body, text("view.to_full"))
-            : GhastCard.full(style, shown, body, text("view.to_compact"));
+            ? GhastCard.compact(shown, body, text(Config.TEXTS.LOGIN.VIEW.TO_FULL))
+            : GhastCard.full(style, shown, body, text(Config.TEXTS.LOGIN.VIEW.TO_COMPACT));
     }
 
     /** Приветствие при входе; для остальных статусов — обычная подсказка. */
     public String welcome(AuthStatus status, String player, UUID playerId) {
         String column = playerId == null ? null : steps.chat(status, player, playerId);
         if (column != null && status != AuthStatus.TOTP_PENDING) {
-            play(playerId, "welcome." + status.name().toLowerCase(Locale.ROOT), Map.of("player", player));
+            Message welcome = welcomeOf(status);
+            if (welcome != null) {
+                play(playerId, welcome, Map.of("player", player));
+            }
             return column;
         }
         if (status != AuthStatus.UNREGISTERED && status != AuthStatus.UNAUTHENTICATED) {
-            play(playerId, "prompt." + status.name().toLowerCase(Locale.ROOT), Map.of("player", player));
+            play(playerId, Messages.prompt(status), Map.of("player", player));
             return prompt(status);
         }
         Map<String, String> values = new HashMap<>(Map.of("player", player));
@@ -322,8 +363,24 @@ public final class AuthMessages {
         if (status == AuthStatus.UNREGISTERED && registerTimeout != null) {
             values.put("timeout", registerTimeout);
         }
-        play(playerId, "welcome." + status.name().toLowerCase(Locale.ROOT), values);
-        return card("welcome." + status.name().toLowerCase(Locale.ROOT), playerId, GhastCard.Mood.IDLE, values);
+        play(playerId, welcomeOf(status), values);
+        return card(welcomeOf(status), playerId, GhastCard.Mood.IDLE, values);
+    }
+
+    private Message how(boolean registering) {
+        if (passwordInChat) {
+            return registering ? Config.TEXTS.LOGIN.PROMPT.HOW_CHAT_REGISTER : Config.TEXTS.LOGIN.PROMPT.HOW_CHAT_LOGIN;
+        }
+        return registering ? Config.TEXTS.LOGIN.PROMPT.HOW_COMMAND_REGISTER : Config.TEXTS.LOGIN.PROMPT.HOW_COMMAND_LOGIN;
+    }
+
+    /** Приветствие есть только у тех, кто ещё не вошёл паролем; иначе {@code null}. */
+    private static Message welcomeOf(AuthStatus status) {
+        return switch (status) {
+            case UNREGISTERED -> Config.TEXTS.LOGIN.WELCOME.UNREGISTERED;
+            case UNAUTHENTICATED -> Config.TEXTS.LOGIN.WELCOME.UNAUTHENTICATED;
+            case NOT_LOADED, TOTP_PENDING, AUTHENTICATED -> null;
+        };
     }
 
     /**
@@ -334,7 +391,7 @@ public final class AuthMessages {
         if (playerId != null) {
             views.remember(playerId, null);
         }
-        String card = draw("auth.registered", playerId, GhastCard.Mood.SUCCESS, Map.of("player", player));
+        String card = draw(Config.TEXTS.LOGIN.AUTH.REGISTERED.key(), playerId, GhastCard.Mood.SUCCESS, Map.of("player", player));
         if (format != MessageFormat.MINI_MESSAGE) {
             return card.replace("{password}", "••••••");
         }

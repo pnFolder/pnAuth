@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.flow;
 
+import ru.privatenull.pnauth.config.Config;
+import ru.privatenull.pnauth.message.Message;
 import ru.privatenull.pnauth.config.files.SecurityFile;
 import ru.privatenull.pnauth.config.PnAuthYamlConfig;
 import org.pnfolder.pnlibrary.api.audience.AudienceExtensions;
@@ -125,7 +127,7 @@ public final class MultiAccountAlerts implements AutoCloseable {
         if (others.isEmpty() || total < settings.ALERTS.FROM) {
             return;
         }
-        send("admin.alts.registered", Map.of(
+        send(Config.TEXTS.ADMIN.ADMIN.ALTS.REGISTERED, Map.of(
             "player", username,
             "ip", ip,
             "count", Integer.toString(total),
@@ -148,15 +150,15 @@ public final class MultiAccountAlerts implements AutoCloseable {
                 .filter(record -> ip.equals(record.registeredIp()))
                 .map(MultiAccountAlerts::name)
                 .toList();
-        send("admin.alts.blocked", Map.of(
+        send(Config.TEXTS.ADMIN.ADMIN.ALTS.BLOCKED, Map.of(
             "player", username != null ? username : "?",
             "ip", ip,
             "count", Integer.toString(names.size()),
             "accounts", names.isEmpty() ? "—" : names(names, messages.formats())));
     }
 
-    private void send(String key, Map<String, String> values) {
-        String text = messages.text(key, values);
+    private void send(Message alert, Map<String, String> values) {
+        String text = messages.text(alert, values);
         var component = MessageComponents.deserialize(text, messages.format());
         console.accept(MessageComponents.serializePlain(component).strip());
         if (proxy == null) {

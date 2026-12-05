@@ -1,5 +1,23 @@
 package ru.privatenull.pnauth.config;
 
+import ru.privatenull.pnauth.config.texts.AdminTexts;
+import ru.privatenull.pnauth.config.texts.CaptchaTexts;
+import ru.privatenull.pnauth.config.texts.CommandTexts;
+import ru.privatenull.pnauth.config.legacy.ConfigRelayout;
+import ru.privatenull.pnauth.config.legacy.LegacyConfigSplit;
+import ru.privatenull.pnauth.config.legacy.LegacyMessagesSplit;
+import ru.privatenull.pnauth.config.texts.LoginTexts;
+import ru.privatenull.pnauth.config.texts.MessageLayout;
+import ru.privatenull.pnauth.config.texts.MessageSerializer;
+import ru.privatenull.pnauth.config.texts.MessengerTexts;
+import ru.privatenull.pnauth.config.texts.SecurityTexts;
+import ru.privatenull.pnauth.config.texts.SessionTexts;
+import ru.privatenull.pnauth.config.texts.Texts;
+import ru.privatenull.pnauth.config.texts.TwoFactorTexts;
+import java.util.LinkedHashMap;
+import java.io.UncheckedIOException;
+import ru.privatenull.pnauth.message.Message;
+import ru.privatenull.pnauth.config.files.FiguresFile;
 import org.pnfolder.pnlibrary.api.config.CommentPolicy;
 import org.pnfolder.pnlibrary.api.config.ConfigDocument;
 import org.pnfolder.pnlibrary.api.config.ConfigNamingStrategy;
@@ -109,6 +127,7 @@ public class PnAuthConfiguration {
         };
         this.logger = logger;
         this.fallbackJdbcUrl = "jdbc:sqlite:" + folder.resolve("auth.db");
+        scope.serializer(Message.class, new MessageSerializer());
         scope.serializer(
             MessageFormat.class,
             new MessageFormatSerializer(logger != null ? logger.with("component", "config") : null)
@@ -125,17 +144,50 @@ public class PnAuthConfiguration {
         add(ConfigLayout.MESSENGERS, MessengersFile.class, MessengersFile::new, (y, v) -> y.messengers = v);
         add(ConfigLayout.NETWORK, NetworkFile.class, NetworkFile::new, (y, v) -> y.network = v);
         add(ConfigLayout.LIMBO, LimboFile.class, LimboFile::new, (y, v) -> y.limbo = v);
+        add(ConfigLayout.FIGURES, FiguresFile.class, FiguresFile::new, (y, v) -> y.figures = v);
         if (paper) {
             add(ConfigLayout.PAPER, PaperFile.class, PaperFile::new, (y, v) -> y.paper = v);
         }
-        for (MessageLayout.TextFile text : MessageLayout.FILES) {
-            add(text.path(), ConfigDocument.class,
-                () -> new ConfigDocument(MessageLayout.defaultsFor(text.path(), locale)),
-                (y, v) -> MessageLayout.flatten("", v.toMap(), y.texts));
-        }
+        texts(MessageLayout.LOGIN, LoginTexts.class, LoginTexts::new, LoginTexts::english);
+        texts(MessageLayout.SECURITY, SecurityTexts.class, SecurityTexts::new, SecurityTexts::english);
+        texts(MessageLayout.TOTP, TwoFactorTexts.class, TwoFactorTexts::new, TwoFactorTexts::english);
+        texts(MessageLayout.CAPTCHA, CaptchaTexts.class, CaptchaTexts::new, CaptchaTexts::english);
+        texts(MessageLayout.SESSION, SessionTexts.class, SessionTexts::new, SessionTexts::english);
+        texts(MessageLayout.MESSENGERS, MessengerTexts.class, MessengerTexts::new, MessengerTexts::english);
+        texts(MessageLayout.FALLBACK, CommandTexts.class, CommandTexts::new, CommandTexts::english);
+        texts(MessageLayout.ADMIN, AdminTexts.class, AdminTexts::new, AdminTexts::english);
 
         for (Part<?> part : parts) {
             register(scope, part);
+        }
+    }
+
+    /** Файл текстов читается прямо в свой класс; при другом языке в полях сначала ставится английский. */
+    private <T> void texts(String path, Class<T> type, Supplier<T> russian, Consumer<T> english) {
+        add(path, type, () -> {
+            T file = russian.get();
+            if (!"ru".equals(locale)) {
+                english.accept(file);
+            }
+            return file;
+        }, (y, v) -> {
+            MessageLayout.flatten("", Texts.valuesOf(v), y.texts);
+            addOwnKeys(path, y.texts);
+        });
+    }
+
+    /** Ключи, которых нет в классе (например, своя скорость экрана), тоже берутся из файла. */
+    private void addOwnKeys(String path, Map<String, Object> target) {
+        Path file = folder.resolve(path);
+        if (!Files.isRegularFile(file)) {
+            return;
+        }
+        try {
+            Map<String, Object> own = new LinkedHashMap<>();
+            MessageLayout.flatten("", LegacyConfigSplit.read(file), own);
+            own.forEach(target::putIfAbsent);
+        } catch (IOException error) {
+            throw new UncheckedIOException(path + ": " + error.getMessage(), error);
         }
     }
 
@@ -319,7 +371,7 @@ public class PnAuthConfiguration {
         }
     }
 
-    static String textHeader(MessageLayout.TextFile text) {
+    public static String textHeader(MessageLayout.TextFile text) {
         return "# pnAuth: тексты — " + text.description() + ".\n"
             + "# Язык выбирается в config.yml → locale. Удалите ключ, и при следующем запуске вернётся текст по умолчанию.\n"
             + "# Тексты игроку можно писать списком действий: [message], [title] a | b, [actionbar], [sound] ключ, [ghast] вид.\n"

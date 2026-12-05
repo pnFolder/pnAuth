@@ -39,7 +39,6 @@ import ru.privatenull.pnauth.config.settings.HttpSettings;
 import ru.privatenull.pnauth.config.files.SecurityFile;
 import ru.privatenull.pnauth.security.password.PasswordPolicy;
 import ru.privatenull.pnauth.verification.VerificationLinkCode;
-import ru.privatenull.pnauth.message.Messages;
 
 /**
  * Общий бот pnAuth для мессенджеров (Telegram, VK, Discord). Игрок привязывает аккаунт кодом из
@@ -520,7 +519,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
                 case "K" -> {
                     showMenu(chat, messageId, target);
                     String player = name(target);
-                    boolean kicked = players.kick(target, Messages.LINK.KICKED.text(Map.of("service", displayName)));
+                    boolean kicked = players.kick(target, Config.TEXTS.MESSENGERS.LINK.KICKED.text(Map.of("service", displayName)));
                     reply(chat, kicked ? texts.kicked.joined() : texts.notOnline.joined(), Map.of("player", player));
                 }
                 case "R" -> {
@@ -606,8 +605,8 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
                     Instant.now().plus(Duration.ofMinutes(codeMinutes())), notice);
                 pending.put(playerId, waiting);
                 pendingListener.accept(playerId, account);
-                Messages.LINK.CONFIRM.play(playerId, Map.of("service", displayName));
-                boolean shown = players.send(playerId, Messages.LINK.CONFIRM.linkCard(playerId, GhastCard.Mood.IDLE, Map.of("account", account, "service", displayName, "id", id), Config.MESSENGERS.LINK.FIGURE));
+                Config.TEXTS.MESSENGERS.LINK.CONFIRM.play(playerId, Map.of("service", displayName));
+                boolean shown = players.send(playerId, Config.TEXTS.MESSENGERS.LINK.CONFIRM.linkCard(playerId, GhastCard.Mood.IDLE, Map.of("account", account, "service", displayName, "id", id), Config.MESSENGERS.LINK.FIGURE));
                 if (!shown) {
                     pending.remove(playerId);
                     pendingListener.accept(playerId, "");
@@ -647,8 +646,8 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
                 .thenCompose(ignored -> sendBanner(Banner.LINKED, link.chat(),
                     fill(texts.linked.joined(), Map.of("player", player)), List.of()))
                 .thenApply(ignored -> {
-                    Messages.LINK.DONE.play(playerId, Map.of("service", displayName));
-                    players.send(playerId, Messages.LINK.DONE.linkCard(playerId, GhastCard.Mood.SUCCESS, Map.of("account", link.account(), "service", displayName, "id", id), Config.MESSENGERS.LINK.FIGURE));
+                    Config.TEXTS.MESSENGERS.LINK.DONE.play(playerId, Map.of("service", displayName));
+                    players.send(playerId, Config.TEXTS.MESSENGERS.LINK.DONE.linkCard(playerId, GhastCard.Mood.SUCCESS, Map.of("account", link.account(), "service", displayName, "id", id), Config.MESSENGERS.LINK.FIGURE));
                     return true;
                 });
         });
@@ -673,7 +672,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         }
         pendingListener.accept(playerId, "");
         show(chat, messageId, fill(texts.linkCancelled.joined(), Map.of("player", name(playerId))), List.of());
-        players.send(playerId, Messages.LINK.CANCELLED.text(Map.of("service", displayName, "id", id)));
+        players.send(playerId, Config.TEXTS.MESSENGERS.LINK.CANCELLED.text(Map.of("service", displayName, "id", id)));
     }
 
     private void close(PendingLink link, String template, String player) {
@@ -730,7 +729,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
     public String waitingMessage(VerificationBinding binding) {
         // Свой экран ожидания рисует AuthDeadlines: пустая строка отключает второй боссбар.
         return messages.formats().steps().waiting().enabled() ? ""
-            : Messages.LINK.WAITING.text(Map.of("service", displayName));
+            : Config.TEXTS.MESSENGERS.LINK.WAITING.text(Map.of("service", displayName));
     }
 
     @Override
@@ -843,7 +842,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         // Ждущий подтверждения вход тоже отклоняется.
         sent.values().stream().filter(entry -> entry.request.uniqueId().equals(playerId) && entry.request.isPending())
             .toList().forEach(entry -> entry.request.deny("Denied in " + displayName));
-        players.kick(playerId, Messages.KICK.FROZEN.text(Map.of("service", displayName)));
+        players.kick(playerId, Config.TEXTS.LOGIN.KICK.FROZEN.text(Map.of("service", displayName)));
         logger.info(displayName + ": " + chat + " заморозил аккаунт " + name(playerId));
         List<Button> row = new ArrayList<>();
         row.add(new Button(buttons.unfreeze, "uf:" + playerId));

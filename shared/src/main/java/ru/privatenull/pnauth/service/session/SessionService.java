@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.service.session;
 
+import ru.privatenull.pnauth.message.Message;
+import ru.privatenull.pnauth.config.Config;
 import ru.privatenull.pnauth.config.files.LoginMethodsFile;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.config.files.SecurityFile;
@@ -36,7 +38,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import ru.privatenull.pnauth.api.DialogPreference;
 import ru.privatenull.pnauth.service.preference.DialogPreferenceService;
-import ru.privatenull.pnauth.message.Messages;
 
 /** Подключение, выход и вход по паролю. */
 public class SessionService {
@@ -203,9 +204,9 @@ public class SessionService {
                 return;
             }
             env.getAudiences().player(uniqueId).sendMessage(MessageComponents.deserialize(
-                    Messages.AUTH.PASSWORD_LEAKED_LOGIN.card(uniqueId, GhastCard.Mood.URGENT, Map.of()),
+                    Config.TEXTS.SECURITY.AUTH.PASSWORD_LEAKED_LOGIN.card(uniqueId, GhastCard.Mood.URGENT, Map.of()),
                     state.messages.format()));
-            Messages.AUTH.PASSWORD_LEAKED_LOGIN.play(uniqueId, Map.of());
+            Config.TEXTS.SECURITY.AUTH.PASSWORD_LEAKED_LOGIN.play(uniqueId, Map.of());
         }).exceptionally(error -> {
             System.getLogger("pnAuth").log(System.Logger.Level.WARNING, "Не удалось проверить пароль по базе утечек", error);
             return null;
@@ -246,7 +247,7 @@ public class SessionService {
                 System.getLogger("pnAuth").log(System.Logger.Level.INFO, "Вход без пароля отклонён для "
                     + record.realName() + ": другой клиент (" + String.join(", ", different) + ")");
                 if (check.NOTIFY_PLAYER) {
-                    tell(uniqueId, "session.client_changed");
+                    tell(uniqueId, Config.TEXTS.SESSION.SESSION.CLIENT_CHANGED);
                 }
             }
             return;
@@ -262,23 +263,23 @@ public class SessionService {
             env.getDialogs().closeAll(uniqueId);
         }
         if (totp) {
-            tell(uniqueId, "session.client_totp");
+            tell(uniqueId, Config.TEXTS.SESSION.SESSION.CLIENT_TOTP);
             return;
         }
         state.rejoin.authenticated(uniqueId);
         if (check.NOTIFY_PLAYER) {
-            tell(uniqueId, "session.restored");
+            tell(uniqueId, Config.TEXTS.SESSION.SESSION.RESTORED);
         }
         state.events.callEvent(new UserAuthenticatedEvent(uniqueId, record.realName(), UserAuthenticatedEvent.Cause.SESSION));
     }
 
-    private void tell(UUID uniqueId, String key) {
+    private void tell(UUID uniqueId, Message message) {
         AuthEnvironment env = state.platform;
         if (env == null) {
             return;
         }
         env.getAudiences().player(uniqueId).sendMessage(
-            MessageComponents.deserialize(state.messages.text(key), state.messages.format()));
+            MessageComponents.deserialize(state.messages.text(message), state.messages.format()));
     }
 
     /** Ищет аккаунт во внешнем источнике или в своей базе; заодно обновляет изменившееся имя. */

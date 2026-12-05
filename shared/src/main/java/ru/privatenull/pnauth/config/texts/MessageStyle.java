@@ -1,9 +1,6 @@
-package ru.privatenull.pnauth.config;
+package ru.privatenull.pnauth.config.texts;
 
-import ru.privatenull.pnauth.config.MessageSections.Problem;
-import ru.privatenull.pnauth.config.MessageSections.Step;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -239,24 +236,6 @@ final class MessageStyle {
 
     static String cardText(String... lines) {
         return String.join("\n", lines);
-    }
-
-    static void problem(Problem problem, String text, String advice) {
-        problem.text = text;
-        problem.advice = advice;
-    }
-
-    static void problem(Map<String, Object> m, String key, Problem problem) {
-        m.put("steps.error." + key + ".text", problem.text);
-        m.put("steps.error." + key + ".advice", problem.advice);
-    }
-
-    static void step(Step step, String name, String done, String shortName, String hint, String hintCommand) {
-        step.name = name;
-        step.done = done;
-        step.shortName = shortName;
-        step.hint = hint;
-        step.hintCommand = hintCommand;
     }
 
     static String passwordHover(String label, String revealTitle, String warning) {

@@ -1,7 +1,7 @@
 package ru.privatenull.pnauth.message;
 
 import org.junit.jupiter.api.Test;
-import ru.privatenull.pnauth.config.AuthMessagesYamlConfig;
+import ru.privatenull.pnauth.config.texts.AuthMessagesYamlConfig;
 
 import java.util.List;
 import java.util.Map;

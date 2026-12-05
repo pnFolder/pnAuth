@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.command;
 
+import ru.privatenull.pnauth.config.Config;
+import ru.privatenull.pnauth.message.Message;
 import ru.privatenull.pnauth.config.PnAuthYamlConfig;
 import static ru.privatenull.pnauth.command.CommandSupport.normalize;
 import static ru.privatenull.pnauth.command.CommandSupport.completed;
@@ -57,7 +59,7 @@ final class PlayerCommands {
                 int expectedArguments = files.security.PASSWORD.REPEAT_ON_REGISTER ? 2 : 1;
                 if (args.size() != expectedArguments) {
                     return completed(
-                        (files.security.PASSWORD.REPEAT_ON_REGISTER ? Messages.USAGE.REGISTER : Messages.USAGE.REGISTER_SINGLE).text()
+                        (files.security.PASSWORD.REPEAT_ON_REGISTER ? Config.TEXTS.COMMANDS.USAGE.REGISTER : Config.TEXTS.COMMANDS.USAGE.REGISTER_SINGLE).text()
                     );
                 }
                 operation = api.register(
@@ -69,25 +71,25 @@ final class PlayerCommands {
             }
             case "login", "l" -> {
                 if (args.size() != 1) {
-                    return completed(Messages.USAGE.LOGIN.text());
+                    return completed(Config.TEXTS.COMMANDS.USAGE.LOGIN.text());
                 }
                 operation = api.login(uniqueId, args.get(0));
             }
             case "logout" -> {
                 if (!args.isEmpty()) {
-                    return completed(Messages.USAGE.LOGOUT.text());
+                    return completed(Config.TEXTS.COMMANDS.USAGE.LOGOUT.text());
                 }
                 operation = api.logout(uniqueId);
             }
             case "changepassword", "changepass" -> {
                 if (args.size() != 2) {
-                    return completed(Messages.USAGE.CHANGEPASSWORD.text());
+                    return completed(Config.TEXTS.COMMANDS.USAGE.CHANGEPASSWORD.text());
                 }
                 operation = api.changePassword(uniqueId, args.get(0), args.get(1));
             }
             case "unregister", "unreg" -> {
                 if (args.size() != 1) {
-                    return completed(Messages.USAGE.UNREGISTER.text());
+                    return completed(Config.TEXTS.COMMANDS.USAGE.UNREGISTER.text());
                 }
                 operation = api.unregister(uniqueId, args.get(0));
             }
@@ -95,11 +97,11 @@ final class PlayerCommands {
                 return links.run(uniqueId, args, request.permissionChecker());
             }
             case "premium" -> {
-                return completed(Messages.NO_PERMISSION.text());
+                return completed(Config.TEXTS.COMMANDS.NO_PERMISSION.text());
             }
             case "ui", "dialogs" -> {
                 if (args.size() != 1) {
-                    return completed(Messages.USAGE.UI.text());
+                    return completed(Config.TEXTS.COMMANDS.USAGE.UI.text());
                 }
                 DialogPreference preference = switch (normalize(args.get(0))) {
                     case "auto" -> DialogPreference.AUTO;
@@ -108,18 +110,18 @@ final class PlayerCommands {
                     default -> null;
                 };
                 if (preference == null) {
-                    return completed(Messages.USAGE.UI.text());
+                    return completed(Config.TEXTS.COMMANDS.USAGE.UI.text());
                 }
                 operation = api.setDialogPreference(uniqueId, preference);
             }
             case "totp", "2fa" -> {
                 if (args.isEmpty()) {
-                    return completed(Messages.USAGE.TOTP.text());
+                    return completed(Config.TEXTS.COMMANDS.USAGE.TOTP.text());
                 }
                 String action = normalize(args.get(0));
                 if ("enable".equals(action)) {
                     if (args.size() != 2) {
-                        return completed(Messages.USAGE.TOTP.text());
+                        return completed(Config.TEXTS.COMMANDS.USAGE.TOTP.text());
                     }
                     String password = args.get(1);
                     return api.beginTotpSetup(uniqueId, password, files.methods.TOTP.ISSUER)
@@ -130,7 +132,7 @@ final class PlayerCommands {
                                 return List.of(support.resultMessage(rejected.result()));
                             }
                             support.logFailure("totp", error);
-                            return List.of(Messages.OPERATION_ERROR.text());
+                            return List.of(Config.TEXTS.COMMANDS.OPERATION_ERROR.text());
                         });
                 }
                 if ("verify".equals(action) && args.size() == 2) {
@@ -138,7 +140,7 @@ final class PlayerCommands {
                 } else if ("disable".equals(action) && args.size() == 3) {
                     operation = api.disableTotp(uniqueId, args.get(1), args.get(2));
                 } else {
-                    return completed(Messages.USAGE.TOTP.text());
+                    return completed(Config.TEXTS.COMMANDS.USAGE.TOTP.text());
                 }
             }
             case "security" -> {
@@ -146,12 +148,12 @@ final class PlayerCommands {
             }
             case "status" -> {
                 if (!args.isEmpty()) {
-                    return completed(Messages.USAGE.STATUS.text());
+                    return completed(Config.TEXTS.COMMANDS.USAGE.STATUS.text());
                 }
-                return completed(messages.text("status." + api.status(uniqueId).name().toLowerCase(Locale.ROOT)));
+                return completed(messages.text(Messages.status(api.status(uniqueId))));
             }
             default -> {
-                return completed(Messages.HELP.lines());
+                return completed(Config.TEXTS.COMMANDS.HELP.lines());
             }
         }
 
@@ -159,19 +161,19 @@ final class PlayerCommands {
         return operation.handle((result, error) -> {
             if (error != null) {
                 support.logFailure(executedCommand, error);
-                return List.of(Messages.OPERATION_ERROR.text());
+                return List.of(Config.TEXTS.COMMANDS.OPERATION_ERROR.text());
             }
             if (result == AuthResult.ADDITIONAL_VERIFICATION_REQUIRED && messages.formats().steps().waiting().enabled()) {
                 var pending = api.verification().findPlayerRequest(uniqueId);
                 if (pending.isPresent()) {
                     // Первый раз экран ожидания уже показан; на повтор отвечаем коротко.
-                    return waitingBefore ? List.of(Messages.VERIFICATION.STILL_WAITING.text(Map.of("service", AuthDeadlines.serviceName(api, pending.get().binding().providerId())))) : List.<String>of();
+                    return waitingBefore ? List.of(Config.TEXTS.MESSENGERS.VERIFICATION.STILL_WAITING.text(Map.of("service", AuthDeadlines.serviceName(api, pending.get().binding().providerId())))) : List.<String>of();
                 }
             }
             boolean entered = result == AuthResult.SUCCESS && api.isAuthenticated(uniqueId);
-            messages.play(uniqueId, entered
-                ? registeredPassword != null ? "auth.registered" : "auth.success"
-                : "result." + result.name().toLowerCase(Locale.ROOT), Map.of("player", username));
+            Message sound = !entered ? Messages.result(result)
+                : registeredPassword != null ? Config.TEXTS.LOGIN.AUTH.REGISTERED : Config.TEXTS.LOGIN.AUTH.SUCCESS;
+            messages.play(uniqueId, sound, Map.of("player", username));
             if (entered) {
                 String done = messages.steps().done(registeredPassword != null, username, uniqueId);
                 if (done != null) {
@@ -179,7 +181,7 @@ final class PlayerCommands {
                 }
                 return List.of(registeredPassword != null
                     ? messages.registered(username, registeredPassword, uniqueId)
-                    : Messages.AUTH.SUCCESS.text());
+                    : Config.TEXTS.LOGIN.AUTH.SUCCESS.text());
             }
             return List.of(support.resultMessage(result));
         });
@@ -187,10 +189,10 @@ final class PlayerCommands {
 
     private List<String> totpSetupMessages(TotpSetup setup) {
         return List.of(
-            Messages.TOTP.SECRET.text(Map.of("secret", setup.secret())),
-            Messages.TOTP.URI.text(Map.of("uri", setup.provisioningUri())),
-            Messages.TOTP.RECOVERY.text(Map.of("codes", String.join(", ", setup.recoveryCodes()))),
-            Messages.TOTP.CONFIRM.text()
+            Config.TEXTS.TWO_FACTOR.TOTP.SECRET.text(Map.of("secret", setup.secret())),
+            Config.TEXTS.TWO_FACTOR.TOTP.URI.text(Map.of("uri", setup.provisioningUri())),
+            Config.TEXTS.TWO_FACTOR.TOTP.RECOVERY.text(Map.of("codes", String.join(", ", setup.recoveryCodes()))),
+            Config.TEXTS.TWO_FACTOR.TOTP.CONFIRM.text()
         );
     }
 }

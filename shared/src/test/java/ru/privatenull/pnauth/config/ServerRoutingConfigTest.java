@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.config;
 
+import ru.privatenull.pnauth.config.legacy.LegacyConfigSplit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.pnfolder.pnlibrary.api.chat.style.ChatTone;

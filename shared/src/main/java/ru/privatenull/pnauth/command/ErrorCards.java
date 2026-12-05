@@ -1,5 +1,8 @@
 package ru.privatenull.pnauth.command;
 
+import ru.privatenull.pnauth.config.Config;
+import ru.privatenull.pnauth.message.LoginProblem;
+import ru.privatenull.pnauth.message.Message;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,57 +35,70 @@ final class ErrorCards {
             return output;
         }
         String line = output.get(0);
-        String key = null;
+        Message card = null;
+        LoginProblem problem = null;
         GhastCard.Mood mood = GhastCard.Mood.ERROR;
         if (totp && is(line, AuthResult.TOTP_INVALID)) {
-            key = "auth.totp_invalid";
+            problem = LoginProblem.TOTP_INVALID;
         } else if (login && is(line, AuthResult.INVALID_PASSWORD)) {
-            key = "auth.wrong_password";
+            card = Config.TEXTS.SECURITY.AUTH.WRONG_PASSWORD;
+            problem = LoginProblem.WRONG_PASSWORD;
         } else if (login && (is(line, AuthResult.TOO_MANY_ATTEMPTS) || is(line, AuthResult.LOCKED_OUT))) {
-            key = "auth.locked";
+            card = Config.TEXTS.SECURITY.AUTH.LOCKED;
+            problem = LoginProblem.LOCKED;
             mood = GhastCard.Mood.URGENT;
         } else if (register && is(line, AuthResult.PASSWORDS_DO_NOT_MATCH)) {
-            key = "auth.passwords_mismatch";
+            card = Config.TEXTS.SECURITY.AUTH.PASSWORDS_MISMATCH;
+            problem = LoginProblem.PASSWORDS_MISMATCH;
         } else if (register && is(line, AuthResult.INVALID_PASSWORD_FORMAT)) {
-            key = "auth.password_format";
+            card = Config.TEXTS.SECURITY.AUTH.PASSWORD_FORMAT;
+            problem = LoginProblem.PASSWORD_FORMAT;
             mood = GhastCard.Mood.URGENT;
         } else if (register && is(line, AuthResult.PASSWORD_CONTAINS_USERNAME)) {
-            key = "auth.password_name";
+            card = Config.TEXTS.SECURITY.AUTH.PASSWORD_NAME;
+            problem = LoginProblem.PASSWORD_NAME;
             mood = GhastCard.Mood.URGENT;
         } else if (register && is(line, AuthResult.PASSWORD_TOO_COMMON)) {
-            key = "auth.password_common";
+            card = Config.TEXTS.SECURITY.AUTH.PASSWORD_COMMON;
+            problem = LoginProblem.PASSWORD_COMMON;
             mood = GhastCard.Mood.URGENT;
         } else if (register && is(line, AuthResult.PASSWORD_LEAKED)) {
-            key = "auth.password_leaked";
+            card = Config.TEXTS.SECURITY.AUTH.PASSWORD_LEAKED;
+            problem = LoginProblem.PASSWORD_LEAKED;
         } else if (register && is(line, AuthResult.PASSWORD_ONLY_DIGITS)) {
-            key = "auth.password_only_digits";
+            card = Config.TEXTS.SECURITY.AUTH.PASSWORD_ONLY_DIGITS;
+            problem = LoginProblem.PASSWORD_ONLY_DIGITS;
             mood = GhastCard.Mood.URGENT;
         } else if (register && is(line, AuthResult.PASSWORD_NEEDS_DIGITS)) {
-            key = "auth.password_needs_digits";
+            card = Config.TEXTS.SECURITY.AUTH.PASSWORD_NEEDS_DIGITS;
+            problem = LoginProblem.PASSWORD_NEEDS_DIGITS;
             mood = GhastCard.Mood.URGENT;
         } else if (register && is(line, AuthResult.PASSWORD_NEEDS_LETTERS)) {
-            key = "auth.password_needs_letters";
+            card = Config.TEXTS.SECURITY.AUTH.PASSWORD_NEEDS_LETTERS;
+            problem = LoginProblem.PASSWORD_NEEDS_LETTERS;
             mood = GhastCard.Mood.URGENT;
         }
-        if (key == null) {
+        if (problem == null) {
             // Своё сообщение не должно сразу уехать под повторную карточку этапов.
             messages.steps().postpone(uniqueId);
             return output;
         }
-        messages.play(uniqueId, key, Map.of());
+        if (card != null) {
+            messages.play(uniqueId, card, Map.of());
+        }
         Map<String, String> values = Map.of(
             "min", Integer.toString(security.PASSWORD.MIN_LENGTH),
             "max", Integer.toString(security.PASSWORD.MAX_LENGTH),
             "digits", Integer.toString(security.PASSWORD.MIN_DIGITS),
             "letters", Integer.toString(security.PASSWORD.MIN_LETTERS));
         String column = messages.steps().enabled()
-            ? messages.steps().error(key.substring("auth.".length()), api.status(uniqueId), player, uniqueId, values)
+            ? messages.steps().error(problem, api.status(uniqueId), player, uniqueId, values)
             : null;
         if (column != null) {
             return List.of(column);
         }
         // Для кода 2FA отдельной карточки нет: вне этапов остаётся обычная строка.
-        return totp ? output : List.of(messages.card(key, uniqueId, mood, values));
+        return card == null ? output : List.of(messages.card(card, uniqueId, mood, values));
     }
 
     private boolean is(String line, AuthResult result) {

@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.config;
 
+import ru.privatenull.pnauth.config.files.FiguresFile;
 import ru.privatenull.pnauth.config.files.CommandsFile;
 import ru.privatenull.pnauth.config.files.DatabaseFile;
 import ru.privatenull.pnauth.config.files.LimboFile;
@@ -82,6 +83,8 @@ public record AuthConfig(
         try {
             security.check();
             methods.check();
+            yaml.figures = or(yaml.figures, FiguresFile::new);
+            yaml.figures.check();
             checkLogin(main);
         } catch (IllegalArgumentException error) {
             throw new IOException(error.getMessage(), error);

@@ -207,7 +207,7 @@ public class MainFile {
 
         @ConfigComment({
             "Фигура слева: random — новая на каждый вход, player — своя у каждого ника, daily — меняется каждый день,",
-            "season — по времени года, id (ghast, cat) или список через запятую. Все фигуры: /pnauth figures.",
+            "season — по времени года, id (ghast, cat) или список через запятую. Сами фигуры: figures.yml, посмотреть: /pnauth figures.",
         })
         public String FIGURE = "random";
 
@@ -323,7 +323,7 @@ public class MainFile {
         @ConfigComment("false — гаста нет нигде.")
         public boolean ENABLED = true;
 
-        @ConfigComment("Рисунок по строкам: X — тело, e — глаза и рот, точка — пусто.")
+        @ConfigComment("Свой гаст вместо того, что в figures.yml. Лучше правьте figures.yml.")
         public List<String> SHAPE = new ArrayList<>(GhastStyle.DEFAULT.shape());
 
         @ConfigComment("Цвета тела сверху вниз.")

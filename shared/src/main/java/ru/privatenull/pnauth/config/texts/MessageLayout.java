@@ -1,5 +1,7 @@
-package ru.privatenull.pnauth.config;
+package ru.privatenull.pnauth.config.texts;
 
+import ru.privatenull.pnauth.config.Config;
+import java.util.stream.Stream;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -49,53 +51,6 @@ public final class MessageLayout {
         new TextFile(VK, "бот VK: сообщения и кнопки"),
         new TextFile(DISCORD, "бот Discord: сообщения и кнопки"));
 
-    /** Префикс ключа → файл. Проверяются по порядку, первый подходящий побеждает. */
-    private static final List<Map.Entry<String, String>> RULES = List.of(
-        Map.entry("link.", MESSENGERS),
-        Map.entry("verification.", MESSENGERS),
-        Map.entry("result.additional-verification-required", MESSENGERS),
-        Map.entry("screen.verification.", MESSENGERS),
-        Map.entry("totp.", TOTP),
-        Map.entry("result.totp-", TOTP),
-        Map.entry("result.recovery-code-invalid", TOTP),
-        Map.entry("prompt.totp-pending", TOTP),
-        Map.entry("captcha.", CAPTCHA),
-        Map.entry("screen.captcha.", CAPTCHA),
-        Map.entry("screen.", LOGIN),
-        Map.entry("session.", SESSION),
-        Map.entry("result.password-", SECURITY),
-        Map.entry("result.passwords-do-not-match", SECURITY),
-        Map.entry("result.invalid-password-format", SECURITY),
-        Map.entry("auth.password-", SECURITY),
-        Map.entry("auth.passwords-mismatch", SECURITY),
-        Map.entry("result.invalid-password", SECURITY),
-        Map.entry("result.too-many-attempts", SECURITY),
-        Map.entry("result.locked-out", SECURITY),
-        Map.entry("auth.wrong-password", SECURITY),
-        Map.entry("auth.locked", SECURITY),
-        Map.entry("access.banned", SECURITY),
-        Map.entry("access.rejoin-delay", SECURITY),
-        Map.entry("access.ip-", SECURITY),
-        Map.entry("access.invalid-name", SECURITY),
-        Map.entry("access.wrong-name-case", SECURITY),
-        Map.entry("result.invalid-username", SECURITY),
-        Map.entry("result.username-taken", SECURITY),
-        Map.entry("admin", ADMIN),
-        Map.entry("broadcast.", ADMIN),
-        Map.entry("config.", ADMIN),
-        Map.entry("access.", LOGIN),
-        Map.entry("dialog.", LOGIN),
-        Map.entry("display.", LOGIN),
-        Map.entry("view.", LOGIN),
-        Map.entry("welcome.", LOGIN),
-        Map.entry("steps.", LOGIN),
-        Map.entry("reminder.", LOGIN),
-        Map.entry("kick.", LOGIN),
-        Map.entry("prompt.", LOGIN),
-        Map.entry("auth.", LOGIN),
-        Map.entry("result.dialog-preference-", LOGIN)
-    );
-
     private MessageLayout() {
     }
 
@@ -105,13 +60,7 @@ public final class MessageLayout {
     }
 
     public static String fileOf(String key) {
-        String normalized = norm(key);
-        for (Map.Entry<String, String> rule : RULES) {
-            if (normalized.startsWith(rule.getKey())) {
-                return rule.getValue();
-            }
-        }
-        return FALLBACK;
+        return Texts.fileOf(norm(key));
     }
 
     /** Встроенные тексты одного файла на нужном языке, в порядке встроенного перевода. */
@@ -127,7 +76,7 @@ public final class MessageLayout {
 
     /** Кладёт {@code a.b.c} вложенными разделами; уже занятое место не перезаписывается. */
     @SuppressWarnings("unchecked")
-    static void nest(Map<String, Object> target, String key, Object value) {
+    public static void nest(Map<String, Object> target, String key, Object value) {
         String[] path = key.split("\\.");
         Map<String, Object> section = target;
         for (int i = 0; i < path.length - 1; i++) {
@@ -145,7 +94,7 @@ public final class MessageLayout {
                 lines.add(0, "[ghast] " + mood);
             }
             value = lines;
-        } else if (value instanceof String text && !key.startsWith("screen.")) {
+        } else if (value instanceof String text && !key.startsWith(Texts.prefix(Texts.declared().LOGIN.SCREEN))) {
             // Как записать остальной текст (строкой или списком), решает библиотека. У экранов список — это кадры.
             value = ConfigLines.of(text).toYaml();
         }
@@ -153,26 +102,28 @@ public final class MessageLayout {
     }
 
     /** Разделы, тексты которых отправляются игроку сообщением. Окна, экраны и причины кика сюда не входят. */
-    private static final List<String> SENT =
-        List.of("auth.", "result.", "welcome.", "prompt.", "captcha.", "reminder.", "link.", "status.", "usage.");
+    private static final List<String> SENT = Stream.of(Texts.declared().LOGIN.AUTH, Texts.declared().LOGIN.RESULT, Texts.declared().LOGIN.WELCOME,
+        Texts.declared().LOGIN.PROMPT, Texts.declared().CAPTCHA.CAPTCHA,
+        Texts.declared().LOGIN.REMINDER, Texts.declared().MESSENGERS.LINK, Texts.declared().COMMANDS.STATUS,
+            Texts.declared().COMMANDS.USAGE).map(Texts::prefix).toList();
 
     /** Карточки, рядом с которыми по умолчанию стоит гаст, и его настроение. */
     private static final Map<String, String> GHAST = Map.ofEntries(
-        Map.entry("welcome.unregistered", "idle"),
-        Map.entry("welcome.unauthenticated", "idle"),
-        Map.entry("auth.registered", "success"),
-        Map.entry("auth.wrong-password", "error"),
-        Map.entry("auth.passwords-mismatch", "error"),
-        Map.entry("auth.password-leaked", "error"),
-        Map.entry("auth.locked", "urgent"),
-        Map.entry("auth.password-format", "urgent"),
-        Map.entry("auth.password-name", "urgent"),
-        Map.entry("auth.password-common", "urgent"),
-        Map.entry("auth.password-only-digits", "urgent"),
-        Map.entry("auth.password-needs-digits", "urgent"),
-        Map.entry("auth.password-needs-letters", "urgent"),
-        Map.entry("auth.password-leaked-login", "urgent"),
-        Map.entry("reminder.urgent", "urgent"));
+        Map.entry(Config.TEXTS.LOGIN.WELCOME.UNREGISTERED.key(), "idle"),
+        Map.entry(Config.TEXTS.LOGIN.WELCOME.UNAUTHENTICATED.key(), "idle"),
+        Map.entry(Config.TEXTS.LOGIN.AUTH.REGISTERED.key(), "success"),
+        Map.entry(Config.TEXTS.SECURITY.AUTH.WRONG_PASSWORD.key(), "error"),
+        Map.entry(Config.TEXTS.SECURITY.AUTH.PASSWORDS_MISMATCH.key(), "error"),
+        Map.entry(Config.TEXTS.SECURITY.AUTH.PASSWORD_LEAKED.key(), "error"),
+        Map.entry(Config.TEXTS.SECURITY.AUTH.LOCKED.key(), "urgent"),
+        Map.entry(Config.TEXTS.SECURITY.AUTH.PASSWORD_FORMAT.key(), "urgent"),
+        Map.entry(Config.TEXTS.SECURITY.AUTH.PASSWORD_NAME.key(), "urgent"),
+        Map.entry(Config.TEXTS.SECURITY.AUTH.PASSWORD_COMMON.key(), "urgent"),
+        Map.entry(Config.TEXTS.SECURITY.AUTH.PASSWORD_ONLY_DIGITS.key(), "urgent"),
+        Map.entry(Config.TEXTS.SECURITY.AUTH.PASSWORD_NEEDS_DIGITS.key(), "urgent"),
+        Map.entry(Config.TEXTS.SECURITY.AUTH.PASSWORD_NEEDS_LETTERS.key(), "urgent"),
+        Map.entry(Config.TEXTS.SECURITY.AUTH.PASSWORD_LEAKED_LOGIN.key(), "urgent"),
+        Map.entry(Config.TEXTS.LOGIN.REMINDER.URGENT.key(), "urgent"));
 
     private static boolean sent(String key) {
         return SENT.stream().anyMatch(key::startsWith);
@@ -188,7 +139,7 @@ public final class MessageLayout {
     }
 
     /** Вложенные разделы обратно в ключи {@code a.b.c}. */
-    static void flatten(String prefix, Map<?, ?> source, Map<String, Object> target) {
+    public static void flatten(String prefix, Map<?, ?> source, Map<String, Object> target) {
         source.forEach((name, value) -> {
             if (name == null || value == null) {
                 return;
@@ -220,7 +171,7 @@ public final class MessageLayout {
         Map.entry("verification.waiting-title", "screen.verification.title"),
         Map.entry("verification.waiting-subtitle", "screen.verification.subtitle"));
 
-    static String renamed(String key) {
+    public static String renamed(String key) {
         String normalized = norm(key);
         return RENAMED.getOrDefault(normalized, normalized);
     }

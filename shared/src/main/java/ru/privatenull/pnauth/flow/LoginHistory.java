@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.flow;
 
+import ru.privatenull.pnauth.message.Message;
 import ru.privatenull.pnauth.config.files.MainFile;
 import ru.privatenull.pnauth.config.Config;
 import org.pnfolder.pnlibrary.api.events.bus.EventScope;
@@ -30,7 +31,6 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import java.util.Locale;
-import ru.privatenull.pnauth.message.Messages;
 
 /**
  * Кто пытался войти в аккаунт: неверные пароли, неверные коды и отказы «Не я» в мессенджере.
@@ -238,7 +238,8 @@ public final class LoginHistory implements AutoCloseable {
         unseen.forEach(entry -> ips.add(entry.ip()));
         String shown = ips.size() <= 3 ? String.join(", ", ips)
             : String.join(", ", new ArrayList<>(ips).subList(0, 3)) + " +" + (ips.size() - 3);
-        String text = (messages.views().revealsSecurity(playerId) ? Messages.SECURITY.ALERT : Messages.SECURITY.ALERT_HIDDEN).text(Map.of(
+        String text = (messages.views().revealsSecurity(playerId) ? Config.TEXTS.COMMANDS.SECURITY.ALERT
+            : Config.TEXTS.COMMANDS.SECURITY.ALERT_HIDDEN).text(Map.of(
             "count", Integer.toString(unseen.stream().mapToInt(Entry::count).sum()),
             "date", messages.formats().date(unseen.get(0).last()),
             "ip", shown));
@@ -248,21 +249,21 @@ public final class LoginHistory implements AutoCloseable {
     /** Строки для {@code /pnauth security}. */
     public static List<String> describe(List<Entry> entries, AuthMessages messages, boolean reveal) {
         if (entries.isEmpty()) {
-            return List.of(Messages.SECURITY.EMPTY.text());
+            return List.of(Config.TEXTS.COMMANDS.SECURITY.EMPTY.text());
         }
         List<String> lines = new ArrayList<>();
-        lines.add(Messages.SECURITY.HEADER.text());
+        lines.add(Config.TEXTS.COMMANDS.SECURITY.HEADER.text());
         for (Entry entry : entries.subList(0, Math.min(10, entries.size()))) {
-            lines.add(messages.text((entry.seen() ? "security.line_seen" : "security.line") + (reveal ? "" : "_hidden"), Map.of(
+            lines.add(messages.text(line(entry.seen(), reveal), Map.of(
                 "date", messages.formats().date(entry.last()),
                 "ip", entry.ip(),
                 "count", Integer.toString(entry.count()),
-                "what", messages.text("security." + entry.kind().name().toLowerCase(Locale.ROOT)))));
+                "what", messages.text(what(entry.kind())))));
         }
         if (entries.stream().anyMatch(entry -> !entry.seen())) {
-            lines.add(Messages.SECURITY.ACTIONS.text());
+            lines.add(Config.TEXTS.COMMANDS.SECURITY.ACTIONS.text());
         }
-        lines.add((reveal ? Messages.SECURITY.CONCEAL : Messages.SECURITY.REVEAL).text());
+        lines.add((reveal ? Config.TEXTS.COMMANDS.SECURITY.CONCEAL : Config.TEXTS.COMMANDS.SECURITY.REVEAL).text());
         return lines;
     }
 
@@ -273,5 +274,20 @@ public final class LoginHistory implements AutoCloseable {
 
     private static MainFile.PasswordAlerts alerts() {
         return Config.MAIN.LOGIN.PASSWORD_ALERTS;
+    }
+
+    private static Message line(boolean seen, boolean reveal) {
+        if (seen) {
+            return reveal ? Config.TEXTS.COMMANDS.SECURITY.LINE_SEEN : Config.TEXTS.COMMANDS.SECURITY.LINE_SEEN_HIDDEN;
+        }
+        return reveal ? Config.TEXTS.COMMANDS.SECURITY.LINE : Config.TEXTS.COMMANDS.SECURITY.LINE_HIDDEN;
+    }
+
+    private static Message what(Kind kind) {
+        return switch (kind) {
+            case PASSWORD -> Config.TEXTS.COMMANDS.SECURITY.PASSWORD;
+            case CODE -> Config.TEXTS.COMMANDS.SECURITY.CODE;
+            case DENIED -> Config.TEXTS.COMMANDS.SECURITY.DENIED;
+        };
     }
 }

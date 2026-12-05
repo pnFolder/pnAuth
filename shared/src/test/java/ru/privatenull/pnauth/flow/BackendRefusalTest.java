@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.flow;
 
+import ru.privatenull.pnauth.config.Config;
+import ru.privatenull.pnauth.message.Message;
 import org.junit.jupiter.api.Test;
 import ru.privatenull.pnauth.message.AuthMessages;
 
@@ -13,21 +15,21 @@ class BackendRefusalTest {
 
     @Test
     void picksTheCardByCause() {
-        assertEquals("access.backend_old_client", ProxyAuthActions.refusalKey(probe(true, 800, 774, 0), false));
-        assertEquals("access.backend_new_client", ProxyAuthActions.refusalKey(probe(true, 760, 774, 0), true));
-        assertEquals("access.backend_full", ProxyAuthActions.refusalKey(probe(true, 774, 774, 20), true));
-        assertEquals("access.backend_refused", ProxyAuthActions.refusalKey(probe(true, 774, 774, 1), true));
-        assertEquals("access.backend_missing", ProxyAuthActions.refusalKey(probe(false, 0, 0, 0), false));
-        assertEquals("access.backend_missing", ProxyAuthActions.refusalKey(null, false));
+        assertEquals(Config.TEXTS.LOGIN.ACCESS.BACKEND_OLD_CLIENT, ProxyAuthActions.refusalText(probe(true, 800, 774, 0), false));
+        assertEquals(Config.TEXTS.LOGIN.ACCESS.BACKEND_NEW_CLIENT, ProxyAuthActions.refusalText(probe(true, 760, 774, 0), true));
+        assertEquals(Config.TEXTS.LOGIN.ACCESS.BACKEND_FULL, ProxyAuthActions.refusalText(probe(true, 774, 774, 20), true));
+        assertEquals(Config.TEXTS.LOGIN.ACCESS.BACKEND_REFUSED, ProxyAuthActions.refusalText(probe(true, 774, 774, 1), true));
+        assertEquals(Config.TEXTS.LOGIN.ACCESS.BACKEND_MISSING, ProxyAuthActions.refusalText(probe(false, 0, 0, 0), false));
+        assertEquals(Config.TEXTS.LOGIN.ACCESS.BACKEND_MISSING, ProxyAuthActions.refusalText(null, false));
     }
 
     @Test
     void everyCardHasText() {
         for (String locale : new String[] {"ru", "en"}) {
             AuthMessages messages = AuthMessages.load(locale);
-            for (String key : new String[] {"access.backend_old_client", "access.backend_new_client",
-                "access.backend_full", "access.backend_refused", "access.backend_missing"}) {
-                assertFalse(messages.text(key).equals(key), locale + " " + key);
+            for (Message card : new Message[] {Config.TEXTS.LOGIN.ACCESS.BACKEND_OLD_CLIENT, Config.TEXTS.LOGIN.ACCESS.BACKEND_NEW_CLIENT,
+                Config.TEXTS.LOGIN.ACCESS.BACKEND_FULL, Config.TEXTS.LOGIN.ACCESS.BACKEND_REFUSED, Config.TEXTS.LOGIN.ACCESS.BACKEND_MISSING}) {
+                assertFalse(messages.text(card).equals(card.key()), locale + " " + card.key());
             }
         }
     }

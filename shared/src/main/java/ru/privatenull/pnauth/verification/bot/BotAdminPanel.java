@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.verification.bot;
 
+import ru.privatenull.pnauth.config.Config;
 import ru.privatenull.pnauth.verification.bot.ChatBot.Button;
 import java.util.ArrayList;
 import java.util.List;
@@ -8,7 +9,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import ru.privatenull.pnauth.api.AuthResult;
 import ru.privatenull.pnauth.verification.bot.Banners.Banner;
-import ru.privatenull.pnauth.message.Messages;
 
 /** Админ-панель в боте: поиск игрока, действия над ним и роли. */
 final class BotAdminPanel {
@@ -121,7 +121,7 @@ final class BotAdminPanel {
             bot.logger.info(bot.displayName + ": админ " + chat + " — " + what + " " + player);
             return switch (what) {
                 case "kick" -> {
-                    boolean kicked = bot.players.kick(target, Messages.LINK.KICKED.text(Map.of("service", bot.displayName)));
+                    boolean kicked = bot.players.kick(target, Config.TEXTS.MESSENGERS.LINK.KICKED.text(Map.of("service", bot.displayName)));
                     yield CompletableFuture.completedFuture(new Outcome(
                         bot.fill((kicked ? bot.texts.kicked : bot.texts.notOnline).joined(), Map.of("player", player)), null));
                 }

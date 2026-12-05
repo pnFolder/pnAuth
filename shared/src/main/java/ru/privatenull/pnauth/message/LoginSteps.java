@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.message;
 
+import ru.privatenull.pnauth.config.Config;
 import ru.privatenull.pnauth.api.AuthStatus;
 
 import java.util.ArrayList;
@@ -23,10 +24,6 @@ public final class LoginSteps {
     /** Высота карточки: ровно столько строк видно в закрытом чате. */
     private static final int ROWS = 10;
 
-    /** Один этап: ключи текстов в {@code steps.*}. */
-    private record Step(String name) {
-    }
-
     private final AuthMessages messages;
     private final Set<UUID> repeating = ConcurrentHashMap.newKeySet();
     private final Set<UUID> paused = ConcurrentHashMap.newKeySet();
@@ -42,7 +39,7 @@ public final class LoginSteps {
     };
     private volatile boolean repeatPassword = true;
 
-    private record Trouble(String problem, Map<String, String> values, long until) {
+    private record Trouble(LoginProblem problem, Map<String, String> values, long until) {
     }
 
     LoginSteps(AuthMessages messages) {
@@ -109,12 +106,32 @@ public final class LoginSteps {
     }
 
     /** Шаблон из {@code steps.*} с подставленными {имя}: значения — парами. */
-    private String template(String key, String... pairs) {
-        String result = messages.text("steps." + key);
+    private String template(Message message, String... pairs) {
+        String result = messages.text(message);
         for (int i = 0; i + 1 < pairs.length; i += 2) {
             result = result.replace('{' + pairs[i] + '}', pairs[i + 1]);
         }
         return result;
+    }
+
+    /** Где этап относительно текущего: так выбирается его строка в карточке и в боссбаре. */
+    private enum State { DONE, CURRENT, FAILED, LATER }
+
+    private static Message cardLine(State state) {
+        return switch (state) {
+            case DONE -> Config.TEXTS.LOGIN.STEPS.CARD.DONE;
+            case CURRENT -> Config.TEXTS.LOGIN.STEPS.CARD.CURRENT;
+            case FAILED -> Config.TEXTS.LOGIN.STEPS.CARD.FAILED;
+            case LATER -> Config.TEXTS.LOGIN.STEPS.CARD.LATER;
+        };
+    }
+
+    private static Message barPart(State state) {
+        return switch (state) {
+            case DONE -> Config.TEXTS.LOGIN.STEPS.BAR.PARTS.DONE;
+            case CURRENT, FAILED -> Config.TEXTS.LOGIN.STEPS.BAR.PARTS.CURRENT;
+            case LATER -> Config.TEXTS.LOGIN.STEPS.BAR.PARTS.LATER;
+        };
     }
 
     private void schedule(UUID playerId, Duration delay) {
@@ -154,17 +171,17 @@ public final class LoginSteps {
         messages.views().remember(playerId, null);
         Map<String, String> values = messages.valuesFor(AuthStatus.AUTHENTICATED, player);
         StringBuilder card = new StringBuilder("\n ")
-            .append(say(registered ? Messages.STEPS.WELCOME_NEW : Messages.STEPS.WELCOME_BACK, values)).append("\n\n");
-        List<String> passed = new ArrayList<>();
-        passed.add(registered ? "register" : "login");
+            .append(say(registered ? Config.TEXTS.LOGIN.STEPS.WELCOME_NEW : Config.TEXTS.LOGIN.STEPS.WELCOME_BACK, values)).append("\n\n");
+        List<LoginStage> passed = new ArrayList<>();
+        passed.add(registered ? LoginStage.REGISTER : LoginStage.LOGIN);
         if (registered && repeatPassword) {
-            passed.add("repeat");
+            passed.add(LoginStage.REPEAT);
         }
-        for (String step : passed) {
-            card.append(template("card.done", "step", messages.text("steps." + step + ".name", values))).append('\n');
+        for (LoginStage step : passed) {
+            card.append(template(Config.TEXTS.LOGIN.STEPS.CARD.DONE, "step", messages.text(step.title(), values))).append('\n');
         }
-        card.append(template("card.result", "step", say(Messages.STEPS.JOIN.DONE, values))).append('\n')
-            .append(template("card.result_hint", "hint", say(Messages.STEPS.JOIN.HINT, values)));
+        card.append(template(Config.TEXTS.LOGIN.STEPS.CARD.RESULT, "step", say(Config.TEXTS.LOGIN.STEPS.JOIN.DONE, values))).append('\n')
+            .append(template(Config.TEXTS.LOGIN.STEPS.CARD.RESULT_HINT, "hint", say(Config.TEXTS.LOGIN.STEPS.JOIN.HINT, values)));
         String result = beside(player, playerId, GhastCard.Mood.SUCCESS, card.toString());
         forget(playerId);
         return result;
@@ -193,20 +210,20 @@ public final class LoginSteps {
             || status == AuthStatus.TOTP_PENDING;
     }
 
-    private List<Step> steps(AuthStatus status) {
-        List<Step> result = new ArrayList<>();
+    private List<LoginStage> steps(AuthStatus status) {
+        List<LoginStage> result = new ArrayList<>();
         if (status == AuthStatus.UNREGISTERED) {
-            result.add(new Step("register"));
+            result.add(LoginStage.REGISTER);
             if (repeatPassword) {
-                result.add(new Step("repeat"));
+                result.add(LoginStage.REPEAT);
             }
         } else {
-            result.add(new Step("login"));
+            result.add(LoginStage.LOGIN);
             if (status == AuthStatus.TOTP_PENDING) {
-                result.add(new Step("totp"));
+                result.add(LoginStage.TOTP);
             }
         }
-        result.add(new Step("join"));
+        result.add(LoginStage.JOIN);
         return result;
     }
 
@@ -217,9 +234,8 @@ public final class LoginSteps {
         return status == AuthStatus.UNREGISTERED && repeatPassword && repeating.contains(playerId) ? 1 : 0;
     }
 
-    private String hint(String step, Map<String, String> values, boolean passwordInChat) {
-        String key = "steps." + step + (passwordInChat ? ".hint" : ".hint_command");
-        return messages.text(key, values);
+    private String hint(LoginStage step, Map<String, String> values, boolean passwordInChat) {
+        return messages.text(passwordInChat ? step.hint() : step.hintCommand(), values);
     }
 
     /** Столбик этапов для чата; {@code null} — этапов нет (выключены или статус не про вход). */
@@ -238,10 +254,10 @@ public final class LoginSteps {
     }
 
     /**
-     * Тот же столбик с ошибкой под текущим этапом: {@code problem} — имя из {@code steps.error.*}.
+     * Тот же столбик с ошибкой под текущим этапом: {@code problem} — какая ({@code steps.error.*}).
      * {@code null}, если игрок идёт не по этапам.
      */
-    public String error(String problem, AuthStatus status, String player, UUID playerId, Map<String, String> extra) {
+    public String error(LoginProblem problem, AuthStatus status, String player, UUID playerId, Map<String, String> extra) {
         if (playerId == null || !enabled() || !shown.contains(playerId) || !staged(status)) {
             return null;
         }
@@ -263,19 +279,19 @@ public final class LoginSteps {
         troubles.remove(playerId);
         Map<String, String> values = Map.of("service", service, "time", clock, "player", player);
         StepsStyle.Waiting shown = style().waiting();
-        String card = "\n " + say(Messages.VERIFICATION.HEADING, values) + "\n\n"
-            + template("card.done", "step", say(Messages.VERIFICATION.PASSWORD, values)) + '\n'
-            + template("card.current", "step", say(Messages.VERIFICATION.STEP, values)) + '\n'
-            + (shown.showHint() ? template("card.hint", "hint", say(Messages.VERIFICATION.HINT, values)) + '\n' : "")
-            + template("card.later", "step", say(Messages.STEPS.JOIN.NAME, values))
-            + (shown.showTime() ? "\n\n" + template("card.time", "text", say(Messages.VERIFICATION.TIME, values)) : "");
+        String card = "\n " + say(Config.TEXTS.MESSENGERS.VERIFICATION.HEADING, values) + "\n\n"
+            + template(Config.TEXTS.LOGIN.STEPS.CARD.DONE, "step", say(Config.TEXTS.MESSENGERS.VERIFICATION.PASSWORD, values)) + '\n'
+            + template(Config.TEXTS.LOGIN.STEPS.CARD.CURRENT, "step", say(Config.TEXTS.MESSENGERS.VERIFICATION.STEP, values)) + '\n'
+            + (shown.showHint() ? template(Config.TEXTS.LOGIN.STEPS.CARD.HINT, "hint", say(Config.TEXTS.MESSENGERS.VERIFICATION.HINT, values)) + '\n' : "")
+            + template(Config.TEXTS.LOGIN.STEPS.CARD.LATER, "step", say(Config.TEXTS.LOGIN.STEPS.JOIN.NAME, values))
+            + (shown.showTime() ? "\n\n" + template(Config.TEXTS.LOGIN.STEPS.CARD.TIME, "text", say(Config.TEXTS.MESSENGERS.VERIFICATION.TIME, values)) : "");
         messages.views().remember(playerId, () -> beside(player, playerId, GhastCard.Mood.IDLE, card));
         return beside(player, playerId, GhastCard.Mood.IDLE, card);
     }
 
     /** Столбик рядом с гастом в 10 строк: тексту девять, последняя под кнопку вида. */
-    private String draw(AuthStatus status, String player, UUID playerId, String problem, Map<String, String> extra) {
-        List<Step> steps = steps(status);
+    private String draw(AuthStatus status, String player, UUID playerId, LoginProblem problem, Map<String, String> extra) {
+        List<LoginStage> steps = steps(status);
         int current = current(status, playerId);
         Map<String, String> values = messages.valuesFor(status, player);
         values.putAll(extra);
@@ -286,26 +302,26 @@ public final class LoginSteps {
             values.put("timeout_duration", messages.formats().duration(seconds));
             values.put("timeout", Long.toString(seconds));
         }
-        StringBuilder card = new StringBuilder("\n ").append(say(Messages.STEPS.GREETING, values)).append("\n\n");
+        StringBuilder card = new StringBuilder("\n ").append(say(Config.TEXTS.LOGIN.STEPS.GREETING, values)).append("\n\n");
         for (int i = 0; i < steps.size(); i++) {
-            String step = steps.get(i).name();
-            String state = i < current ? "done" : i != current ? "later" : problem != null ? "failed" : "current";
+            LoginStage step = steps.get(i);
+            State state = i < current ? State.DONE : i != current ? State.LATER : problem != null ? State.FAILED : State.CURRENT;
             // Линии между этапами нет: шрифт Minecraft рисует её обрубками. Где игрок, говорит цвет точки.
-            card.append(template("card." + state, "step", messages.text("steps." + step + ".name", values))).append('\n');
+            card.append(template(cardLine(state), "step", messages.text(step.title(), values))).append('\n');
             if (i == current && problem != null) {
-                card.append(template("card.error", "error", messages.text("steps.error." + problem + ".text", values)))
+                card.append(template(Config.TEXTS.LOGIN.STEPS.CARD.ERROR, "error", messages.text(problem.text(), values)))
                     .append('\n')
-                    .append(template("card.advice", "advice", messages.text("steps.error." + problem + ".advice", values)))
+                    .append(template(Config.TEXTS.LOGIN.STEPS.CARD.ADVICE, "advice", messages.text(problem.advice(), values)))
                     .append('\n');
             } else if (i == current) {
-                card.append(template("card.hint", "hint", hint(step, values, messages.passwordInChat()))).append('\n');
+                card.append(template(Config.TEXTS.LOGIN.STEPS.CARD.HINT, "hint", hint(step, values, messages.passwordInChat()))).append('\n');
             }
         }
         // Ошибка занимает две строки: пустая перед временем убирается, чтобы карточка осталась в десять.
         if (problem == null) {
             card.append('\n');
         }
-        card.append(template(hurry ? "card.time_hurry" : "card.time", "text", say(Messages.STEPS.TIME, values)));
+        card.append(template(hurry ? Config.TEXTS.LOGIN.STEPS.CARD.TIME_HURRY : Config.TEXTS.LOGIN.STEPS.CARD.TIME, "text", say(Config.TEXTS.LOGIN.STEPS.TIME, values)));
         GhastCard.Mood mood = problem != null ? GhastCard.Mood.ERROR : hurry ? GhastCard.Mood.URGENT : GhastCard.Mood.IDLE;
         return beside(player, playerId, mood, card.toString());
     }
@@ -317,7 +333,7 @@ public final class LoginSteps {
             return gap + "\n" + card + "\n";
         }
         return gap + (messages.views().compact(playerId)
-            ? plain(card, say(Messages.VIEW.TO_FULL, Map.of()))
+            ? plain(card, say(Config.TEXTS.LOGIN.VIEW.TO_FULL, Map.of()))
             : full(figure(player, playerId).style(style), mood, card));
     }
 
@@ -330,7 +346,7 @@ public final class LoginSteps {
         Figures.Figure figure = Figures.pick(style().figure(), "", playerId, System.nanoTime(),
             LocalDate.now(messages.formats().zone()));
         return messages.views().compact(playerId)
-            ? plain(body, say(Messages.VIEW.TO_FULL, Map.of()))
+            ? plain(body, say(Config.TEXTS.LOGIN.VIEW.TO_FULL, Map.of()))
             : full(figure.style(style), mood, body);
     }
 
@@ -350,15 +366,19 @@ public final class LoginSteps {
         Figures.Figure wanted = Figures.find(id);
         if (wanted == null) {
             StringBuilder list = new StringBuilder();
-            for (Figures.Figure figure : Figures.ALL) {
+            for (Figures.Figure figure : Figures.all()) {
                 String name = ru ? figure.name() : figure.nameEn();
                 list.append(list.length() == 0 ? "" : ", ").append(rich
                     ? "<click:run_command:'/pnauth figures " + figure.id() + "'><hover:show_text:'" + name + "'>"
                         + paint(figure.top(), figure.id()) + "</hover></click>"
                     : figure.id());
             }
-            String head = (ru ? "Фигуры (" + Figures.ALL.size() + "), сейчас interface.steps.figure: "
-                : "Figures (" + Figures.ALL.size() + "), interface.steps.figure is ") + style().figure();
+            String head = (ru ? "Фигуры (" + Figures.all().size() + "), сейчас interface.steps.figure: "
+                : "Figures (" + Figures.all().size() + "), interface.steps.figure is ") + style().figure();
+            List<String> unknown = Figures.unknown(style().figure());
+            if (!unknown.isEmpty()) {
+                head += (ru ? ". Нет в figures.yml: " : ". Missing in figures.yml: ") + String.join(", ", unknown);
+            }
             return List.of(head, list.toString());
         }
         String title = (ru ? wanted.name() : wanted.nameEn()) + " (" + wanted.id() + ")";
@@ -384,7 +404,7 @@ public final class LoginSteps {
 
     /** Без пустых строк сверху и снизу: иначе верх карточки уезжает из закрытого чата. */
     private String full(GhastStyle style, GhastCard.Mood mood, String body) {
-        return full(style, mood, body, say(Messages.VIEW.TO_COMPACT, Map.of()));
+        return full(style, mood, body, say(Config.TEXTS.LOGIN.VIEW.TO_COMPACT, Map.of()));
     }
 
     private static String full(GhastStyle style, GhastCard.Mood mood, String body, String button) {
@@ -417,32 +437,32 @@ public final class LoginSteps {
      * {@code steps.bar.parts}, но пользоваться ими не обязательно.
      */
     public String bar(AuthStatus status, String player, UUID playerId, String clock) {
-        List<Step> steps = steps(status);
+        List<LoginStage> steps = steps(status);
         int current = current(status, playerId);
         StringBuilder line = new StringBuilder();
         for (int i = 0; i < steps.size(); i++) {
             if (i > 0) {
-                line.append(template("bar.parts.separator"));
+                line.append(template(Config.TEXTS.LOGIN.STEPS.BAR.PARTS.SEPARATOR));
             }
-            String state = i < current ? "done" : i == current ? "current" : "later";
-            line.append(template("bar.parts." + state,
-                "step", messages.text("steps." + steps.get(i).name() + ".short"),
+            State state = i < current ? State.DONE : i == current ? State.CURRENT : State.LATER;
+            line.append(template(barPart(state),
+                "step", messages.text(steps.get(i).shortName()),
                 "number", Integer.toString(i + 1)));
         }
-        String time = template(hurry(playerId) ? "bar.parts.time_hurry" : "bar.parts.time", "time", clock);
+        String time = template(hurry(playerId) ? Config.TEXTS.LOGIN.STEPS.BAR.PARTS.TIME_HURRY : Config.TEXTS.LOGIN.STEPS.BAR.PARTS.TIME, "time", clock);
         Trouble trouble = trouble(playerId);
         if (trouble != null) {
-            return template("bar.error",
-                "error", messages.text("steps.error." + trouble.problem() + ".text", trouble.values()),
-                "advice", messages.text("steps.error." + trouble.problem() + ".advice", trouble.values()),
+            return template(Config.TEXTS.LOGIN.STEPS.BAR.ERROR,
+                "error", messages.text(trouble.problem().text(), trouble.values()),
+                "advice", messages.text(trouble.problem().advice(), trouble.values()),
                 "time", time, "clock", clock, "player", player);
         }
-        String name = steps.get(current).name();
+        LoginStage stage = steps.get(current);
         Map<String, String> values = messages.valuesFor(status, player);
-        return template("bar.text",
+        return template(Config.TEXTS.LOGIN.STEPS.BAR.TEXT,
             "steps", line.toString(),
-            "step", messages.text("steps." + name + ".name", values),
-            "hint", hint(name, values, messages.passwordInChat()),
+            "step", messages.text(stage.title(), values),
+            "hint", hint(stage, values, messages.passwordInChat()),
             "time", time, "clock", clock,
             "number", Integer.toString(current + 1),
             "total", Integer.toString(steps.size()),
@@ -456,20 +476,20 @@ public final class LoginSteps {
         }
         Trouble trouble = trouble(playerId);
         if (trouble != null) {
-            String error = messages.text("steps.error." + trouble.problem() + ".text", trouble.values());
-            String advice = messages.text("steps.error." + trouble.problem() + ".advice", trouble.values());
+            String error = messages.text(trouble.problem().text(), trouble.values());
+            String advice = messages.text(trouble.problem().advice(), trouble.values());
             return new String[] {
-                template("screen.error_title", "error", error, "advice", advice),
-                template("screen.error_subtitle", "error", error, "advice", advice)
+                template(Config.TEXTS.LOGIN.STEPS.SCREEN.ERROR_TITLE, "error", error, "advice", advice),
+                template(Config.TEXTS.LOGIN.STEPS.SCREEN.ERROR_SUBTITLE, "error", error, "advice", advice)
             };
         }
-        String step = steps(status).get(current(status, playerId)).name();
+        LoginStage step = steps(status).get(current(status, playerId));
         Map<String, String> values = messages.valuesFor(status, player);
-        String name = messages.text("steps." + step + ".name", values);
+        String name = messages.text(step.title(), values);
         String hint = hint(step, values, messages.passwordInChat());
         return new String[] {
-            template("screen.title", "step", name, "hint", hint),
-            template("screen.subtitle", "step", name, "hint", hint)
+            template(Config.TEXTS.LOGIN.STEPS.SCREEN.TITLE, "step", name, "hint", hint),
+            template(Config.TEXTS.LOGIN.STEPS.SCREEN.SUBTITLE, "step", name, "hint", hint)
         };
     }
 
@@ -478,6 +498,6 @@ public final class LoginSteps {
     }
 
     private String say(Message message, Map<String, String> values) {
-        return messages.text(message.key(), values);
+        return messages.text(message, values);
     }
 }

@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.flow;
 
+import ru.privatenull.pnauth.message.Message;
 import ru.privatenull.pnauth.config.Config;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
@@ -21,7 +22,6 @@ import java.util.HashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
-import ru.privatenull.pnauth.message.Messages;
 
 /** Authentication transitions use the library's network, independently of the native proxy. */
 public class ProxyAuthActions implements AuthPlatformBridge {
@@ -92,7 +92,8 @@ public class ProxyAuthActions implements AuthPlatformBridge {
             if (current == null) {
                 return;
             }
-            successScreen(current, messages.screen(type + "-success", Map.of()));
+            Message title = "register".equals(type) ? Config.TEXTS.LOGIN.SCREEN.REGISTER_SUCCESS.TITLE : Config.TEXTS.LOGIN.SCREEN.LOGIN_SUCCESS.TITLE;
+                successScreen(current, messages.screen(title, Map.of()));
             if (!Config.SERVERS.backendServers().isEmpty()) {
                 later(ScreenPacing.welcome(), () -> transfer(uniqueId));
             }
@@ -116,7 +117,7 @@ public class ProxyAuthActions implements AuthPlatformBridge {
         String selected = ProxyAuthFlow.selectBackendServer(proxy, virtualHost.apply(uniqueId));
         NetworkServer target = selected != null ? proxy.server(selected) : null;
         if (target == null) {
-            player.disconnect(component("access.backend_missing"));
+            player.disconnect(component(Config.TEXTS.LOGIN.ACCESS.BACKEND_MISSING));
             return;
         }
         BackendConnect own = connect;
@@ -149,19 +150,19 @@ public class ProxyAuthActions implements AuthPlatformBridge {
     }
 
     /** Какой текст {@code access.*} подходит к причине. */
-    static String refusalKey(Probe probe, boolean hasReason) {
+    static Message refusalText(Probe probe, boolean hasReason) {
         if (probe != null && probe.online()) {
             if (probe.clientProtocol() < probe.serverProtocol()) {
-                return "access.backend_old_client";
+                return Config.TEXTS.LOGIN.ACCESS.BACKEND_OLD_CLIENT;
             }
             if (probe.clientProtocol() > probe.serverProtocol()) {
-                return "access.backend_new_client";
+                return Config.TEXTS.LOGIN.ACCESS.BACKEND_NEW_CLIENT;
             }
             if (probe.maxPlayers() > 0 && probe.players() >= probe.maxPlayers()) {
-                return "access.backend_full";
+                return Config.TEXTS.LOGIN.ACCESS.BACKEND_FULL;
             }
         }
-        return hasReason ? "access.backend_refused" : "access.backend_missing";
+        return hasReason ? Config.TEXTS.LOGIN.ACCESS.BACKEND_REFUSED : Config.TEXTS.LOGIN.ACCESS.BACKEND_MISSING;
     }
 
     private Component refusalCard(Probe probe, Component reason) {
@@ -173,7 +174,7 @@ public class ProxyAuthActions implements AuthPlatformBridge {
         values.put("reason", reason == null ? ""
             : PlainTextComponentSerializer.plainText().serialize(reason));
         return MessageComponents.deserialize(
-            messages.text(refusalKey(probe, reason != null), values), messages.format());
+            messages.text(refusalText(probe, reason != null), values), messages.format());
     }
 
     private void successScreen(NetworkPlayer player, Screen screen) {
@@ -198,7 +199,7 @@ public class ProxyAuthActions implements AuthPlatformBridge {
     public void loggedOut(UUID uniqueId) {
         NetworkPlayer player = proxy.player(uniqueId);
         if (player != null) {
-            player.disconnect(component("logout.disconnect"));
+            player.disconnect(component(Config.TEXTS.COMMANDS.LOGOUT.DISCONNECT));
         }
     }
 
@@ -206,7 +207,7 @@ public class ProxyAuthActions implements AuthPlatformBridge {
     public void accountDeleted(UUID uniqueId) {
         NetworkPlayer player = proxy.player(uniqueId);
         if (player != null) {
-            player.disconnect(component("unregister.disconnect"));
+            player.disconnect(component(Config.TEXTS.COMMANDS.UNREGISTER.DISCONNECT));
         }
     }
 
@@ -214,7 +215,7 @@ public class ProxyAuthActions implements AuthPlatformBridge {
     public void accountDeleted(String username) {
         NetworkPlayer player = proxy.player(username);
         if (player != null) {
-            player.disconnect(component("unregister.disconnect"));
+            player.disconnect(component(Config.TEXTS.COMMANDS.UNREGISTER.DISCONNECT));
         }
     }
 
@@ -222,13 +223,13 @@ public class ProxyAuthActions implements AuthPlatformBridge {
     public void broadcast(String message) {
         proxy.sendMessage(
             MessageComponents.deserialize(
-                Messages.BROADCAST.MESSAGE.text(Map.of("message", message)),
+                Config.TEXTS.ADMIN.BROADCAST.MESSAGE.text(Map.of("message", message)),
                 messages.format()
             )
         );
     }
 
-    private Component component(String key) {
-        return MessageComponents.deserialize(messages.text(key), messages.format());
+    private Component component(Message message) {
+        return MessageComponents.deserialize(messages.text(message), messages.format());
     }
 }

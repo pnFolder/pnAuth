@@ -1,4 +1,4 @@
-package ru.privatenull.pnauth.config;
+package ru.privatenull.pnauth.config.legacy;
 
 import java.util.Locale;
 import java.nio.charset.StandardCharsets;
@@ -30,8 +30,8 @@ import ru.privatenull.pnauth.command.UiCommand;
  * значения из config.yml дописываются в него поверх: секция, вставленная в config.yml, считается новее.
  * Сломанный YAML не трогает — ошибку покажет обычная загрузка.
  */
-final class LegacyConfigSplit {
-    static final String BACKUP = "config.yml.before-split";
+public final class LegacyConfigSplit {
+    public static final String BACKUP = "config.yml.before-split";
 
     /** Файл раскладки до 2026-12 и секция единого config.yml 1.3.3, из которой он брался. */
     record OldPart(String file, String legacySection, String description) {
@@ -66,7 +66,7 @@ final class LegacyConfigSplit {
     }
 
     /** Возвращает файлы, в которые что-то перенесено; пустой список — переносить было нечего. */
-    static List<String> run(Path configFile) throws IOException {
+    public static List<String> run(Path configFile) throws IOException {
         if (!Files.isRegularFile(configFile)) {
             return List.of();
         }
@@ -113,7 +113,7 @@ final class LegacyConfigSplit {
     }
 
     /** Заменяет в текстах файлов настроек клики по прежней служебной команде на новую. */
-    static void renameUiCommand(Path folder) throws IOException {
+    public static void renameUiCommand(Path folder) throws IOException {
         for (OldPart part : OLD_PARTS) {
             rewrite(folder.resolve(part.file()));
         }
@@ -136,7 +136,7 @@ final class LegacyConfigSplit {
      * Переводит старый формат {@code network/proxy.yml} ({@code proxy-for} / {@code service-proxies})
      * в единый понятный блок {@code services}.
      */
-    static void migrateNetwork(Path networkFile) throws IOException {
+    public static void migrateNetwork(Path networkFile) throws IOException {
         if (networkFile == null || !Files.isRegularFile(networkFile)) {
             return;
         }
@@ -205,7 +205,7 @@ final class LegacyConfigSplit {
         return value;
     }
 
-    static Map<String, Object> read(Path file) throws IOException {
+    public static Map<String, Object> read(Path file) throws IOException {
         if (!Files.isRegularFile(file)) {
             return new LinkedHashMap<>();
         }
@@ -284,7 +284,7 @@ final class LegacyConfigSplit {
      * Файл капчи с прежними ключами (max-attempts) переписывается заново: иначе в нём остаются мёртвые настройки
      * и тексты про кнопки, а новые разделы дописываются после текстов. Сохраняется только enabled.
      */
-    static boolean resetOldCaptcha(Path folder) throws IOException {
+    public static boolean resetOldCaptcha(Path folder) throws IOException {
         Path captcha = folder.resolve("methods/captcha.yml");
         if (!Files.isRegularFile(captcha)) {
             return false;
@@ -303,7 +303,7 @@ final class LegacyConfigSplit {
      * Убирает ui.processing-title: кадры и скорость теперь в texts. Прежняя стандартная строка title.processing
      * тоже убирается, чтобы дописались кадры; изменённая администратором остаётся одним кадром.
      */
-    static boolean removeProcessingTitle(Path config) throws IOException {
+    public static boolean removeProcessingTitle(Path config) throws IOException {
         if (!Files.isRegularFile(config)) {
             return false;
         }

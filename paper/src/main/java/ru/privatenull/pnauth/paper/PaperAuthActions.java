@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.paper;
 
+import ru.privatenull.pnauth.config.Config;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -13,7 +14,6 @@ import ru.privatenull.pnauth.message.render.MessageComponents;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
-import ru.privatenull.pnauth.message.Messages;
 
 /** Paper/Folia side effects requested by shared authentication events. */
 class PaperAuthActions implements AuthPlatformBridge {
@@ -46,25 +46,25 @@ class PaperAuthActions implements AuthPlatformBridge {
 
     @Override
     public void loggedOut(UUID uniqueId) {
-        disconnect(uniqueId, Messages.LOGOUT.DISCONNECT.text());
+        disconnect(uniqueId, Config.TEXTS.COMMANDS.LOGOUT.DISCONNECT.text());
     }
 
     @Override
     public void accountDeleted(UUID uniqueId) {
-        disconnect(uniqueId, Messages.UNREGISTER.DISCONNECT.text());
+        disconnect(uniqueId, Config.TEXTS.COMMANDS.UNREGISTER.DISCONNECT.text());
     }
 
     @Override
     public void accountDeleted(String username) {
         Player player = Bukkit.getPlayerExact(username);
         if (player != null) {
-            schedule(player, () -> player.kick(component(Messages.UNREGISTER.DISCONNECT.text())));
+            schedule(player, () -> player.kick(component(Config.TEXTS.COMMANDS.UNREGISTER.DISCONNECT.text())));
         }
     }
 
     @Override
     public void broadcast(String message) {
-        String rendered = Messages.BROADCAST.MESSAGE.text(Map.of("message", message));
+        String rendered = Config.TEXTS.ADMIN.BROADCAST.MESSAGE.text(Map.of("message", message));
         for (Player player : Bukkit.getOnlinePlayers()) {
             schedule(player, () -> player.sendMessage(component(rendered)));
         }

@@ -14,7 +14,7 @@ import org.pnfolder.pnlibrary.api.tasks.spec.TaskExecution;
 import org.pnfolder.pnlibrary.api.tasks.spec.TaskSpec;
 import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.config.ConfigLayout;
-import ru.privatenull.pnauth.config.MessageLayout;
+import ru.privatenull.pnauth.config.texts.MessageLayout;
 import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.service.AuthService;
 import ru.privatenull.pnauth.velocity.PnAuthBuild;

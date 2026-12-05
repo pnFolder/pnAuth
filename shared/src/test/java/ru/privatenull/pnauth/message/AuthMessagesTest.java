@@ -1,7 +1,7 @@
 package ru.privatenull.pnauth.message;
 
 import ru.privatenull.pnauth.api.AuthStatus;
-import ru.privatenull.pnauth.config.AuthMessagesYamlConfig;
+import ru.privatenull.pnauth.config.texts.AuthMessagesYamlConfig;
 import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.message.render.MessageRenderers;
 

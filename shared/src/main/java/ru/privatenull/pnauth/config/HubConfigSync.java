@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.config;
 
+import ru.privatenull.pnauth.config.texts.MessageLayout;
 import ru.privatenull.pnauth.config.files.NetworkFile;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import ru.privatenull.pnauth.config.yaml.SafeYaml;

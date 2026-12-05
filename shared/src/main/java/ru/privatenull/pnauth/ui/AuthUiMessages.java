@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.ui;
 
+import ru.privatenull.pnauth.message.Message;
 import net.kyori.adventure.text.Component;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.message.render.MessageComponents;
@@ -15,8 +16,8 @@ public class AuthUiMessages implements AuthUiRenderer {
     }
 
     @Override
-    public Component render(String key, Map<String, String> replacements) {
-        return MessageComponents.deserialize(messages.text(key, replacements), messages.format());
+    public Component render(Message message, Map<String, String> replacements) {
+        return MessageComponents.deserialize(messages.text(message, replacements), messages.format());
     }
 
     @Override

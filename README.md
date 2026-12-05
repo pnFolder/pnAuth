@@ -154,6 +154,7 @@ plugins/pnAuth/
 ├── commands.yml        команды игроков и ярлыки
 ├── security.yml        пароль, попытки входа, ник, аккаунты на IP, хеширование
 ├── login-methods.yml   вход без пароля, лицензия, 2FA, капча
+├── figures.yml         фигуры из блоков рядом с карточками входа
 ├── messengers.yml      привязка к Telegram, VK, Discord и боты
 ├── network.yml         исходящий прокси и сеть из нескольких прокси
 ├── limbo.yml           встроенный Limbo
@@ -509,8 +510,26 @@ bar:
 
 ### Фигуры
 
-Рядом с этапами стоит одна из 36 фигур: гаст, крипер, кот, замок, меч, ракета и другие. Все рисунки и правила
-выбора — в одном файле, `message/Figures.java`. Настройка `config.yml → interface.steps.figure`:
+Рядом с этапами стоит одна из 36 фигур: гаст, крипер, кот, замок, меч, ракета и другие. Все они лежат в
+`figures.yml`: можно править рисунок и цвета, выключать лишние и добавлять свои.
+
+```yaml
+figures:
+  mine:                 # любой id латиницей
+    enabled: true       # false — не выпадает случайно, но по id работает
+    name: Моя
+    name-en: Mine
+    top-color: '#FFFFFF'
+    bottom-color: '#3F6FE0'
+    shape:              # до 10 строк по 16 клеток: X — тело, e — детали, точка — пусто
+      - XXXXXXXXX
+      - XeeXXXeeX
+      - .XXXXXXX.
+seasons:                # что выпадает при figure: season
+  winter: [snowflake, tree, gift, penguin]
+```
+
+Какую показывать — настройка `config.yml → interface.steps.figure`:
 
 | Значение | Что будет |
 |---|---|

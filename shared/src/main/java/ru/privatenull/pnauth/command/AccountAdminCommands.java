@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.command;
 
+import ru.privatenull.pnauth.config.Config;
 import static ru.privatenull.pnauth.command.CommandSupport.blank;
 import static ru.privatenull.pnauth.command.CommandSupport.normalize;
 import static ru.privatenull.pnauth.command.CommandSupport.completed;
@@ -26,7 +27,6 @@ import ru.privatenull.pnauth.storage.AuthRecord;
 import ru.privatenull.pnauth.verification.bot.ChatBot;
 import ru.privatenull.pnauth.verification.bot.GameLink;
 import ru.privatenull.pnauth.message.Message;
-import ru.privatenull.pnauth.message.Messages;
 
 /** Админ-команды об аккаунтах: info, ip, unlink, unlock, freeze, alerts. */
 final class AccountAdminCommands {
@@ -58,10 +58,10 @@ final class AccountAdminCommands {
     CompletionStage<List<String>> adminUnlink(List<String> args) {
         var repo = accounts.directory();
         if (repo == null || linkCommand.bots().isEmpty()) {
-            return completed(Messages.LINK.DISABLED.text());
+            return completed(Config.TEXTS.MESSENGERS.LINK.DISABLED.text());
         }
         if (args.isEmpty() || args.size() > 2) {
-            return completed(Messages.ADMIN.COMMANDS.UNLINK.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.COMMANDS.UNLINK.text());
         }
         String name = args.get(0);
         String wanted = args.size() == 2 ? LinkCommand.service(normalize(args.get(1))) : null;
@@ -69,7 +69,7 @@ final class AccountAdminCommands {
             .supplyAsync(() -> repo.findByUsername(name.toLowerCase(Locale.ROOT)), accounts.executor())
             .thenCompose(found -> {
                 if (found.isEmpty()) {
-                    return CompletableFuture.completedFuture(List.of(Messages.PLAYER_NOT_FOUND.text()));
+                    return CompletableFuture.completedFuture(List.of(Config.TEXTS.COMMANDS.PLAYER_NOT_FOUND.text()));
                 }
                 UUID playerId = found.get().uniqueId();
                 String player = found.get().realName();
@@ -80,17 +80,17 @@ final class AccountAdminCommands {
                         .toList();
                     if (linked.isEmpty()) {
                         return CompletableFuture.completedFuture(
-                            List.of(Messages.ADMIN.UNLINK.NOTHING.text(Map.of("player", player))));
+                            List.of(Config.TEXTS.ADMIN.ADMIN.UNLINK.NOTHING.text(Map.of("player", player))));
                     }
                     if (wanted == null) {
-                        return CompletableFuture.completedFuture(linked.stream().map(bot -> Messages.ADMIN.UNLINK.ENTRY.text(Map.of("player", player, "service", bot.displayName(), "id", bot.id(),
+                        return CompletableFuture.completedFuture(linked.stream().map(bot -> Config.TEXTS.ADMIN.ADMIN.UNLINK.ENTRY.text(Map.of("player", player, "service", bot.displayName(), "id", bot.id(),
                                 "account", bindings.stream().filter(binding -> bot.id().equals(binding.providerId()))
                                     .map(binding -> binding.metadata().getOrDefault(ChatBot.ACCOUNT, "—"))
                                     .findFirst().orElse("—")))).toList());
                     }
                     CompletableFuture<?>[] removals = linked.stream().map(bot -> bot.unlink(playerId))
                         .toArray(CompletableFuture[]::new);
-                    return CompletableFuture.allOf(removals).thenApply(done -> linked.stream().map(bot -> Messages.ADMIN.UNLINK.DONE.text(Map.of("player", player, "service", bot.displayName()))).toList());
+                    return CompletableFuture.allOf(removals).thenApply(done -> linked.stream().map(bot -> Config.TEXTS.ADMIN.ADMIN.UNLINK.DONE.text(Map.of("player", player, "service", bot.displayName()))).toList());
                 });
             });
     }
@@ -98,7 +98,7 @@ final class AccountAdminCommands {
     CompletionStage<List<String>> info(String name) {
         var repo = accounts.directory();
         if (repo == null) {
-            return completed(Messages.ADMIN.BACKUP.DISABLED.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.BACKUP.DISABLED.text());
         }
         return CompletableFuture.supplyAsync(() -> {
             Optional<AuthRecord> found = repo.findByUsername(name.toLowerCase(Locale.ROOT));
@@ -109,18 +109,18 @@ final class AccountAdminCommands {
             return Map.entry(found, sameIp);
         }, accounts.executor()).thenCompose(entry -> {
             if (entry.getKey().isEmpty()) {
-                return CompletableFuture.completedFuture(List.of(Messages.PLAYER_NOT_FOUND.text()));
+                return CompletableFuture.completedFuture(List.of(Config.TEXTS.COMMANDS.PLAYER_NOT_FOUND.text()));
             }
             AuthRecord record = entry.getKey().get();
             String accountName = record.realName() != null ? record.realName() : record.username();
             return api.verification().bindings(record.uniqueId()).thenCombine(api.blocks(accountName), (bindings, blocks) -> {
                 AuthStatus status = api.status(record.uniqueId());
                 String state = switch (status) {
-                    case AUTHENTICATED -> Messages.ADMIN.INFO.STATE_AUTHENTICATED.text();
-                    case UNAUTHENTICATED, TOTP_PENDING, UNREGISTERED -> Messages.ADMIN.INFO.STATE_WAITING.text();
-                    default -> Messages.ADMIN.INFO.STATE_OFFLINE.text();
+                    case AUTHENTICATED -> Config.TEXTS.ADMIN.ADMIN.INFO.STATE_AUTHENTICATED.text();
+                    case UNAUTHENTICATED, TOTP_PENDING, UNREGISTERED -> Config.TEXTS.ADMIN.ADMIN.INFO.STATE_WAITING.text();
+                    default -> Config.TEXTS.ADMIN.ADMIN.INFO.STATE_OFFLINE.text();
                 };
-                String links = bindings.isEmpty() ? Messages.ADMIN.INFO.NONE.text() : bindings.stream()
+                String links = bindings.isEmpty() ? Config.TEXTS.ADMIN.ADMIN.INFO.NONE.text() : bindings.stream()
                     .map(binding -> {
                         GameLink bot = linkCommand.bots().get(binding.providerId());
                         String service = bot != null ? bot.displayName() : binding.providerId();
@@ -137,29 +137,30 @@ final class AccountAdminCommands {
                 values.put("registered_ip", blank(record.registeredIp()) ? "—" : record.registeredIp());
                 values.put("last_login", record.lastLoginAt() != null
                     ? date(record.lastLoginAt())
-                    : Messages.ADMIN.INFO.NEVER.text());
+                    : Config.TEXTS.ADMIN.ADMIN.INFO.NEVER.text());
                 values.put("last_ip", lastIp);
-                values.put("totp", (record.totpSecret() != null ? Messages.ADMIN.INFO.ON : Messages.ADMIN.INFO.OFF).text());
-                values.put("premium", (record.premium() ? Messages.ADMIN.INFO.YES : Messages.ADMIN.INFO.NO).text());
+                values.put("totp", (record.totpSecret() != null ? Config.TEXTS.ADMIN.ADMIN.INFO.ON : Config.TEXTS.ADMIN.ADMIN.INFO.OFF).text());
+                values.put("premium", (record.premium() ? Config.TEXTS.ADMIN.ADMIN.INFO.YES : Config.TEXTS.ADMIN.ADMIN.INFO.NO).text());
                 values.put("links", links);
                 values.put("count", Integer.toString(entry.getValue()));
                 List<String> lines = new ArrayList<>();
-                for (String key : List.of("header", "uuid", "registered", "last_login", "protection", "links")) {
-                    lines.add(messages.text("admin.info." + key, values));
+                for (Message line : List.of(Config.TEXTS.ADMIN.ADMIN.INFO.HEADER, Config.TEXTS.ADMIN.ADMIN.INFO.UUID, Config.TEXTS.ADMIN.ADMIN.INFO.REGISTERED,
+                    Config.TEXTS.ADMIN.ADMIN.INFO.LAST_LOGIN, Config.TEXTS.ADMIN.ADMIN.INFO.PROTECTION, Config.TEXTS.ADMIN.ADMIN.INFO.LINKS)) {
+                    lines.add(messages.text(line, values));
                 }
                 if (entry.getValue() > 1) {
-                    lines.add(Messages.ADMIN.INFO.SAME_IP.text(values));
+                    lines.add(Config.TEXTS.ADMIN.ADMIN.INFO.SAME_IP.text(values));
                 }
                 if (blocks.any()) {
                     values.put("blocks", blocksText(blocks));
-                    lines.add(Messages.ADMIN.INFO.BLOCKS.text(values));
+                    lines.add(Config.TEXTS.ADMIN.ADMIN.INFO.BLOCKS.text(values));
                 }
-                lines.add(Messages.ADMIN.INFO.ACTIONS.text(values));
+                lines.add(Config.TEXTS.ADMIN.ADMIN.INFO.ACTIONS.text(values));
                 return lines;
             });
         }).exceptionally(error -> {
             support.logFailure("info", error);
-            return List.of(Messages.OPERATION_ERROR.text());
+            return List.of(Config.TEXTS.COMMANDS.OPERATION_ERROR.text());
         });
     }
 
@@ -167,43 +168,43 @@ final class AccountAdminCommands {
     CompletionStage<List<String>> ip(String target) {
         var repo = accounts.directory();
         if (repo == null) {
-            return completed(Messages.ADMIN.BACKUP.DISABLED.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.BACKUP.DISABLED.text());
         }
         return CompletableFuture.supplyAsync(() -> {
             String ip = target;
             if (!target.contains(".") && !target.contains(":")) {
                 Optional<AuthRecord> player = repo.findByUsername(target.toLowerCase(Locale.ROOT));
                 if (player.isEmpty()) {
-                    return List.of(Messages.PLAYER_NOT_FOUND.text());
+                    return List.of(Config.TEXTS.COMMANDS.PLAYER_NOT_FOUND.text());
                 }
                 ip = blank(player.get().lastIp()) ? player.get().registeredIp() : player.get().lastIp();
                 if (blank(ip)) {
-                    return List.of(Messages.ADMIN.IP.EMPTY.text(Map.of("ip", "—")));
+                    return List.of(Config.TEXTS.ADMIN.ADMIN.IP.EMPTY.text(Map.of("ip", "—")));
                 }
             }
             List<AuthRecord> accounts = repo.findByIp(ip);
             if (accounts.isEmpty()) {
-                return List.of(Messages.ADMIN.IP.EMPTY.text(Map.of("ip", ip)));
+                return List.of(Config.TEXTS.ADMIN.ADMIN.IP.EMPTY.text(Map.of("ip", ip)));
             }
             List<String> lines = new ArrayList<>();
-            lines.add(Messages.ADMIN.IP.HEADER.text(Map.of("ip", ip, "count", Integer.toString(accounts.size()))));
+            lines.add(Config.TEXTS.ADMIN.ADMIN.IP.HEADER.text(Map.of("ip", ip, "count", Integer.toString(accounts.size()))));
             for (AuthRecord record : accounts) {
                 boolean registered = ip.equals(record.registeredIp());
                 boolean logged = ip.equals(record.lastIp());
-                Message where = registered && logged ? Messages.ADMIN.IP.BOTH
-                    : registered ? Messages.ADMIN.IP.REGISTERED_HERE : Messages.ADMIN.IP.LOGGED_HERE;
+                Message where = registered && logged ? Config.TEXTS.ADMIN.ADMIN.IP.BOTH
+                    : registered ? Config.TEXTS.ADMIN.ADMIN.IP.REGISTERED_HERE : Config.TEXTS.ADMIN.ADMIN.IP.LOGGED_HERE;
                 String how = where.text();
-                lines.add(Messages.ADMIN.IP.ENTRY.text(Map.of(
+                lines.add(Config.TEXTS.ADMIN.ADMIN.IP.ENTRY.text(Map.of(
                     "player", record.realName() != null ? record.realName() : record.username(),
                     "how", how,
                     "last_login", record.lastLoginAt() != null
                         ? date(record.lastLoginAt())
-                        : Messages.ADMIN.INFO.NEVER.text())));
+                        : Config.TEXTS.ADMIN.ADMIN.INFO.NEVER.text())));
             }
             return lines;
         }, accounts.executor()).exceptionally(error -> {
             support.logFailure("ip", error);
-            return List.of(Messages.OPERATION_ERROR.text());
+            return List.of(Config.TEXTS.COMMANDS.OPERATION_ERROR.text());
         });
     }
 
@@ -211,13 +212,13 @@ final class AccountAdminCommands {
     private String blocksText(AccessBlocks blocks) {
         List<String> parts = new ArrayList<>();
         if (blocks.rejoinSeconds() > 0) {
-            parts.add(Messages.ADMIN.UNLOCK.REJOIN.text(Map.of("seconds", Long.toString(blocks.rejoinSeconds()))));
+            parts.add(Config.TEXTS.ADMIN.ADMIN.UNLOCK.REJOIN.text(Map.of("seconds", Long.toString(blocks.rejoinSeconds()))));
         }
         if (blocks.lockoutSeconds() > 0) {
-            parts.add(Messages.ADMIN.UNLOCK.LOCKOUT.text(Map.of("seconds", Long.toString(blocks.lockoutSeconds()))));
+            parts.add(Config.TEXTS.ADMIN.ADMIN.UNLOCK.LOCKOUT.text(Map.of("seconds", Long.toString(blocks.lockoutSeconds()))));
         }
         if (blocks.banSeconds() > 0) {
-            parts.add(Messages.ADMIN.UNLOCK.BAN.text(Map.of("seconds", Long.toString(blocks.banSeconds()))));
+            parts.add(Config.TEXTS.ADMIN.ADMIN.UNLOCK.BAN.text(Map.of("seconds", Long.toString(blocks.banSeconds()))));
         }
         return String.join(", ", parts);
     }
@@ -225,18 +226,18 @@ final class AccountAdminCommands {
     /** /pnauth alerts: включить или выключить себе уведомления о мультиаккаунтах. */
     CompletionStage<List<String>> alerts(AuthCommandRequest request) {
         if (!request.isPlayer()) {
-            return completed(Messages.ONLY_PLAYER.text());
+            return completed(Config.TEXTS.COMMANDS.ONLY_PLAYER.text());
         }
         var repo = accounts.directory();
         if (repo == null) {
-            return completed(Messages.ADMIN.BACKUP.DISABLED.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.BACKUP.DISABLED.text());
         }
         return CompletableFuture.supplyAsync(() -> {
             boolean on = MultiAccountAlerts.toggle(repo, request.uniqueId(), System.currentTimeMillis());
-            return List.of((on ? Messages.ADMIN.ALTS.ON : Messages.ADMIN.ALTS.OFF).text());
+            return List.of((on ? Config.TEXTS.ADMIN.ADMIN.ALTS.ON : Config.TEXTS.ADMIN.ADMIN.ALTS.OFF).text());
         }, accounts.executor()).exceptionally(error -> {
             support.logFailure("alerts", error);
-            return List.of(Messages.OPERATION_ERROR.text());
+            return List.of(Config.TEXTS.COMMANDS.OPERATION_ERROR.text());
         });
     }
 
@@ -244,17 +245,17 @@ final class AccountAdminCommands {
     CompletionStage<List<String>> freeze(String command, List<String> args) {
         AccountProtection guard = protection;
         if (guard == null || args.size() != 1) {
-            return completed(Messages.ADMIN.FREEZE.USAGE.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.FREEZE.USAGE.text());
         }
         String target = args.get(0);
         return CompletableFuture.supplyAsync(() -> {
             UUID id = accounts.accountId(target).orElse(null);
             if (id == null) {
-                return List.of(Messages.PLAYER_NOT_FOUND.text());
+                return List.of(Config.TEXTS.COMMANDS.PLAYER_NOT_FOUND.text());
             }
             Map<String, String> values = Map.of("target", target);
             if ("unfreeze".equals(command)) {
-                return List.of((guard.unfreeze(id) ? Messages.ADMIN.FREEZE.UNFROZEN : Messages.ADMIN.FREEZE.NOT_FROZEN).text(values));
+                return List.of((guard.unfreeze(id) ? Config.TEXTS.ADMIN.ADMIN.FREEZE.UNFROZEN : Config.TEXTS.ADMIN.ADMIN.FREEZE.NOT_FROZEN).text(values));
             }
             guard.freeze(id);
             AuthEnvironment platform = api.platform();
@@ -262,12 +263,12 @@ final class AccountAdminCommands {
             var player = proxy == null ? null : proxy.player(id);
             if (player != null) {
                 player.disconnect(MessageComponents.deserialize(
-                    Messages.KICK.FROZEN.text(Map.of("service", "pnAuth")), messages.format()));
+                    Config.TEXTS.LOGIN.KICK.FROZEN.text(Map.of("service", "pnAuth")), messages.format()));
             }
-            return List.of(Messages.ADMIN.FREEZE.FROZEN.text(values));
+            return List.of(Config.TEXTS.ADMIN.ADMIN.FREEZE.FROZEN.text(values));
         }, accounts.executor()).exceptionally(error -> {
             support.logFailure(command, error);
-            return List.of(Messages.OPERATION_ERROR.text());
+            return List.of(Config.TEXTS.COMMANDS.OPERATION_ERROR.text());
         });
     }
 
@@ -276,9 +277,9 @@ final class AccountAdminCommands {
         CaptchaGuard guard = captchaGuard;
         if (args.size() != 1) {
             List<String> lines = new ArrayList<>();
-            lines.add(Messages.ADMIN.COMMANDS.UNLOCK.text());
+            lines.add(Config.TEXTS.ADMIN.ADMIN.COMMANDS.UNLOCK.text());
             if (guard != null) {
-                guard.blocked().forEach(block -> lines.add(Messages.ADMIN.UNLOCK.CAPTCHA_ENTRY.text(Map.of(
+                guard.blocked().forEach(block -> lines.add(Config.TEXTS.ADMIN.ADMIN.UNLOCK.CAPTCHA_ENTRY.text(Map.of(
                     "player", block.name().isEmpty() ? block.ip() : block.name(),
                     "ip", block.ip(),
                     "seconds", Long.toString(block.seconds())))));
@@ -289,16 +290,16 @@ final class AccountAdminCommands {
         boolean captchaLifted = guard != null && guard.reset(target);
         return api.unlock(target).thenApply(lifted -> {
             if (!lifted.any() && !captchaLifted) {
-                return List.of(Messages.ADMIN.UNLOCK.NOTHING.text(Map.of("target", target)));
+                return List.of(Config.TEXTS.ADMIN.ADMIN.UNLOCK.NOTHING.text(Map.of("target", target)));
             }
             List<String> parts = new ArrayList<>();
             if (lifted.any()) {
                 parts.add(blocksText(lifted));
             }
             if (captchaLifted) {
-                parts.add(Messages.ADMIN.UNLOCK.CAPTCHA.text());
+                parts.add(Config.TEXTS.ADMIN.ADMIN.UNLOCK.CAPTCHA.text());
             }
-            return List.of(Messages.ADMIN.UNLOCK.DONE.text(Map.of("target", target, "blocks", String.join(", ", parts))));
+            return List.of(Config.TEXTS.ADMIN.ADMIN.UNLOCK.DONE.text(Map.of("target", target, "blocks", String.join(", ", parts))));
         });
     }
 

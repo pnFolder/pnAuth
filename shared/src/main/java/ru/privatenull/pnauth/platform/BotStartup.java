@@ -26,7 +26,7 @@ import ru.privatenull.pnauth.cluster.BotLeader;
 import ru.privatenull.pnauth.command.AuthCommandService;
 import ru.privatenull.pnauth.config.AddonConfigs;
 import ru.privatenull.pnauth.config.AuthConfig;
-import ru.privatenull.pnauth.config.MessageLayout;
+import ru.privatenull.pnauth.config.texts.MessageLayout;
 import ru.privatenull.pnauth.config.files.MessengersFile;
 import ru.privatenull.pnauth.event.ClusterMessageEvent;
 import ru.privatenull.pnauth.event.UserAuthenticatedEvent;

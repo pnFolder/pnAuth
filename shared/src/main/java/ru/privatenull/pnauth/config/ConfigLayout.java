@@ -20,6 +20,7 @@ public final class ConfigLayout {
     public static final String NETWORK = "network.yml";
     public static final String LIMBO = "limbo.yml";
     public static final String PAPER = "paper.yml";
+    public static final String FIGURES = "figures.yml";
 
     public static final List<File> FILES = List.of(
         new File(MAIN, "язык, время на вход, что нельзя до входа, вид экрана входа, форматы, журналы", false),
@@ -28,6 +29,7 @@ public final class ConfigLayout {
         new File(COMMANDS, "команды игроков и ярлыки", false),
         new File(SECURITY, "пароль, попытки входа, ник, аккаунты на IP, хеширование", false),
         new File(METHODS, "вход без пароля, лицензия, 2FA, капча", false),
+        new File(FIGURES, "фигуры из блоков рядом с карточками входа", false),
         new File(MESSENGERS, "привязка к Telegram, VK, Discord и боты", false),
         new File(NETWORK, "исходящий прокси и сеть из нескольких прокси", false),
         new File(LIMBO, "встроенный Limbo", false),

@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.command;
 
+import ru.privatenull.pnauth.message.Messages;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
@@ -37,7 +38,7 @@ final class CommandSupport {
     }
 
     String resultMessage(AuthResult result) {
-        return messages.text("result." + result.name().toLowerCase(Locale.ROOT));
+        return messages.text(Messages.result(result));
     }
 
     void logFailure(String operation, Throwable error) {

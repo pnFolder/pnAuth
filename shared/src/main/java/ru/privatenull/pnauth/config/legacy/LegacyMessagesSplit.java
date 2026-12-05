@@ -1,5 +1,8 @@
-package ru.privatenull.pnauth.config;
+package ru.privatenull.pnauth.config.legacy;
 
+import ru.privatenull.pnauth.config.texts.AuthMessagesYamlConfig;
+import ru.privatenull.pnauth.config.texts.MessageLayout;
+import java.util.stream.Collectors;
 import ru.privatenull.pnauth.config.yaml.SafeYaml;
 
 import java.io.IOException;
@@ -24,8 +27,8 @@ import java.util.TreeSet;
  * их и так добавит pnLibrary. Тексты старых сборок, которые pnAuth всё равно заменил бы новыми, пропускаются.
  * Старые файлы остаются рядом с расширением {@link #BACKUP_SUFFIX}.
  */
-final class LegacyMessagesSplit {
-    static final String BACKUP_SUFFIX = ".moved-to-texts";
+public final class LegacyMessagesSplit {
+    public static final String BACKUP_SUFFIX = ".moved-to-texts";
 
     /** Карточки, которые прошлые сборки хранили без строк «↳»: такие pnAuth заменяет новыми. */
     private static final Set<String> CARDS = Set.of(
@@ -51,7 +54,7 @@ final class LegacyMessagesSplit {
     }
 
     /** Возвращает файлы настроек, куда перенесены тексты; пустой список — переносить нечего. */
-    static List<String> run(Path folder, String locale) throws IOException {
+    public static List<String> run(Path folder, String locale) throws IOException {
         Path messagesFolder = folder.resolve("messages");
         if (!Files.isDirectory(messagesFolder)) {
             return List.of();
@@ -93,7 +96,7 @@ final class LegacyMessagesSplit {
     }
 
     /** Тексты старого файла, которые отличаются от встроенных на обоих языках. */
-    static Map<String, Object> changed(Map<String, Object> oldFile, String locale) {
+    public static Map<String, Object> changed(Map<String, Object> oldFile, String locale) {
         Map<String, Object> flat = new LinkedHashMap<>();
         flatten("", oldFile, flat);
         Map<String, Object> mine = normalized(AuthMessagesYamlConfig.forLocale(locale).toFlatMap());
@@ -104,7 +107,7 @@ final class LegacyMessagesSplit {
             String key = entry.getKey();
             Object value = entry.getValue();
             Object builtIn = mine.get(key);
-            if (builtIn == null || value == null || Objects.equals(value, builtIn) || Objects.equals(value, other.get(key))) {
+            if (builtIn == null || value == null || same(value, builtIn) || same(value, other.get(key))) {
                 continue;
             }
             if (outdated(key, value, builtIn, oldLinks)) {
@@ -113,6 +116,21 @@ final class LegacyMessagesSplit {
             result.put(key, value);
         }
         return result;
+    }
+
+    /** Старые файлы хранили текст без меток действий: сравнивается сам текст. */
+    private static boolean same(Object old, Object builtIn) {
+        return builtIn != null && plain(old).equals(plain(builtIn));
+    }
+
+    /** Текст без строк {@code [ghast]} и меток {@code [message]}. */
+    public static String plain(Object value) {
+        String joined = value instanceof List<?> lines
+            ? lines.stream().map(String::valueOf).collect(Collectors.joining("\n"))
+            : String.valueOf(value);
+        return joined.lines().filter(line -> !line.startsWith("[ghast]"))
+            .map(line -> line.startsWith("[message]") ? line.substring("[message]".length()).replaceFirst("^ ", "") : line)
+            .collect(Collectors.joining("\n")).stripTrailing();
     }
 
     private static boolean outdated(String key, Object value, Object builtIn, boolean oldLinks) {

@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.command;
 
+import ru.privatenull.pnauth.config.Config;
 import static ru.privatenull.pnauth.command.CommandSupport.normalize;
 import static ru.privatenull.pnauth.command.CommandSupport.completed;
 import java.nio.file.Files;
@@ -14,14 +15,13 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.config.ConfigLayout;
-import ru.privatenull.pnauth.config.MessageLayout;
+import ru.privatenull.pnauth.config.texts.MessageLayout;
 import ru.privatenull.pnauth.event.BroadcastRequestedEvent;
 import ru.privatenull.pnauth.limbo.LimboServer;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.service.AuthService;
 import ru.privatenull.pnauth.storage.AuthBackupService;
 import ru.privatenull.pnauth.storage.AuthMigrationService;
-import ru.privatenull.pnauth.message.Messages;
 
 /** Админ-команды о самом сервере: backup, config, limbo, broadcast, migrate. */
 final class ServerAdminCommands {
@@ -66,29 +66,29 @@ final class ServerAdminCommands {
     CompletionStage<List<String>> backup(List<String> args) {
         AuthBackupService service = backups;
         if (service == null) {
-            return completed(Messages.ADMIN.BACKUP.DISABLED.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.BACKUP.DISABLED.text());
         }
         String action = args.isEmpty() ? "create" : normalize(args.get(0));
         switch (action) {
             case "create", "now", "make" -> {
-                return service.create().thenApply(backup -> List.of(Messages.ADMIN.BACKUP.CREATED.text(Map.of(
+                return service.create().thenApply(backup -> List.of(Config.TEXTS.ADMIN.ADMIN.BACKUP.CREATED.text(Map.of(
                     "file", backup.name(),
                     "accounts", Integer.toString(backup.accounts()),
                     "size", size(backup.size()))))).exceptionally(error -> {
                         support.logFailure("backup", error);
-                        return List.of(Messages.ADMIN.BACKUP.ERROR.text());
+                        return List.of(Config.TEXTS.ADMIN.ADMIN.BACKUP.ERROR.text());
                     });
             }
             case "list" -> {
                 return service.list().thenApply(all -> {
                     if (all.isEmpty()) {
-                        return List.of(Messages.ADMIN.BACKUP.EMPTY.text());
+                        return List.of(Config.TEXTS.ADMIN.ADMIN.BACKUP.EMPTY.text());
                     }
                     List<String> lines = new ArrayList<>();
-                    lines.add(Messages.ADMIN.BACKUP.HEADER.text(Map.of(
+                    lines.add(Config.TEXTS.ADMIN.ADMIN.BACKUP.HEADER.text(Map.of(
                         "folder", service.folder().getFileName().toString(), "count", Integer.toString(all.size()))));
                     for (AuthBackupService.Backup backup : all.subList(0, Math.min(10, all.size()))) {
-                        lines.add(Messages.ADMIN.BACKUP.ENTRY.text(Map.of(
+                        lines.add(Config.TEXTS.ADMIN.ADMIN.BACKUP.ENTRY.text(Map.of(
                             "file", backup.name(),
                             "date", messages.formats().date(backup.createdAt()),
                             "size", size(backup.size()))));
@@ -98,22 +98,22 @@ final class ServerAdminCommands {
             }
             case "restore" -> {
                 if (args.size() != 2) {
-                    return completed(Messages.ADMIN.COMMANDS.BACKUP.text());
+                    return completed(Config.TEXTS.ADMIN.ADMIN.COMMANDS.BACKUP.text());
                 }
-                return service.restore(args.get(1)).thenApply(restored -> List.of(Messages.ADMIN.BACKUP.RESTORED.text(Map.of(
+                return service.restore(args.get(1)).thenApply(restored -> List.of(Config.TEXTS.ADMIN.ADMIN.BACKUP.RESTORED.text(Map.of(
                     "accounts", Integer.toString(restored.accounts()),
                     "skipped", Integer.toString(restored.skipped()),
                     "data", Integer.toString(restored.addonRows()))))).exceptionally(error -> {
                         Throwable root = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
                         if (root instanceof IllegalArgumentException) {
-                            return List.of(Messages.ADMIN.BACKUP.NOT_FOUND.text());
+                            return List.of(Config.TEXTS.ADMIN.ADMIN.BACKUP.NOT_FOUND.text());
                         }
                         support.logFailure("backup restore", error);
-                        return List.of(Messages.ADMIN.BACKUP.ERROR.text());
+                        return List.of(Config.TEXTS.ADMIN.ADMIN.BACKUP.ERROR.text());
                     });
             }
             default -> {
-                return completed(Messages.ADMIN.COMMANDS.BACKUP.text());
+                return completed(Config.TEXTS.ADMIN.ADMIN.COMMANDS.BACKUP.text());
             }
         }
     }
@@ -134,7 +134,7 @@ final class ServerAdminCommands {
     CompletionStage<List<String>> configFiles() {
         Path folder = configFolder;
         List<String> lines = new ArrayList<>();
-        lines.add(Messages.ADMIN.FILES.HEADER.text(Map.of("folder", folder != null ? folder.toString() : "")));
+        lines.add(Config.TEXTS.ADMIN.ADMIN.FILES.HEADER.text(Map.of("folder", folder != null ? folder.toString() : "")));
         for (ConfigLayout.File file : ConfigLayout.FILES) {
             boolean exists = folder != null && Files.isRegularFile(folder.resolve(file.path()));
             if (file.paperOnly() && !exists) {
@@ -142,7 +142,7 @@ final class ServerAdminCommands {
             }
             lines.add(fileLine(file.path(), file.description(), exists));
         }
-        lines.add(Messages.ADMIN.FILES.TEXTS.text());
+        lines.add(Config.TEXTS.ADMIN.ADMIN.FILES.TEXTS.text());
         List<MessageLayout.TextFile> texts = new ArrayList<>(
             MessageLayout.FILES);
         texts.addAll(MessageLayout.BOT_FILES);
@@ -154,22 +154,22 @@ final class ServerAdminCommands {
     }
 
     private String fileLine(String path, String description, boolean exists) {
-        return (exists ? Messages.ADMIN.FILES.LINE : Messages.ADMIN.FILES.MISSING).text(Map.of("file", path, "description", description));
+        return (exists ? Config.TEXTS.ADMIN.ADMIN.FILES.LINE : Config.TEXTS.ADMIN.ADMIN.FILES.MISSING).text(Map.of("file", path, "description", description));
     }
 
     CompletionStage<List<String>> limbo(List<String> args) {
         LimboServer server = limbo;
         if (server == null) {
-            return completed(Messages.ADMIN.LIMBO.OFF.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.LIMBO.OFF.text());
         }
         if (args.isEmpty()) {
-            return completed(Messages.ADMIN.LIMBO.STATUS.text(Map.of(
+            return completed(Config.TEXTS.ADMIN.ADMIN.LIMBO.STATUS.text(Map.of(
                 "type", limboProvider,
                 "address", server.host() + ":" + server.port(),
                 "state", server.state().name())));
         }
         if (args.size() != 1 || !"restart".equalsIgnoreCase(args.get(0))) {
-            return completed(Messages.ADMIN.COMMANDS.LIMBO.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.COMMANDS.LIMBO.text());
         }
         // Остановка ждёт процесс, поэтому не в потоке команды.
         limboExecutor.execute(() -> {
@@ -180,15 +180,15 @@ final class ServerAdminCommands {
                 support.logFailure("limbo-restart", error);
             }
         });
-        return completed(Messages.ADMIN.LIMBO.RESTARTING.text());
+        return completed(Config.TEXTS.ADMIN.ADMIN.LIMBO.RESTARTING.text());
     }
 
     CompletionStage<List<String>> broadcast(List<String> args) {
         if (args.isEmpty()) {
-            return completed(Messages.ADMIN.COMMANDS.BROADCAST.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.COMMANDS.BROADCAST.text());
         }
         api.events().callEvent(new BroadcastRequestedEvent(String.join(" ", args)));
-        return completed(Messages.ADMIN.BROADCAST.SUCCESS.text());
+        return completed(Config.TEXTS.ADMIN.ADMIN.BROADCAST.SUCCESS.text());
     }
 
     /** /pnauth migrate <источник> <адрес> [логин] [пароль]: перенос из другого плагина. */
@@ -198,23 +198,23 @@ final class ServerAdminCommands {
             // Режим HUB: своя база прокси не используется, перенос в неё ничего не даст.
             support.logFailure("migrate", new IllegalStateException(
                 "В режиме HUB переносите аккаунты в базу Hub на отдельном прокси без Hub"));
-            return completed(Messages.ADMIN.MIGRATE.ERROR.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.MIGRATE.ERROR.text());
         }
         if (migration == null || args.size() < 2) {
-            return completed(Messages.ADMIN.COMMANDS.MIGRATE.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.COMMANDS.MIGRATE.text());
         }
         try {
             AuthMigrationService.Source source = AuthMigrationService.Source.valueOf(args.get(0).toUpperCase(Locale.ROOT));
             String user = args.size() > 2 ? args.get(2) : "";
             String password = args.size() > 3 ? args.get(3) : "";
             return migration.migrate(source, args.get(1), user, password)
-                .thenApply(count -> List.of(Messages.ADMIN.MIGRATE.SUCCESS.text(Map.of("count", count.toString()))))
+                .thenApply(count -> List.of(Config.TEXTS.ADMIN.ADMIN.MIGRATE.SUCCESS.text(Map.of("count", count.toString()))))
                 .exceptionally(error -> {
                     support.logFailure("migrate", error);
-                    return List.of(Messages.ADMIN.MIGRATE.ERROR.text());
+                    return List.of(Config.TEXTS.ADMIN.ADMIN.MIGRATE.ERROR.text());
                 });
         } catch (IllegalArgumentException exception) {
-            return completed(Messages.ADMIN.MIGRATE.ERROR.text());
+            return completed(Config.TEXTS.ADMIN.ADMIN.MIGRATE.ERROR.text());
         }
     }
 }

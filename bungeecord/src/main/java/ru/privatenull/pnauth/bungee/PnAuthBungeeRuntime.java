@@ -44,7 +44,6 @@ import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.event.EventHandler;
 import ru.privatenull.pnauth.config.HubConfigSync;
 import ru.privatenull.pnauth.platform.StartupFailure;
-import ru.privatenull.pnauth.message.Messages;
 
 /**
  * Жизненный цикл и wiring pnAuth на BungeeCord.
@@ -327,7 +326,7 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
             validateServerTargets(reloaded);
             AuthConfig active = bootstrap != null ? bootstrap.config : null;
             if (active != null && !reloaded.files().limbo.sameAs(active.files().limbo)) {
-                return Messages.CONFIG.RELOAD.RESTART_REQUIRED.text(Map.of("section", "limbo"));
+                return Config.TEXTS.ADMIN.CONFIG.RELOAD.RESTART_REQUIRED.text(Map.of("section", "limbo"));
             }
             candidate = reloaded;
         } catch (Exception error) {
@@ -338,7 +337,7 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
                 "/auth reload",
                 error
             );
-            return fromConsole ? "" : Messages.CONFIG.RELOAD.INVALID.text(Map.of("error", ConfigErrorNotice.cleanErrorMessage(error)));
+            return fromConsole ? "" : Config.TEXTS.ADMIN.CONFIG.RELOAD.INVALID.text(Map.of("error", ConfigErrorNotice.cleanErrorMessage(error)));
         }
         try {
             LimboServer retainedLimbo = bootstrap != null ? bootstrap.limbo : null;
@@ -354,7 +353,7 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
                     StartupFailure.PLAYER_MESSAGE)));
                 return fromConsole ? "" : "pnAuth не запустился, подробности в консоли.";
             }
-            return Messages.CONFIG.RELOAD.SUCCESS.text();
+            return Config.TEXTS.ADMIN.CONFIG.RELOAD.SUCCESS.text();
         } catch (Exception error) {
             ConfigErrorNotice.showReloadError(
                 Objects.requireNonNull(libraryContext).getMessages(),
@@ -363,7 +362,7 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
                 "/auth reload",
                 error
             );
-            return fromConsole ? "" : Messages.CONFIG.RELOAD.FAILED.text(Map.of("error", ConfigErrorNotice.cleanErrorMessage(error)));
+            return fromConsole ? "" : Config.TEXTS.ADMIN.CONFIG.RELOAD.FAILED.text(Map.of("error", ConfigErrorNotice.cleanErrorMessage(error)));
         }
     }
 

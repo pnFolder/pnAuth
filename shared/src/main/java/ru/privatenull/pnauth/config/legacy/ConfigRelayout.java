@@ -1,5 +1,7 @@
-package ru.privatenull.pnauth.config;
+package ru.privatenull.pnauth.config.legacy;
 
+import ru.privatenull.pnauth.config.ConfigLayout;
+import ru.privatenull.pnauth.config.texts.MessageLayout;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,8 +41,8 @@ import ru.privatenull.pnauth.config.files.ServersFile;
  * {@link #OLD_FOLDER} с той же дорожкой. Если новый файл уже есть, в нём остаётся то, что в нём записано,
  * перенесённое только дописывается.
  */
-final class ConfigRelayout {
-    static final String OLD_FOLDER = "old-config";
+public final class ConfigRelayout {
+    public static final String OLD_FOLDER = "old-config";
 
     /** Как перевести старое значение. */
     private enum Conv {
@@ -240,7 +242,7 @@ final class ConfigRelayout {
     }
 
     /** Есть ли в папке что-то от прошлой раскладки. */
-    static boolean oldLayout(Path folder) throws IOException {
+    public static boolean oldLayout(Path folder) throws IOException {
         for (String file : OLD_ONLY) {
             if (Files.isRegularFile(folder.resolve(file))) {
                 return true;
@@ -286,7 +288,7 @@ final class ConfigRelayout {
     }
 
     /** Переносит всё и возвращает новые файлы, в которые что-то записано. */
-    static List<String> run(Path folder) throws IOException {
+    public static List<String> run(Path folder) throws IOException {
         Map<String, Map<String, Object>> old = new LinkedHashMap<>();
         List<String> oldFiles = new ArrayList<>(OLD_ONLY);
         Map<String, Object> main = LegacyConfigSplit.read(folder.resolve(MAIN));
@@ -500,7 +502,7 @@ final class ConfigRelayout {
      * pnLibrary дописывает шапку в уже существующий файл без пустой строки после неё. После переноса эта строка
      * ставится здесь, чтобы файл выглядел так же, как созданный с нуля.
      */
-    static void spaceHeader(Path folder, String file) throws IOException {
+    public static void spaceHeader(Path folder, String file) throws IOException {
         Class<?> type = TYPES.get(file);
         Path path = folder.resolve(file);
         if (type == null || !Files.isRegularFile(path)) {

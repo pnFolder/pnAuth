@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.command;
 
+import ru.privatenull.pnauth.config.Config;
 import org.pnfolder.pnlibrary.api.audience.AudienceExtensions;
 import org.pnfolder.pnlibrary.api.commands.CommandRegistration;
 import org.pnfolder.pnlibrary.api.plugin.ModuleContext;
@@ -10,7 +11,6 @@ import java.util.List;
 import java.util.function.Supplier;
 import java.util.ArrayList;
 import net.kyori.adventure.identity.Identity;
-import ru.privatenull.pnauth.message.Messages;
 
 /** Library command definitions own aliases, permissions, suggestions and platform registration. */
 public class AuthCommands implements AutoCloseable {
@@ -86,7 +86,7 @@ public class AuthCommands implements AutoCloseable {
                             if (!handler.mayAdminister(context.getSender()
                                 .get(Identity.UUID).orElse(null))) {
                                 context.getSender().sendMessage(MessageComponents.deserialize(
-                                    Messages.RESULT.NOT_AUTHENTICATED.text(), messages.format()));
+                                    Config.TEXTS.COMMANDS.RESULT.NOT_AUTHENTICATED.text(), messages.format()));
                                 return;
                             }
                             String reply = reload.reload(AudienceExtensions.isConsole(context.getSender()));

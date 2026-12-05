@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.flow;
 
+import ru.privatenull.pnauth.message.Message;
 import ru.privatenull.pnauth.config.files.MainFile;
 import ru.privatenull.pnauth.config.PnAuthYamlConfig;
 import ru.privatenull.pnauth.config.Config;
@@ -47,7 +48,6 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import ru.privatenull.pnauth.display.model.BossBarOverlay;
-import ru.privatenull.pnauth.message.Messages;
 
 public class AuthDeadlines implements AutoCloseable {
     public static final String AUTH_BOSS_BAR_ID = "auth-timer";
@@ -128,7 +128,7 @@ public class AuthDeadlines implements AutoCloseable {
         }
         Duration lockout = event.operation() == AuthOperation.TOTP_VERIFY
             ? Config.METHODS.TOTP.LOCKOUT : Config.SECURITY.ATTEMPTS.LOCKOUT;
-        kick(id, Messages.KICK.LOCKED.text(Map.of(
+        kick(id, Config.TEXTS.LOGIN.KICK.LOCKED.text(Map.of(
             "duration", messages.formats().duration(lockout),
             "seconds", Long.toString(lockout.toSeconds()))));
     }
@@ -226,18 +226,18 @@ public class AuthDeadlines implements AutoCloseable {
         waiting.saidAt = System.nanoTime();
         String card = messages.steps().waiting(playerName(id), id, waiting.service, clock);
         say(id, card != null ? card
-            : Messages.VERIFICATION.STILL_WAITING.text(Map.of("service", waiting.service)));
+            : Config.TEXTS.MESSENGERS.VERIFICATION.STILL_WAITING.text(Map.of("service", waiting.service)));
     }
 
     private String waitingText(String service, long left) {
-        return Messages.VERIFICATION.BAR.text(Map.of("service", service, "time", formatClock(left)));
+        return Config.TEXTS.MESSENGERS.VERIFICATION.BAR.text(Map.of("service", service, "time", formatClock(left)));
     }
 
     private void waitingTitle(UUID id, StepsStyle.Waiting style, String service) {
         if (!style.title()) {
             return;
         }
-        Screen screen = messages.screen("verification", Map.of("provider", service, "service", service));
+        Screen screen = messages.screen(Config.TEXTS.MESSENGERS.SCREEN.VERIFICATION.TITLE, Map.of("provider", service, "service", service));
         if (!screen.empty()) {
             environment.getDisplay().title(id, "auth-steps", new TitleOptions(
                 screen.titleAt(Duration.ZERO), screen.subtitleAt(Duration.ZERO),
@@ -264,7 +264,7 @@ public class AuthDeadlines implements AutoCloseable {
         }
         if ((denied && Config.MAIN.LOGIN.KICK.ON_DENIED || expired && Config.MAIN.LOGIN.KICK.ON_EXPIRED)
                 && isPlayerOnline(id) && !auth.isAuthenticated(id)) {
-            kick(id, (denied ? Messages.KICK.DENIED : Messages.KICK.EXPIRED).text(Map.of("service", service != null ? service : "—")));
+            kick(id, (denied ? Config.TEXTS.LOGIN.KICK.DENIED : Config.TEXTS.LOGIN.KICK.EXPIRED).text(Map.of("service", service != null ? service : "—")));
             return;
         }
         synchronized (lock) {
@@ -281,7 +281,7 @@ public class AuthDeadlines implements AutoCloseable {
             if (card != null) {
                 say(id, card);
             }
-            say(id, (expired ? Messages.VERIFICATION.EXPIRED : Messages.VERIFICATION.REJECTED).text(Map.of("service", waiting.service)));
+            say(id, (expired ? Config.TEXTS.MESSENGERS.VERIFICATION.EXPIRED : Config.TEXTS.MESSENGERS.VERIFICATION.REJECTED).text(Map.of("service", waiting.service)));
         }
     }
 
@@ -505,11 +505,11 @@ public class AuthDeadlines implements AutoCloseable {
         if (messages.steps().enabled()) {
             return messages.steps().bar(auth.status(id), playerName(id), id, formatClock(remainingSeconds));
         }
-        String actionKey = auth.status(id) == AuthStatus.UNREGISTERED
-            ? "display.bossbar-register"
-            : "display.bossbar-login";
-        return Messages.DISPLAY.BOSSBAR.text(Map.of(
-                "action", messages.text(actionKey),
+        Message action = auth.status(id) == AuthStatus.UNREGISTERED
+            ? Config.TEXTS.LOGIN.DISPLAY.BOSSBAR_REGISTER
+            : Config.TEXTS.LOGIN.DISPLAY.BOSSBAR_LOGIN;
+        return Config.TEXTS.LOGIN.DISPLAY.BOSSBAR.text(Map.of(
+                "action", messages.text(action),
                 "seconds", Long.toString(remainingSeconds),
                 "total", Long.toString(totalSeconds),
                 "time", formatClock(remainingSeconds)
@@ -538,22 +538,22 @@ public class AuthDeadlines implements AutoCloseable {
             if (auth.shouldUseDialog(id, protocol, supported) || !auth.shouldUseCommandFallback(id, protocol, supported)) {
                 return;
             }
-            String key = auth.status(id) == AuthStatus.UNREGISTERED ? "reminder.register" : "reminder.login";
+            Message reminder = auth.status(id) == AuthStatus.UNREGISTERED ? Config.TEXTS.LOGIN.REMINDER.REGISTER : Config.TEXTS.LOGIN.REMINDER.LOGIN;
             boolean urgent = deadline.urgentNow(timeout(id), settings.main.LOGIN.REMIND_EVERY);
-            messages.play(id, urgent ? "reminder.urgent" : key, Map.of());
+            messages.play(id, urgent ? Config.TEXTS.LOGIN.REMINDER.URGENT : reminder, Map.of());
             // С этапами время и действие уже на экране: чат не повторяем.
             // По этапам спешку показывает сам столбик (оранжевые время и глаза), отдельная карточка не нужна.
             String column = urgent && messages.steps().onScreen(id)
                 ? messages.steps().chat(auth.status(id), playerName(id), id)
                 : null;
             String text = column != null ? column : urgent
-                ? Messages.REMINDER.URGENT.card(id, GhastCard.Mood.URGENT, Map.of())
-                : (messages.steps().enabled() || messages.views().showsCard(id) ? null : messages.text(key));
+                ? Config.TEXTS.LOGIN.REMINDER.URGENT.card(id, GhastCard.Mood.URGENT, Map.of())
+                : (messages.steps().enabled() || messages.views().showsCard(id) ? null : messages.text(reminder));
             if (text != null) {
                 sendChat(id, proxyPlayer, MessageComponents.deserialize(text, messages.format()));
             }
             if (settings.main.INTERFACE.ACTIONBAR) {
-                environment.getDisplay().actionBar(id, "auth-reminder", ActionBarOptions.once(Messages.DISPLAY.ACTIONBAR.text()));
+                environment.getDisplay().actionBar(id, "auth-reminder", ActionBarOptions.once(Config.TEXTS.LOGIN.DISPLAY.ACTIONBAR.text()));
             }
             if (settings.main.INTERFACE.TITLE && !messages.steps().onScreen(id)) {
                 waitingScreen(id);
@@ -562,7 +562,7 @@ public class AuthDeadlines implements AutoCloseable {
     }
 
     private void waitingScreen(UUID id) {
-        Screen screen = messages.screen("waiting", Map.of());
+        Screen screen = messages.screen(Config.TEXTS.LOGIN.SCREEN.WAITING.TITLE, Map.of());
         ScreenAnimation.stop(id);
         if (screen.empty()) {
             return;
@@ -597,7 +597,7 @@ public class AuthDeadlines implements AutoCloseable {
                     NetworkProxy proxy = environment.getProxy();
                     NetworkPlayer player = proxy != null ? proxy.player(id) : null;
                     if (player != null) {
-                        player.disconnect(MessageComponents.deserialize(Messages.KICK.TIMEOUT.text(), messages.format()));
+                        player.disconnect(MessageComponents.deserialize(Config.TEXTS.LOGIN.KICK.TIMEOUT.text(), messages.format()));
                     } else if (fallbackTimeout != null) {
                         fallbackTimeout.accept(id);
                     }

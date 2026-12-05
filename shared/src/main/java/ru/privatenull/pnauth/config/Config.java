@@ -1,5 +1,7 @@
 package ru.privatenull.pnauth.config;
 
+import ru.privatenull.pnauth.config.texts.Texts;
+import ru.privatenull.pnauth.config.files.FiguresFile;
 import ru.privatenull.pnauth.config.files.CommandsFile;
 import ru.privatenull.pnauth.config.files.DatabaseFile;
 import ru.privatenull.pnauth.config.files.LimboFile;
@@ -27,6 +29,9 @@ public final class Config {
     public static volatile NetworkFile NETWORK = new NetworkFile();
     public static volatile LimboFile LIMBO = new LimboFile();
     public static volatile PaperFile PAPER = new PaperFile();
+    public static volatile FiguresFile FIGURES = new FiguresFile();
+    /** Тексты из {@code texts/} на выбранном языке; ставятся вместе с {@code Messages.use}. */
+    public static volatile Texts TEXTS = new Texts();
 
     private Config() {
     }
@@ -42,5 +47,6 @@ public final class Config {
         NETWORK = yaml.network;
         LIMBO = yaml.limbo;
         PAPER = yaml.paper;
+        FIGURES = yaml.figures;
     }
 }

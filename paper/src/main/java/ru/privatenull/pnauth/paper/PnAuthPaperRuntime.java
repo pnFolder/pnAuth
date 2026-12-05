@@ -61,7 +61,6 @@ import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import ru.privatenull.pnauth.config.HubConfigSync;
 import ru.privatenull.pnauth.platform.StartupFailure;
 import ru.privatenull.pnauth.transport.packetevents.PacketEventsCaptchaMap;
-import ru.privatenull.pnauth.message.Messages;
 
 /**
  * Paper/Folia runtime wiring for pnAuth.
@@ -339,7 +338,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
             }
             String detail = ConfigErrorNotice.cleanErrorMessage(error);
             if (messagesBeforeReload != null) {
-                return messagesBeforeReload.text("config.reload.invalid", Map.of("error", detail));
+                return messagesBeforeReload.text(Config.TEXTS.ADMIN.CONFIG.RELOAD.INVALID, Map.of("error", detail));
             }
             return "Конфигурация pnAuth не перезагружена: " + detail;
         }
@@ -357,7 +356,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
                     StartupFailure.PLAYER_MESSAGE))));
                 return fromConsole ? "" : "pnAuth не запустился, подробности в консоли.";
             }
-            return Objects.requireNonNull(runtimeMessages).text("config.reload.success");
+            return Objects.requireNonNull(runtimeMessages).text(Config.TEXTS.ADMIN.CONFIG.RELOAD.SUCCESS);
         } catch (Exception error) {
             ConfigErrorNotice.showReloadError(
                 Objects.requireNonNull(libraryContext).getMessages(),
@@ -372,7 +371,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
             String detail = ConfigErrorNotice.cleanErrorMessage(error);
             AuthMessages activeMessages = runtimeMessages != null ? runtimeMessages : messagesBeforeReload;
             if (activeMessages != null) {
-                return activeMessages.text("config.reload.failed", Map.of("error", detail));
+                return activeMessages.text(Config.TEXTS.ADMIN.CONFIG.RELOAD.FAILED, Map.of("error", detail));
             }
             return "Не удалось применить конфигурацию pnAuth: " + detail;
         }
@@ -414,7 +413,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
             return;
         } catch (ExecutionException | TimeoutException failure) {
             // Проверить нечем — не пускаем, как и на прокси.
-            refusal = Messages.ACCESS.DATABASE.text();
+            refusal = Config.TEXTS.LOGIN.ACCESS.DATABASE.text();
         }
         event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
             new AuthUiMessages(active.messages).renderText(refusal));
@@ -543,7 +542,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
         }
         schedule(player, () -> {
             if (player.isConnected()) {
-                player.kick(MessageComponents.deserialize(Messages.KICK.TIMEOUT.text(), messages.format()));
+                player.kick(MessageComponents.deserialize(Config.TEXTS.LOGIN.KICK.TIMEOUT.text(), messages.format()));
             }
         });
     }

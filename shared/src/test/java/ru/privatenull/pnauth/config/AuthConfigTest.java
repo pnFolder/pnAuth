@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.config;
 
+import ru.privatenull.pnauth.config.texts.MessageLayout;
 import ru.privatenull.pnauth.config.files.LimboFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

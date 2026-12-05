@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.config;
 
+import ru.privatenull.pnauth.config.files.FiguresFile;
 import java.util.List;
 import java.time.Duration;
 import ru.privatenull.pnauth.config.files.CommandsFile;
@@ -37,6 +38,8 @@ public class PnAuthYamlConfig {
     public LimboFile limbo = new LimboFile();
 
     public PaperFile paper = new PaperFile();
+
+    public FiguresFile figures = new FiguresFile();
 
     /** Тексты всех файлов {@code texts/}: ключ {@code a.b.c} в kebab-case → текст. */
     public Map<String, Object> texts = new LinkedHashMap<>();

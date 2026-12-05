@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.command;
 
+import ru.privatenull.pnauth.config.Config;
 import ru.privatenull.pnauth.config.PnAuthYamlConfig;
 import ru.privatenull.pnauth.config.files.CommandsFile;
 import static ru.privatenull.pnauth.command.CommandSupport.normalize;
@@ -242,10 +243,10 @@ public class AuthCommandService implements AutoCloseable {
     private String refusal(AuthCommandRequest request, String name) {
         CommandsFile.Command rules = commandsFile.command(name);
         if (!rules.ENABLED && !"auth".equals(name)) {
-            return Messages.NO_PERMISSION.text();
+            return Config.TEXTS.COMMANDS.NO_PERMISSION.text();
         }
         if (!rules.permission().isEmpty() && !request.hasPermission(rules.permission())) {
-            return Messages.NO_PERMISSION.text();
+            return Config.TEXTS.COMMANDS.NO_PERMISSION.text();
         }
         if (request.isPlayer() && !rules.cooldown().isZero()) {
             String key = request.uniqueId() + " " + name;
@@ -253,7 +254,7 @@ public class AuthCommandService implements AutoCloseable {
             Long last = lastUse.get(key);
             long left = last == null ? 0 : last + rules.cooldown().toMillis() - now;
             if (left > 0) {
-                return Messages.COMMAND_COOLDOWN.text(Map.of("seconds", Long.toString((left + 999) / 1000)));
+                return Config.TEXTS.COMMANDS.COMMAND_COOLDOWN.text(Map.of("seconds", Long.toString((left + 999) / 1000)));
             }
             lastUse.put(key, now);
             if (lastUse.size() > 10_000) {
@@ -288,7 +289,7 @@ public class AuthCommandService implements AutoCloseable {
             return run(request);
         }
         if (!checking.add(id)) {
-            return completed(Messages.RESULT.CHECKING.text());
+            return completed(Config.TEXTS.COMMANDS.RESULT.CHECKING.text());
         }
         Consumer<Boolean> done;
         CompletionStage<List<String>> result;
@@ -359,7 +360,7 @@ public class AuthCommandService implements AutoCloseable {
         boolean adminRoot = "auth".equals(command) || "pnauth".equals(command);
         if (adminRoot) {
             if (args.isEmpty()) {
-                return completed(messages.lines(request.isPlayer() ? "help" : "admin-help"));
+                return completed(messages.lines(request.isPlayer() ? Config.TEXTS.COMMANDS.HELP : Config.TEXTS.ADMIN.ADMIN_HELP));
             }
             command = normalize(args.get(0));
             args = args.subList(1, args.size());
@@ -380,7 +381,7 @@ public class AuthCommandService implements AutoCloseable {
             return admin.run(request, command, args);
         }
         if (!request.isPlayer()) {
-            return completed(Messages.ONLY_PLAYER.text());
+            return completed(Config.TEXTS.COMMANDS.ONLY_PLAYER.text());
         }
         return players.run(request, command, args);
     }
