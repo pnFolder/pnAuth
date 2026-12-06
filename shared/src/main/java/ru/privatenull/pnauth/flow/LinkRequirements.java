@@ -3,6 +3,7 @@ package ru.privatenull.pnauth.flow;
 import ru.privatenull.pnauth.verification.VerificationBinding;
 import java.util.Set;
 import ru.privatenull.pnauth.config.Config;
+import ru.privatenull.pnauth.config.files.MessengersFile;
 import org.pnfolder.pnlibrary.api.audience.AudienceExtensions;
 import org.pnfolder.pnlibrary.api.events.bus.EventScope;
 import org.pnfolder.pnlibrary.api.events.listener.EventSubscription;
@@ -73,11 +74,8 @@ public final class LinkRequirements implements AutoCloseable {
         if (Config.MESSENGERS.LINK.allowsMethods(methods.getOrDefault(uniqueId, Set.of()))) {
             return true;
         }
-        if (!Config.MESSENGERS.LINK.bypassPermission().isEmpty() && proxy != null) {
-            NetworkPlayer player = proxy.player(uniqueId);
-            return player != null && AudienceExtensions.hasPermission(player, Config.MESSENGERS.LINK.bypassPermission());
-        }
-        return false;
+        NetworkPlayer player = proxy == null ? null : proxy.player(uniqueId);
+        return player != null && Config.MESSENGERS.LINK.bypassAccess().allows(player, MessengersFile.Link.BYPASS_NODE);
     }
 
     /** Знает ли сейчас, что у игрока есть привязка. */
@@ -91,7 +89,8 @@ public final class LinkRequirements implements AutoCloseable {
             methods.put(uniqueId, providers(bindings));
             linked.put(uniqueId, has);
             if (!has && Config.MESSENGERS.LINK.REMIND && botsRunning && scheduler != null) {
-                scheduler.schedule(() -> remind(uniqueId), Config.MESSENGERS.LINK.REMIND_AFTER.toMillis(), TimeUnit.MILLISECONDS);
+                scheduler.schedule(() -> OfferHold.whenFree(uniqueId, () -> remind(uniqueId)),
+                    Config.MESSENGERS.LINK.REMIND_AFTER.toMillis(), TimeUnit.MILLISECONDS);
             }
         });
     }

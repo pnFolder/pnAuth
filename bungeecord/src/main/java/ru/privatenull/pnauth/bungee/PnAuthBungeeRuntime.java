@@ -5,6 +5,7 @@ import ru.privatenull.pnauth.config.Config;
 import ru.privatenull.pnauth.service.session.ClientTraits;
 import com.github.retrooper.packetevents.PacketEvents;
 import net.md_5.bungee.api.ProxyServer;
+import ru.privatenull.pnauth.flow.OnlinePresence;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import org.pnfolder.pnlibrary.api.network.NetworkProxy;
@@ -31,6 +32,7 @@ import ru.privatenull.pnauth.transport.packetevents.PacketEventsPlayerDialogs;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.LinkedHashMap;
@@ -71,6 +73,9 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
     public PnAuthBungeeRuntime(PnAuthBungeePlugin plugin) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.proxyServer = plugin.getProxy();
+        // Оборванного игрока BungeeCord отключает по timeout: ник не освобождается раньше.
+        OnlinePresence.proxyTimeout(
+            Duration.ofMillis(proxyServer.getConfig().getTimeout()));
     }
 
     /** Пинг сервера: версия и заполненность. Причину отказа BungeeCord плагину не отдаёт. */

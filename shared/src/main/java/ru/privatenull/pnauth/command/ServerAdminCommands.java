@@ -29,6 +29,7 @@ final class ServerAdminCommands {
     private final AuthMessages messages;
     private final AccountLookup accounts;
     private final AuthMigrationService migration;
+    private final ScoutCommand scout;
     private volatile AuthBackupService backups;
     private volatile LimboServer limbo;
     private volatile String limboProvider = "";
@@ -41,6 +42,11 @@ final class ServerAdminCommands {
         this.messages = support.messages;
         this.accounts = accounts;
         this.migration = migration;
+        this.scout = new ScoutCommand(support, migration, () -> backups);
+    }
+
+    CompletionStage<List<String>> scout(AuthCommandRequest request, List<String> args) {
+        return scout.run(request, args);
     }
 
     void backups(AuthBackupService value) {

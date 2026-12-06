@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.function.Function;
 import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
 
@@ -79,6 +80,10 @@ public final class PasswordHasher {
                 case SHA256 -> matchesHex(sha256(password), expected.hash());
                 case SHA256_AUTHME -> verifyAuthMeSha(password, expected.hash());
                 case SHA512_SALTED -> verifySaltedSha512(password, expected.hash());
+                case SHA256_PASSWORD_SALT -> verifyJoined(expected.hash(), salt -> sha256(password + salt));
+                case SHA256_SALT_PASSWORD -> verifyJoined(expected.hash(), salt -> sha256(salt + password));
+                case SHA512_PASSWORD_SALT -> verifyJoined(expected.hash(), salt -> sha512(password + salt));
+                case SHA512_SALT_PASSWORD -> verifyJoined(expected.hash(), salt -> sha512(salt + password));
                 case REMOTE, NONE -> false;
             };
         } catch (RuntimeException exception) {
@@ -187,6 +192,11 @@ public final class PasswordHasher {
     private static boolean verifySaltedSha512(String password, String stored) {
         String[] parts = stored.split("[$]", -1);
         return parts.length == 2 && matchesHex(sha512(hex(sha512(password)) + parts[0]), parts[1]);
+    }
+
+    private static boolean verifyJoined(String stored, Function<String, byte[]> digest) {
+        String[] parts = stored.split("[$]", -1);
+        return parts.length == 2 && matchesHex(digest.apply(parts[0]), parts[1]);
     }
 
     private static byte[] sha512(String value) {

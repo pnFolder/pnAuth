@@ -23,6 +23,11 @@ public final class HubPresenceStore implements PresenceStore {
     }
 
     @Override
+    public Map<String, String> entries(String namespace, String owner, long now) {
+        return await(client.addonEntries(namespace, owner));
+    }
+
+    @Override
     public String claim(String namespace, String owner, String key, String value, long expiresAt, long now) {
         // Срок передаётся длительностью: часы прокси и Hub могут расходиться.
         return await(client.claim(Map.of("namespace", namespace, "owner", owner, "key", key, "value", value,

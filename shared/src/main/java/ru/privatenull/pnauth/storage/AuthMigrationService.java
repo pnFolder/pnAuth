@@ -18,6 +18,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -82,7 +83,23 @@ public class AuthMigrationService implements AutoCloseable {
 
     /** {@code dryRun} — только прочитать и посчитать, ничего не записывая. */
     public CompletableFuture<Integer> migrate(Source source, String jdbcUrl, String username, String password, boolean dryRun) {
-        Supplier<Integer> work = () -> run(source, jdbcUrl, username, password, dryRun);
+        return migrate(source.query(), source::read, jdbcUrl, username, password, dryRun);
+    }
+
+    /** Как из строки чужой таблицы получить аккаунт. */
+    @FunctionalInterface
+    public interface RowReader {
+        AuthRecord read(ResultSet row) throws SQLException;
+    }
+
+    /** Перенос по своему запросу и разбору строки: так переносит Следопыт. */
+    public CompletableFuture<Integer> migrate(String query, RowReader reader, String jdbcUrl, String username, String password,
+            boolean dryRun) {
+        Supplier<Integer> work = () -> run(query, reader, jdbcUrl, username, password, dryRun);
+        return submit(work);
+    }
+
+    private CompletableFuture<Integer> submit(Supplier<Integer> work) {
         CompletableFuture<Integer> result = submitWork != null
                 ? submitWork.apply(work)
                 : CompletableFuture.supplyAsync(work, Objects.requireNonNull(executor));
@@ -91,41 +108,74 @@ public class AuthMigrationService implements AutoCloseable {
         return result;
     }
 
-    private int run(Source source, String url, String username, String password, boolean dryRun) {
-        int migrated = 0;
-        int existing = 0;
-        int row = 0;
-        List<String> noPassword = new ArrayList<>();
-        List<String> failed = new ArrayList<>();
+    /** Строка, которая при чтении может оказаться негодной. */
+    @FunctionalInterface
+    public interface Row {
+        AuthRecord read() throws SQLException;
+    }
+
+    /** Перенос из источника не на JDBC: он сам отдаёт строки по одной. */
+    public CompletableFuture<Integer> migrateRows(Consumer<Consumer<Row>> rows, boolean dryRun) {
+        Supplier<Integer> work = () -> {
+            Tally tally = new Tally(dryRun);
+            rows.accept(tally::add);
+            return tally.finish();
+        };
+        return submit(work);
+    }
+
+    private final class Tally {
+        private final boolean dryRun;
+        private final List<String> noPassword = new ArrayList<>();
+        private final List<String> failed = new ArrayList<>();
+        private int migrated;
+        private int existing;
+        private int row;
+
+        private Tally(boolean dryRun) {
+            this.dryRun = dryRun;
+        }
+
+        private void add(Row source) {
+            row++;
+            AuthRecord record;
+            try {
+                record = source.read();
+            } catch (SQLException | RuntimeException broken) {
+                // Одна испорченная строка не должна останавливать перенос остальных.
+                failed.add("строка " + row + ": " + broken.getMessage());
+                return;
+            }
+            boolean created = dryRun
+                ? target.findByUsername(record.username()).isEmpty() && target.findByUniqueId(record.uniqueId()).isEmpty()
+                : target.create(record);
+            if (!created) {
+                existing++;
+                return;
+            }
+            migrated++;
+            if (record.passwordHash().hash().isEmpty()) {
+                noPassword.add(record.realName());
+            }
+        }
+
+        private int finish() {
+            lastReport = new Report(migrated, existing, List.copyOf(noPassword), List.copyOf(failed));
+            return migrated;
+        }
+    }
+
+    private int run(String query, RowReader reader, String url, String username, String password, boolean dryRun) {
+        Tally tally = new Tally(dryRun);
         try (Connection conn = (username == null || username.isBlank())
                 ? DriverManager.getConnection(url)
                 : DriverManager.getConnection(url, username, password != null ? password : "");
              Statement statement = conn.createStatement();
-             ResultSet result = statement.executeQuery(source.query())) {
+             ResultSet result = statement.executeQuery(query)) {
             while (result.next()) {
-                row++;
-                AuthRecord record;
-                try {
-                    record = source.read(result);
-                } catch (SQLException | RuntimeException broken) {
-                    // Одна испорченная строка не должна останавливать перенос остальных.
-                    failed.add("строка " + row + ": " + broken.getMessage());
-                    continue;
-                }
-                boolean created = dryRun
-                    ? target.findByUsername(record.username()).isEmpty() && target.findByUniqueId(record.uniqueId()).isEmpty()
-                    : target.create(record);
-                if (!created) {
-                    existing++;
-                    continue;
-                }
-                migrated++;
-                if (record.passwordHash().hash().isEmpty()) {
-                    noPassword.add(record.realName());
-                }
+                tally.add(() -> reader.read(result));
             }
-            lastReport = new Report(migrated, existing, List.copyOf(noPassword), List.copyOf(failed));
-            return migrated;
+            return tally.finish();
         } catch (SQLException exception) {
             throw new IllegalStateException("Could not migrate authentication database", exception);
         }

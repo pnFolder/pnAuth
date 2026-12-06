@@ -18,7 +18,8 @@ public class BotTexts {
     public ConfigLines linkRejected = ConfigLines.of("⛔ <b>Привязку отклонили</b>\n<blockquote>Владелец <b>{player}</b> нажал «Отклонить» в игре.</blockquote>");
     public ConfigLines linkCancelled = ConfigLines.of("✖ <b>Привязка отменена</b>\n<blockquote>👤 {player}</blockquote>");
     public ConfigLines securityAlert = ConfigLines.of("🛡 <b>Кто-то подбирает пароль</b>\n<blockquote>👤 {player}\n🔁 Неверных попыток: {count}\n🌐 IP: <code>{ip}</code>\nЕсли это не вы — смените пароль.</blockquote>");
-    public ConfigLines securityAcknowledged = ConfigLines.of("✔ <b>Отмечено</b>\n<blockquote>👤 {player}\nБольше не напоминаем об этих попытках.</blockquote>");
+    public ConfigLines adminIncident = ConfigLines.of("🚨 <b>Сбой защиты аккаунтов</b>\n<blockquote>{kind}\n{detail}</blockquote>");
+    public ConfigLines securityAcknowledged =ConfigLines.of("✔ <b>Отмечено</b>\n<blockquote>👤 {player}\nБольше не напоминаем об этих попытках.</blockquote>");
     public ConfigLines nothingToConfirm = ConfigLines.of("🌙 <b>Подтверждать нечего</b>\n<blockquote>Запрос уже закрыт или устарел.</blockquote>");
     public ConfigLines loginRequest = ConfigLines.of("🔐 <b>Вход в аккаунт {player}</b>\n\n<blockquote>🌐 IP: <code>{ip}</code></blockquote>\nЕсли это не вы, нажмите «Не я» и смените пароль.");
     public ConfigLines loginApproved = ConfigLines.of("✅ <b>Вход подтверждён</b>\n<blockquote>👤 {player}</blockquote>");
@@ -91,6 +92,7 @@ public class BotTexts {
         t.linkCancelled = t.linkCancelled.map(markup::convert);
         t.nothingToConfirm = t.nothingToConfirm.map(markup::convert);
         t.securityAlert = t.securityAlert.map(markup::convert);
+        t.adminIncident = t.adminIncident.map(markup::convert);
         t.securityAcknowledged = t.securityAcknowledged.map(markup::convert);
         t.notLinked = t.notLinked.map(markup::convert);
         t.failed = t.failed.map(markup::convert);
@@ -202,6 +204,7 @@ public class BotTexts {
         t.linkAccepted = ConfigLines.of("✅ <b>Confirmed in game</b>\n<blockquote>👤 {player}</blockquote>");
         t.linkRejected = ConfigLines.of("⛔ <b>Linking rejected</b>\n<blockquote>The owner of <b>{player}</b> pressed “Reject” in game.</blockquote>");
         t.linkCancelled = ConfigLines.of("✖ <b>Linking cancelled</b>\n<blockquote>👤 {player}</blockquote>");
+        t.adminIncident = ConfigLines.of("🚨 <b>Account protection incident</b>\n<blockquote>{kind}\n{detail}</blockquote>");
         t.securityAlert = ConfigLines.of("🛡 <b>Someone is guessing your password</b>\n<blockquote>👤 {player}\n🔁 Wrong attempts: {count}\n🌐 IP: <code>{ip}</code>\nIf it is not you, change the password.</blockquote>");
             t.securityAcknowledged = ConfigLines.of("✔ <b>Noted</b>\n<blockquote>👤 {player}\nNo more reminders about these attempts.</blockquote>");
             t.nothingToConfirm = ConfigLines.of("🌙 <b>Nothing to confirm</b>\n<blockquote>The request is already closed or expired.</blockquote>");

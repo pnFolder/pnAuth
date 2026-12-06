@@ -114,6 +114,19 @@ public class ProxyAuthActions implements AuthPlatformBridge {
         if (player == null) {
             return;
         }
+        if (isRegistration && OfferHold.holding(uniqueId)) {
+            // Игрок решает про защиту аккаунта: переведём, когда решит (OfferHold.end).
+            // «Проверяем пароль» на экране сменяется подсказкой про следующий шаг, а не висит до конца.
+            OfferHold.after(uniqueId, () -> authenticated(uniqueId, true));
+            later(ScreenPacing.checkingLeft(uniqueId), () -> {
+                ScreenPacing.forget(uniqueId);
+                NetworkPlayer current = proxy.player(uniqueId);
+                if (current != null && OfferHold.holding(uniqueId)) {
+                    successScreen(current, messages.screen(Config.TEXTS.LOGIN.SCREEN.OFFER.TITLE, Map.of()));
+                }
+            });
+            return;
+        }
         String type = isRegistration ? "register" : "login";
         later(ScreenPacing.checkingLeft(uniqueId), () -> {
             ScreenPacing.forget(uniqueId);

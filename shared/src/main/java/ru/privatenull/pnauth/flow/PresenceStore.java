@@ -2,11 +2,15 @@ package ru.privatenull.pnauth.flow;
 
 import ru.privatenull.pnauth.storage.AuthRepository;
 
+import java.util.Map;
 import java.util.Optional;
 
 /** Где лежат отметки «ник занят»: в общей базе или в Hub. Занять ник нужно одним действием. */
 public interface PresenceStore {
     Optional<String> find(String namespace, String owner, String key, long now);
+
+    /** Все живые записи владельца: ключ → значение. */
+    Map<String, String> entries(String namespace, String owner, long now);
 
     /** Занимает свободную или свою запись; возвращает того, кто её держит после этого. */
     String claim(String namespace, String owner, String key, String value, long expiresAt, long now);
@@ -18,6 +22,11 @@ public interface PresenceStore {
             @Override
             public Optional<String> find(String namespace, String owner, String key, long now) {
                 return repository.findAddonData(namespace, owner, key, now);
+            }
+
+            @Override
+            public Map<String, String> entries(String namespace, String owner, long now) {
+                return repository.findAddonEntries(namespace, owner, now);
             }
 
             @Override

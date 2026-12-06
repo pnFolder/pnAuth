@@ -167,6 +167,7 @@ public final class LoginSectionTexts {
             PROCESSING_CODE.english();
             LOGIN_SUCCESS.english();
             REGISTER_SUCCESS.english();
+            OFFER.english();
             ERROR.english();
             WAITING.english();
         }
@@ -175,6 +176,7 @@ public final class LoginSectionTexts {
         public ScreenProcessingCode PROCESSING_CODE = new ScreenProcessingCode();
         public ScreenLoginSuccess LOGIN_SUCCESS = new ScreenLoginSuccess();
         public ScreenRegisterSuccess REGISTER_SUCCESS = new ScreenRegisterSuccess();
+        public ScreenOffer OFFER = new ScreenOffer();
         public ScreenError ERROR = new ScreenError();
         public ScreenWaiting WAITING = new ScreenWaiting();
 
@@ -280,6 +282,18 @@ public final class LoginSectionTexts {
 
             public Message TITLE = Message.of("<gradient:#FFB347:#FF772A><bold>Аккаунт создан</bold></gradient>");
             public Message SUBTITLE = Message.of("<color:#C2CBD3>Добро пожаловать на сервер!</color>");
+        }
+
+        /** Надпись, пока игрок решает про защиту аккаунта (login/2fa.yml → totp.offer). */
+        public static final class ScreenOffer {
+            /** Английский вместо русского, объявленного в полях. */
+            void english() {
+                TITLE = Message.of("<gradient:#9EFC65:#5EEAD4><bold>Account created</bold></gradient>");
+                SUBTITLE = Message.of("<color:#C2CBD3>Next step: protect your account</color>");
+            }
+
+            public Message TITLE = Message.of("<gradient:#9EFC65:#5EEAD4><bold>Аккаунт создан</bold></gradient>");
+            public Message SUBTITLE = Message.of("<color:#C2CBD3>Следующий шаг: защита аккаунта</color>");
         }
 
         public static final class ScreenError {

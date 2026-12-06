@@ -314,6 +314,7 @@ public class PnAuthBootstrap implements AutoCloseable {
                 }
                 ProxyAuthFlow proxyFlow = FlowStartup.start(config, dataFolder, proxyAdapter, authService, messages, repository,
                     hubClient, bots, backupExecutor, resources, logger);
+                commandService.presence(proxyFlow.presence());
 
                 logger.info("pnAuth core services initialized successfully.");
 

@@ -12,7 +12,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.function.Predicate;
+import java.util.function.Function;
+import net.kyori.adventure.util.TriState;
+import ru.privatenull.pnauth.config.files.MessengersFile;
 import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.message.GhastCard;
@@ -46,14 +48,14 @@ final class LinkCommand {
     }
 
     /** Можно ли этому игроку отвязать мессенджер командой: настройка и право. */
-    private boolean mayUnlink(String service, Predicate<String> permissions) {
-        String permission = Config.MESSENGERS.LINK.unlinkPermission(service);
-        return Config.MESSENGERS.LINK.unlinkInGame(service) && (permission.isEmpty() || permissions != null && permissions.test(permission));
+    private boolean mayUnlink(String service, Function<String, TriState> permissions) {
+        TriState value = permissions == null ? TriState.NOT_SET : permissions.apply(MessengersFile.Link.unlinkNode(service));
+        return Config.MESSENGERS.LINK.unlinkInGame(service) && Config.MESSENGERS.LINK.unlinkAccess().allows(value);
     }
 
     /** Строка привязки: с кнопкой «Отвязать», только если это разрешено в игре. */
     private String linkedLine(GameLink bot, VerificationBinding binding,
-                              Predicate<String> permissions) {
+                              Function<String, TriState> permissions) {
         return (mayUnlink(bot.id(), permissions) ? Config.TEXTS.MESSENGERS.LINK.STATUS_LINKED : Config.TEXTS.MESSENGERS.LINK.STATUS_LOCKED).text(Map.of(
             "service", bot.displayName(),
             "id", bot.id(),
@@ -72,7 +74,7 @@ final class LinkCommand {
 
     /** /link: статус привязок, /link <мессенджер>, /link accept, /link deny, /link remove <мессенджер>. */
     CompletionStage<List<String>> run(UUID uniqueId, List<String> args,
-                                              Predicate<String> permissions) {
+                                              Function<String, TriState> permissions) {
         if (!api.isAuthenticated(uniqueId)) {
             return completed(Config.TEXTS.COMMANDS.RESULT.NOT_AUTHENTICATED.text());
         }

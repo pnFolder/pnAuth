@@ -18,9 +18,32 @@ public final class CaptchaTexts {
         /** Английский вместо русского, объявленного в полях. */
         void english() {
             CAPTCHA.english();
+            WRONG.TITLE = Message.of("<bold><gradient:#FF5E7E:#FFB199>Wrong answer</gradient></bold>");
+            WRONG.SUBTITLE = Message.of("<color:#C2CBD3>a new task is on the map</color>");
+            NEW.TITLE = Message.of("<bold><gradient:#FFD36E:#FFB347>New task</gradient></bold>");
+            NEW.SUBTITLE = Message.of("<color:#C2CBD3>look at the map again</color>");
         }
 
         public ScreenCaptcha CAPTCHA = new ScreenCaptcha();
+        /** Коротко мелькает после неверного ответа: видно, что задание уже другое. */
+        public ScreenNote WRONG = new ScreenNote("<bold><gradient:#FF5E7E:#FFB199>Неверный ответ</gradient></bold>",
+            "<color:#C2CBD3>на карте новое задание</color>");
+        /** Коротко мелькает, когда игрок сам попросил другое задание. */
+        public ScreenNote NEW = new ScreenNote("<bold><gradient:#FFD36E:#FFB347>Новое задание</gradient></bold>",
+            "<color:#C2CBD3>посмотрите на карту ещё раз</color>");
+
+        public static final class ScreenNote {
+            public Message TITLE;
+            public Message SUBTITLE;
+
+            public ScreenNote() {
+            }
+
+            ScreenNote(String title, String subtitle) {
+                TITLE = Message.of(title);
+                SUBTITLE = Message.of(subtitle);
+            }
+        }
 
         public static final class ScreenCaptcha {
             /** Английский вместо русского, объявленного в полях. */
@@ -77,8 +100,11 @@ public final class CaptchaTexts {
             SUCCESS = Message.of(List.of(
                 "[message]   <color:#9EFC65>✔</color>  <color:#EFFFF2>Security check passed.</color>"));
             INVALID = Message.of(List.of(
-                "[message]   <color:#FF8A8A>✖</color>  <color:#FFEDED>Wrong answer <color:#69747E>↳</color> "
-                    + "<color:#C2CBD3>here is a new one</color></color>"));
+                "[message]   <bold><gradient:#FF5E7E:#FFB199>Wrong answer</gradient></bold> <color:#69747E>↳</color> "
+                    + "<color:#FFD9A8>here is a new one</color>"));
+            NEW_TASK = Message.of(List.of(
+                "[message]   <bold><gradient:#FFD36E:#FFB347>New task</gradient></bold> <color:#69747E>↳</color> "
+                    + "<color:#C2CBD3>look at it again</color>"));
             EXPIRED = Message.of(List.of(
                 "[message]   <color:#FF8A8A>✖</color>  <color:#FFEDED>The check expired <color:#69747E>↳</color> "
                     + "<color:#C2CBD3>request a new one</color></color>"));
@@ -126,8 +152,11 @@ public final class CaptchaTexts {
         public Message SUCCESS = Message.of(List.of(
             "[message]   <color:#9EFC65>✔</color>  <color:#EFFFF2>Проверка пройдена.</color>"));
         public Message INVALID = Message.of(List.of(
-            "[message]   <color:#FF8A8A>✖</color>  <color:#FFEDED>Неверный ответ <color:#69747E>↳</color> "
-                + "<color:#C2CBD3>вот новое задание</color></color>"));
+            "[message]   <bold><gradient:#FF5E7E:#FFB199>Неверный ответ</gradient></bold> <color:#69747E>↳</color> "
+                + "<color:#FFD9A8>вот новое задание</color>"));
+        public Message NEW_TASK = Message.of(List.of(
+            "[message]   <bold><gradient:#FFD36E:#FFB347>Новое задание</gradient></bold> <color:#69747E>↳</color> "
+                + "<color:#C2CBD3>смотрите на карту</color>"));
         public Message EXPIRED = Message.of(List.of(
             "[message]   <color:#FF8A8A>✖</color>  <color:#FFEDED>Проверка устарела <color:#69747E>↳</color> "
                 + "<color:#C2CBD3>запросите новую</color></color>"));

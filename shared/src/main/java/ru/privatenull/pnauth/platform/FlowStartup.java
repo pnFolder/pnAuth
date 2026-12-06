@@ -42,8 +42,15 @@ final class FlowStartup {
             authService.verification(), messages,
             !bots.isEmpty() || Config.NETWORK.CLUSTER.mode() == ClusterMode.HUB, backupExecutor));
         proxyFlow.links(links);
+        PnLogger journalLogger = logger.with("component", "journal");
+        AuthJournal journal = resources.own(new AuthJournal(authService.events(), dataFolder,
+            config.formats(), backupExecutor, journalLogger::info,
+            id -> authService.user(id).map(user -> user.lastIp()).orElse("")));
         // Работает при любом режиме: два прокси с одной базой защищены, даже если config.yml → network забыли настроить.
         if (Config.NETWORK.CLUSTER.SINGLE_SESSION && proxyAdapter != null) {
+            if (OnlinePresence.proxyTimeoutProblem() != null) {
+                throw new IllegalStateException("single-session: " + OnlinePresence.proxyTimeoutProblem());
+            }
             // В режиме HUB у каждого прокси своя база, поэтому отметки «ник занят» лежат в Hub.
             var places = hubClient != null
                 ? new HubPresenceStore(hubClient)
@@ -56,6 +63,22 @@ final class FlowStartup {
                             Config.TEXTS.LOGIN.ACCESS.ALREADY_ONLINE.text(), messages.format()));
                     }
                 }, backupExecutor);
+            // Каждый сбой: в консоль, в logs/security.log, в диагностику pnLibrary и, если можно, администраторам в бота.
+            PnLogger presenceLogger = logger.with("component", "presence");
+            presence.incidents(incident -> {
+                authService.incidents().add(incident);
+                presenceLogger.warning(incident.line());
+                journal.security(incident.line());
+                if (incident.kind().alerts() && Config.NETWORK.CLUSTER.ALERT_ADMINS) {
+                    String detail = (incident.player().isEmpty() ? "" : incident.player() + ": ") + incident.detail();
+                    bots.forEach(bot -> bot.adminAlert(incident.kind().name(), detail));
+                    // Боты Hub получают просьбу через очередь прокси: она дойдёт, даже если связь пропадала.
+                    if (Config.NETWORK.CLUSTER.mode() == ClusterMode.HUB) {
+                        HubBotLink.tell(authService, new java.util.UUID(0, 0),
+                            Map.of("op", "admin", "kind", incident.kind().name(), "detail", detail));
+                    }
+                }
+            });
             var heartbeat = authService.platform().getTasks().schedule(
                 TaskSpec.builder()
                     .delay(OnlinePresence.refreshEvery())
@@ -72,12 +95,19 @@ final class FlowStartup {
                         AudienceExtensions.name(online));
                 }
             }
-            logger.info("single-session: один аккаунт — один прокси, узел " + presence.instance());
+            logger.info("single-session: один аккаунт — один прокси, узел " + presence.instance() + ", срок отметки "
+                + OnlinePresence.lifetimeMillis() / 1000 + " с");
+            backupExecutor.execute(() -> {
+                int freed = presence.cleanLeftovers();
+                if (freed > 0) {
+                    logger.warning("single-session: освобождено ников от прошлого запуска этого узла: " + freed
+                        + " (если у двух прокси один node-id, задайте разные)");
+                }
+            });
+            if (OnlinePresence.lifetimeNote() != null) {
+                logger.warning("single-session: " + OnlinePresence.lifetimeNote());
+            }
         }
-        PnLogger journalLogger = logger.with("component", "journal");
-        resources.own(new AuthJournal(authService.events(), dataFolder,
-            config.formats(), backupExecutor, journalLogger::info,
-            id -> authService.user(id).map(user -> user.lastIp()).orElse("")));
         List<ChatBot> alertBots = bots;
         alertBots.forEach(bot -> bot.securityAcknowledge(id -> LoginHistory
             .acknowledge(authService.sharedData(), id, System.currentTimeMillis())));

@@ -3,6 +3,7 @@ package ru.privatenull.pnauth.config.files;
 import java.util.Optional;
 import java.util.Locale;
 import java.util.ArrayList;
+import org.pnfolder.pnlibrary.api.audience.Access;
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
 
 import java.time.Duration;
@@ -17,7 +18,8 @@ import java.util.Map;
     "  enabled    — false: команды нет на сервере;",
     "  aliases    — другие имена, без слеша;",
     "  cooldown   — сколько ждать между вызовами одним игроком, 0s — без ожидания;",
-    "  permission — право на команду, пусто — доступна всем.",
+    "  access     — кто может: TRUE все (кроме тех, кому право запрещено явно), FALSE никто,",
+    "               PERMISSION только с правом pnauth.command.<команда>; само право не меняется.",
     "Админ-команды /pnauth проверяют свои права pnauth.admin.*.",
     "Связано: что можно писать до входа — config.yml → before-login.allowed-commands.",
     "Изменили файл — выполните /auth reload.",
@@ -142,7 +144,8 @@ public class CommandsFile {
 
         public Duration COOLDOWN = Duration.ZERO;
 
-        public String PERMISSION = "";
+        @ConfigComment("Кто может: TRUE — все, FALSE — никто, PERMISSION — только с правом pnauth.command.<имя команды>.")
+        public Access ACCESS = Access.TRUE;
 
         public Command() {
         }
@@ -169,8 +172,8 @@ public class CommandsFile {
             return COOLDOWN == null || COOLDOWN.isNegative() ? Duration.ZERO : COOLDOWN;
         }
 
-        public String permission() {
-            return PERMISSION == null ? "" : PERMISSION.trim();
+        public Access access() {
+            return ACCESS == null ? Access.TRUE : ACCESS;
         }
     }
 }

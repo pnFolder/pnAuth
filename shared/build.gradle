@@ -21,6 +21,7 @@ dependencies {
     implementation 'org.mariadb.jdbc:mariadb-java-client:3.4.1'
     implementation 'com.h2database:h2:2.3.232'
     implementation 'org.postgresql:postgresql:42.7.7'
+    implementation 'org.mongodb:mongodb-driver-sync:5.2.1'
     implementation 'at.favre.lib:bcrypt:0.10.2'
     implementation 'de.mkammerer:argon2-jvm:2.12'
     implementation 'net.java.dev.jna:jna:5.16.0'

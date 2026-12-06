@@ -214,7 +214,7 @@ class AuthCommandsTest {
         settings.LOGOUT.ALIASES = List.of("leave");
         settings.LOGOUT.COOLDOWN = Duration.ofSeconds(10);
         settings.UNREGISTER.ALIASES = List.of();
-        settings.UNREGISTER.PERMISSION = "server.unregister";
+        settings.UNREGISTER.ACCESS = org.pnfolder.pnlibrary.api.audience.Access.PERMISSION;
         settings.STATUS.ENABLED = false;
         settings.SHORTCUTS = Map.of("bye", "logout", "login", "status", "web", "server web");
         AuthCommandService service = new AuthCommandService(api, messages).commands(settings);

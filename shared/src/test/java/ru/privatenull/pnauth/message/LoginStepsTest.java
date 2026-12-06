@@ -44,6 +44,15 @@ class LoginStepsTest {
     }
 
     @Test
+    void cardAfterTheCaptchaStillHasTheGhast() {
+        AuthMessages messages = messages();
+        messages.steps().captcha(AuthStatus.UNREGISTERED, "Steve", player, null);
+        messages.steps().captchaSolved(player);
+        String card = messages.welcome(AuthStatus.UNREGISTERED, "Steve", player);
+        assertTrue(card.contains("█") && plain(card).contains("Пройдите проверку"), card);
+    }
+
+    @Test
     void screenIsQuietDuringCaptchaAndWithoutColumn() {
         AuthMessages messages = messages();
         assertNull(messages.steps().title(AuthStatus.UNAUTHENTICATED, "Steve", player));
@@ -56,12 +65,13 @@ class LoginStepsTest {
     @Test
     void successShowsEveryStepPassedOnce() {
         AuthMessages messages = messages();
-        assertNull(messages.steps().done(true, "Steve", player));
+        assertNull(messages.steps().done("secret1", "Steve", player));
         messages.welcome(AuthStatus.UNREGISTERED, "Steve", player);
-        String done = messages.steps().done(true, "Steve", player);
-        assertTrue(done.contains("Добро пожаловать") && done.contains("Вы в игре") && done.contains("↳"), done);
+        String done = messages.steps().done("secret1", "Steve", player);
+        assertTrue(done.contains("Аккаунт создан") && done.contains("Вы в игре") && done.contains("●●"), done);
+        assertTrue(done.contains("secret1") && done.contains("changepassword") && done.contains("9EFC65"), done);
         assertTrue(done.split("\n", -1).length == 10, done);
-        assertNull(messages.steps().done(true, "Steve", player));
+        assertNull(messages.steps().done("secret1", "Steve", player));
     }
 
     @Test
@@ -72,7 +82,7 @@ class LoginStepsTest {
         for (LoginProblem problem : LoginProblem.values()) {
             String card = messages.steps().error(problem, AuthStatus.UNREGISTERED, "Steve", player,
                 Map.of("min", "8", "max", "64", "digits", "1", "letters", "1"));
-            assertTrue(card.contains("✖") && !card.contains("steps.error"), card);
+            assertTrue(card.contains("FF5E7E") && !card.contains("steps.error"), card);
             assertTrue(card.split("\n", -1).length == 10, card);
         }
     }

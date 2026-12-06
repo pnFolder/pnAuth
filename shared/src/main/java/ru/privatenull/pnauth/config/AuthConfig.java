@@ -103,11 +103,9 @@ public record AuthConfig(
 
         ScreenPacing.configure(time(ui.CHECKING_TIME), time(ui.WELCOME_TIME),
             time(ui.ERROR_TIME));
-        OnlinePresence.timeout(time(
-            or(or(yaml.network, NetworkFile::new).CLUSTER,
-                NetworkFile.Cluster::new).SESSION_TIMEOUT));
-        var network = or(or(yaml.network, NetworkFile::new).CLUSTER,
-            NetworkFile.Cluster::new);
+        var network = or(or(yaml.network, NetworkFile::new).CLUSTER, NetworkFile.Cluster::new);
+        OnlinePresence.timeout(time(network.SESSION_TIMEOUT));
+        OnlinePresence.kickWhenLost(network.ON_LOST_CONNECTION == NetworkFile.Cluster.LostAction.KICK);
         HubConfigSync.interval(time(
             or(network.HUB, NetworkFile.Hub::new).CHECK_EVERY));
         BotLeader.configure(time(network.BOT_LEASE), network.BOT_NODE);

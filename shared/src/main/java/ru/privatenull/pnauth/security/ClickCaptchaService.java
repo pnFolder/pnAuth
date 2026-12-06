@@ -49,7 +49,30 @@ public class ClickCaptchaService {
         String type = pick(image.TASKS);
         String shown;
         String answer;
-        if ("math".equals(type)) {
+        if ("sequence".equals(type)) {
+            String[] row = sequence();
+            shown = row[0];
+            answer = row[1];
+        } else if ("digit_sum".equals(type)) {
+            int number = 100 + random.nextInt(900);
+            shown = Integer.toString(number);
+            answer = Integer.toString(number / 100 + number / 10 % 10 + number % 10);
+        } else if ("double".equals(type)) {
+            int number = 11 + random.nextInt(39);
+            shown = Integer.toString(number);
+            answer = Integer.toString(number * 2);
+        } else if ("largest".equals(type) || "smallest".equals(type)) {
+            int[] numbers = random.ints(3, 10, 100).distinct().toArray();
+            if (numbers.length < 3 || numbers[0] == numbers[1] || numbers[1] == numbers[2] || numbers[0] == numbers[2]) {
+                numbers = new int[] {12, 47, 35};
+            }
+            shown = numbers[0] + " " + numbers[1] + " " + numbers[2];
+            answer = Integer.toString("largest".equals(type)
+                ? java.util.Arrays.stream(numbers).max().orElse(0) : java.util.Arrays.stream(numbers).min().orElse(0));
+        } else if ("reverse".equals(type)) {
+            shown = Integer.toString(1000 + random.nextInt(9000));
+            answer = new StringBuilder(shown).reverse().toString();
+        } else if ("math".equals(type)) {
             int left = 10 + random.nextInt(40);
             int right = 2 + random.nextInt(8);
             boolean minus = random.nextBoolean();
@@ -83,14 +106,9 @@ public class ClickCaptchaService {
                 shown = answer;
             }
             case "sequence" -> {
-                int step = 1 + random.nextInt(9);
-                int start = random.nextInt(20);
-                if (random.nextBoolean()) {
-                    start += 3 * step;
-                    step = -step;
-                }
-                answer = Integer.toString(start + 3 * step);
-                shown = start + " " + (start + step) + " " + (start + 2 * step);
+                String[] row = sequence();
+                shown = row[0];
+                answer = row[1];
             }
             default -> {
                 int total = 2 + random.nextInt(8);
@@ -109,6 +127,17 @@ public class ClickCaptchaService {
         String style = pick(settings.CHAT.STYLES);
         store(playerId, answer);
         return new Challenge(type, style, answer, CaptchaArt.draw(shown, style, random), null);
+    }
+
+    /** Три числа ряда и четвёртое, которое надо назвать. */
+    private String[] sequence() {
+        int step = 1 + random.nextInt(9);
+        int start = random.nextInt(20);
+        if (random.nextBoolean()) {
+            start += 3 * step;
+            step = -step;
+        }
+        return new String[] {start + " " + (start + step) + " " + (start + 2 * step), Integer.toString(start + 3 * step)};
     }
 
     private String pick(List<String> values) {

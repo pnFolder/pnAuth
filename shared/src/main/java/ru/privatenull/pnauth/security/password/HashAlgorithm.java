@@ -17,6 +17,11 @@ public enum HashAlgorithm {
     SHA256_AUTHME(false),
     /** То же на SHA-512: {@code соль$хеш}. */
     SHA512_SALTED(false),
+    /** {@code соль$хеш}, хеш от пароля, за которым идёт соль, и наоборот. */
+    SHA256_PASSWORD_SALT(false),
+    SHA256_SALT_PASSWORD(false),
+    SHA512_PASSWORD_SALT(false),
+    SHA512_SALT_PASSWORD(false),
     /** Пароль проверяет Hub: на прокси хеша нет. */
     REMOTE(false),
     /** Пароля нет или формат незнаком: войти по паролю нельзя. */

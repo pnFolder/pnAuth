@@ -395,8 +395,18 @@ public final class AuthMessages {
         if (format != MessageFormat.MINI_MESSAGE) {
             return card.replace("{password}", "••••••");
         }
+        return card.replace("{password}", hoverPassword(password));
+    }
+
+    /** Пароль внутри всплывающей подсказки MiniMessage: экранируется дважды. */
+    public String hoverPassword(String password) {
         String literal = password.replace("\\", "\\\\").replace("<", "\\<");
-        return card.replace("{password}", literal.replace("\\", "\\\\").replace("'", "\\'"));
+        return literal.replace("\\", "\\\\").replace("'", "\\'");
+    }
+
+    /** Две строки итоговой карточки после регистрации: пароль под наведением и смена пароля. */
+    public String passwordLines(String password) {
+        return "\n\n" + text(Config.TEXTS.LOGIN.STEPS.JOIN.PASSWORD, Map.of()).replace("{password}", hoverPassword(password));
     }
 
     public MessageFormat format() {

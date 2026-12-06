@@ -54,7 +54,9 @@ public class AuthCommands implements AutoCloseable {
             "unfreeze",
             "limbo",
             "config",
-            "backup"
+            "backup",
+            "presence",
+            "release"
         );
         List<CommandRegistration> registered = new ArrayList<>();
         try {

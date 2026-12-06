@@ -30,9 +30,12 @@ final class PlayerCommands {
     private final PnAuthYamlConfig files;
     private final LinkCommand links;
     private final SecurityCommand securityCommand;
+    private final SecurityOffer offer;
     private volatile Predicate<UUID> passwordGate = id -> true;
 
-    PlayerCommands(CommandSupport support, PnAuthYamlConfig files, LinkCommand links, SecurityCommand securityCommand) {
+    PlayerCommands(CommandSupport support, PnAuthYamlConfig files, LinkCommand links, SecurityCommand securityCommand,
+                   SecurityOffer offer) {
+        this.offer = offer;
         this.support = support;
         this.api = support.api;
         this.messages = support.messages;
@@ -56,6 +59,8 @@ final class PlayerCommands {
         String executedCommand = command;
         boolean waitingBefore = api.verification() != null && api.verification().findPlayerRequest(uniqueId).isPresent();
         CompletionStage<AuthResult> operation;
+        // Если после регистрации предложим защиту, игрока надо подержать до решения: прокси узнает о входе раньше нас.
+        boolean held = false;
         switch (command) {
             case "register", "reg" -> {
                 int expectedArguments = files.security.PASSWORD.REPEAT_ON_REGISTER ? 2 : 1;
@@ -64,6 +69,7 @@ final class PlayerCommands {
                         (files.security.PASSWORD.REPEAT_ON_REGISTER ? Config.TEXTS.COMMANDS.USAGE.REGISTER : Config.TEXTS.COMMANDS.USAGE.REGISTER_SINGLE).text()
                     );
                 }
+                held = offer.hold(uniqueId);
                 operation = api.register(
                     uniqueId,
                     username,
@@ -96,7 +102,10 @@ final class PlayerCommands {
                 operation = api.unregister(uniqueId, args.get(0));
             }
             case "link" -> {
-                return links.run(uniqueId, args, request.permissionChecker());
+                if (!args.isEmpty()) {
+                    offer.started(uniqueId);
+                }
+                return links.run(uniqueId, args, request.permissionValues());
             }
             case "premium" -> {
                 return premium.run(uniqueId, args);
@@ -117,6 +126,7 @@ final class PlayerCommands {
                 operation = api.setDialogPreference(uniqueId, preference);
             }
             case "totp", "2fa" -> {
+                offer.started(uniqueId);
                 if (args.isEmpty()) {
                     return completed(Config.TEXTS.COMMANDS.USAGE.TOTP.text());
                 }
@@ -160,7 +170,12 @@ final class PlayerCommands {
         }
 
         String registeredPassword = "register".equals(command) || "reg".equals(command) ? args.get(0) : null;
+        boolean offering = held;
         return operation.handle((result, error) -> {
+            boolean entered = error == null && result == AuthResult.SUCCESS && api.isAuthenticated(uniqueId);
+            if (offering && !entered) {
+                offer.cancel(uniqueId);
+            }
             if (error != null) {
                 support.logFailure(executedCommand, error);
                 return List.of(Config.TEXTS.COMMANDS.OPERATION_ERROR.text());
@@ -172,12 +187,15 @@ final class PlayerCommands {
                     return waitingBefore ? List.of(Config.TEXTS.MESSENGERS.VERIFICATION.STILL_WAITING.text(Map.of("service", AuthDeadlines.serviceName(api, pending.get().binding().providerId())))) : List.<String>of();
                 }
             }
-            boolean entered = result == AuthResult.SUCCESS && api.isAuthenticated(uniqueId);
             Message sound = !entered ? Messages.result(result)
                 : registeredPassword != null ? Config.TEXTS.LOGIN.AUTH.REGISTERED : Config.TEXTS.LOGIN.AUTH.SUCCESS;
             messages.play(uniqueId, sound, Map.of("player", username));
             if (entered) {
-                String done = messages.steps().done(registeredPassword != null, username, uniqueId);
+                String card = offering ? offer.begin(uniqueId, username, registeredPassword) : null;
+                if (card != null) {
+                    return List.of(card);
+                }
+                String done = messages.steps().done(registeredPassword, username, uniqueId);
                 if (done != null) {
                     return List.of(done);
                 }

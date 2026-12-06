@@ -25,6 +25,7 @@ import static ru.privatenull.pnauth.event.AuthEvents.authEvents;
 class LoginSecurityTest {
     @Test
     void remembersGuessingUntilThePlayerAnswers(@TempDir Path dir) {
+        ru.privatenull.pnauth.message.Messages.use(AuthMessages.load("ru"));
         try (JdbcAuthRepository repository = new JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("a.db"), "", "")) {
             AtomicLong now = new AtomicLong(1_000_000L);
             List<Integer> alerts = new ArrayList<>();
@@ -91,15 +92,19 @@ class LoginSecurityTest {
                 one.release(id);
                 assertFalse(two.heldElsewhere("Steve"));
 
-                // Пока первый молчал, ник занял второй: при обновлении первый уступает, в игре остаётся один.
+                // Пока первый молчал, ник занял второй: давний игрок остаётся, новичка выгоняют.
                 first.callEvent(new UserAuthenticatedEvent(id, "Steve", UserAuthenticatedEvent.Cause.values()[0]));
                 now.addAndGet(OnlinePresence.LIFETIME_MILLIS + 1);
                 UUID other = UUID.randomUUID();
                 second.callEvent(new UserAuthenticatedEvent(other, "Steve", UserAuthenticatedEvent.Cause.values()[0]));
                 one.refreshNow();
-                assertEquals(List.of(id, id), kicked);
-                assertTrue(one.heldElsewhere("Steve"));
-                assertEquals(1, two.held());
+                assertEquals(List.of(id), kicked, "давнего игрока не трогают");
+                two.refreshNow();
+                assertEquals(List.of(id, other), kicked, "новичка выгнали на его прокси");
+                one.refreshNow();
+                assertEquals(1, one.held());
+                assertEquals(0, two.held());
+                assertTrue(two.heldElsewhere("Steve"));
             }
         }
     }

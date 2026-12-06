@@ -6,6 +6,7 @@ import ru.privatenull.pnauth.service.session.ClientTraits;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
+import ru.privatenull.pnauth.flow.OnlinePresence;
 import net.kyori.adventure.text.Component;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import org.pnfolder.pnlibrary.api.network.NetworkProxy;
@@ -32,6 +33,7 @@ import ru.privatenull.pnauth.velocity.listener.VelocityAuthListener;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -77,6 +79,9 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
         this.owner = Objects.requireNonNull(owner, "owner");
         this.proxy = Objects.requireNonNull(proxy, "proxy");
         this.dataDirectory = Objects.requireNonNull(dataDirectory, "dataDirectory");
+        // Оборванного игрока Velocity отключает по read-timeout: ник не освобождается раньше.
+        OnlinePresence.proxyTimeout(
+            Duration.ofMillis(proxy.getConfiguration().getReadTimeout()));
     }
 
     /** Перевод игрока средствами Velocity: только так видно, что ответил сервер. */

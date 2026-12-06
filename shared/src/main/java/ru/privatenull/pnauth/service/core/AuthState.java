@@ -21,7 +21,10 @@ import ru.privatenull.pnauth.security.authority.SecondFactorAuthority;
 import ru.privatenull.pnauth.security.totp.TotpService;
 import ru.privatenull.pnauth.storage.AuthRepository;
 
+import ru.privatenull.pnauth.service.SecurityIncidents;
+
 import java.time.Clock;
+import java.util.LinkedHashMap;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +74,7 @@ public class AuthState implements AutoCloseable {
     public final IpBanStore bans;
     public final SharedLimits limits;
     public final RejoinDelays rejoin;
+    public final SecurityIncidents incidents = new SecurityIncidents();
 
     public volatile PlayerDisplay display = new NoopPlayerDisplay();
     public volatile AuthEnvironment platform = null;
@@ -136,6 +140,23 @@ public class AuthState implements AutoCloseable {
         for (int i = 0; i < LOCK_STRIPES; i++) {
             sessionLocks[i] = new Object();
         }
+    }
+
+    /** Счётчики для диагностики библиотеки; данных аккаунтов и паролей здесь нет. */
+    public Map<String, Object> diagnostics() {
+        Map<String, Integer> sessionsByStatus = new LinkedHashMap<>();
+        for (Session session : sessions.values()) {
+            sessionsByStatus.merge(session.status().name(), 1, Integer::sum);
+        }
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("closed", closed.get());
+        snapshot.put("sessions", sessions.size());
+        snapshot.put("joining", joining.size());
+        snapshot.put("sessionsByStatus", sessionsByStatus);
+        snapshot.put("pendingVerifications", activeChallenges.size());
+        snapshot.put("pendingTotpSetups", pendingTotpSetups.size());
+        snapshot.put("securityIncidents", incidents.snapshot());
+        return snapshot;
     }
 
     public AddonStore shared() {

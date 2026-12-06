@@ -1,6 +1,7 @@
 package ru.privatenull.pnauth.config.files;
 
 import java.util.Collection;
+import org.pnfolder.pnlibrary.api.audience.Access;
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
 import org.pnfolder.pnlibrary.api.config.ConfigSecret;
 
@@ -112,8 +113,8 @@ public class MessengersFile {
         @ConfigComment("Какие привязки пускают туда: [telegram, vk, discord]. Пусто — любая.")
         public List<String> REQUIRED_METHODS = List.of();
 
-        @ConfigComment("Право пускать туда без привязки. Пусто — такого права нет.")
-        public String BYPASS_PERMISSION = "pnauth.bypass.require-link";
+        @ConfigComment("Кто пускается туда без привязки: PERMISSION — только с правом pnauth.bypass.require-link, FALSE — никто, TRUE — все.")
+        public Access BYPASS_ACCESS = Access.PERMISSION;
 
         @ConfigComment({
             "Где игрок может отвязать каждый мессенджер: game — командой /link remove, bot — кнопкой в самом боте.",
@@ -121,11 +122,8 @@ public class MessengersFile {
         })
         public Unlink UNLINK = new Unlink();
 
-        @ConfigComment({
-            "Право, без которого нельзя отвязать в игре. {service} — telegram, vk или discord:",
-            "pnauth.unlink.{service}. Пусто — право не нужно.",
-        })
-        public String UNLINK_PERMISSION = "";
+        @ConfigComment("Кто может отвязать в игре: TRUE — все, FALSE — никто, PERMISSION — с правом pnauth.unlink.<telegram|vk|discord>.")
+        public Access UNLINK_ACCESS = Access.TRUE;
 
         @ConfigComment("Фигура слева от карточек привязки, как при входе (какая — interface.steps.figure). false — без неё.")
         public boolean FIGURE = true;
@@ -144,13 +142,19 @@ public class MessengersFile {
             return allows(service, "bot");
         }
 
-        /** Право на отвязку этого мессенджера в игре; пусто — не нужно. */
-        public String unlinkPermission(String service) {
-            return UNLINK_PERMISSION == null ? "" : UNLINK_PERMISSION.trim().replace("{service}", service);
+        /** Право на отвязку этого мессенджера в игре: зашито в коде. */
+        public static String unlinkNode(String service) {
+            return "pnauth.unlink." + service;
         }
 
-        public String bypassPermission() {
-            return BYPASS_PERMISSION == null ? "" : BYPASS_PERMISSION.trim();
+        public static final String BYPASS_NODE = "pnauth.bypass.require-link";
+
+        public Access unlinkAccess() {
+            return UNLINK_ACCESS == null ? Access.TRUE : UNLINK_ACCESS;
+        }
+
+        public Access bypassAccess() {
+            return BYPASS_ACCESS == null ? Access.PERMISSION : BYPASS_ACCESS;
         }
 
         /** Подходит ли хоть одна из привязок игрока для защищённых серверов. */

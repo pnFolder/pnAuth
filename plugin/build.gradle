@@ -115,6 +115,8 @@ tasks.named('shadowJar') {
         include 'net/kyori/adventure/text/serializer/*.class'
     }
     relocate 'org.yaml.snakeyaml', 'ru.privatenull.pnauth.libs.snakeyaml'
+    relocate 'com.mongodb', 'ru.privatenull.pnauth.libs.mongodb'
+    relocate 'org.bson', 'ru.privatenull.pnauth.libs.bson'
     relocate 'com.fasterxml.jackson', 'ru.privatenull.pnauth.libs.jackson'
     relocate 'org.pnfolder.pnlibrary.bootstrap', 'ru.privatenull.pnauth.libs.pnbootstrap'
     relocate 'org.pnfolder.pnlibrary.bukkit.bootstrap', 'ru.privatenull.pnauth.libs.pnbootstrap.bukkit'

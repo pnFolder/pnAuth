@@ -1,6 +1,7 @@
 package ru.privatenull.pnauth.command;
 
 import ru.privatenull.pnauth.config.Config;
+import ru.privatenull.pnauth.flow.OnlinePresence;
 import ru.privatenull.pnauth.config.PnAuthYamlConfig;
 import ru.privatenull.pnauth.config.files.CommandsFile;
 import static ru.privatenull.pnauth.command.CommandSupport.normalize;
@@ -52,6 +53,7 @@ public class AuthCommandService implements AutoCloseable {
     private final CommandSupport support;
     private final AccountLookup accounts;
     private final LinkCommand links;
+    private final SecurityOffer offer;
     private final ErrorCards errorCards;
     private final AccountAdminCommands accountAdmin;
     private final ServerAdminCommands serverAdmin;
@@ -112,8 +114,9 @@ public class AuthCommandService implements AutoCloseable {
         this.accountAdmin = new AccountAdminCommands(support, accounts, links);
         this.serverAdmin = new ServerAdminCommands(support, accounts, migration);
         this.admin = new AdminCommands(support, accountAdmin, serverAdmin);
-        this.players = new PlayerCommands(support, files != null ? files : PnAuthYamlConfig.plain(),
-            links, new SecurityCommand(support, accounts));
+        PnAuthYamlConfig yaml = files != null ? files : PnAuthYamlConfig.plain();
+        this.offer = new SecurityOffer(api, messages, links, yaml, SecurityOffer.realTime(), System::currentTimeMillis);
+        this.players = new PlayerCommands(support, yaml, links, new SecurityCommand(support, accounts), offer);
         this.suggestions = new CommandSuggestions(links, serverAdmin);
     }
 
@@ -124,6 +127,11 @@ public class AuthCommandService implements AutoCloseable {
     }
 
     /** Подключает ботов (Telegram, VK, Discord) к команде /link; пустой список — привязка выключена. */
+    /** Предложение защиты после регистрации: нужно экрану, чтобы пропустить шаг и отправить карточку. */
+    public SecurityOffer offer() {
+        return offer;
+    }
+
     public void bots(List<? extends GameLink> list) {
         links.bots(list);
     }
@@ -147,6 +155,11 @@ public class AuthCommandService implements AutoCloseable {
     /** Папка плагина для /pnauth config. */
     public void configFolder(Path folder) {
         serverAdmin.configFolder(folder);
+    }
+
+    /** Подключает отметки «ник занят» к /pnauth presence и release; {@code null} — защита выключена. */
+    public void presence(OnlinePresence value) {
+        admin.presence(value);
     }
 
     public void protection(AccountProtection value) {
@@ -214,7 +227,8 @@ public class AuthCommandService implements AutoCloseable {
                 AudienceExtensions.name(context.getSender()),
                 context.getInvokedAlias(),
                 context.getArguments(),
-                permission -> AudienceExtensions.hasPermission(context.getSender(), permission)
+                permission -> AudienceExtensions.hasPermission(context.getSender(), permission),
+                permission -> AudienceExtensions.permissionValue(context.getSender(), permission)
             )
         );
         // Карточки только для команд из чата: окно авторизации показывает ошибку своим текстом.
@@ -248,7 +262,7 @@ public class AuthCommandService implements AutoCloseable {
         if (!rules.ENABLED && !"auth".equals(name)) {
             return Config.TEXTS.COMMANDS.NO_PERMISSION.text();
         }
-        if (!rules.permission().isEmpty() && !request.hasPermission(rules.permission())) {
+        if (!request.allows(rules.access(), "pnauth.command." + name)) {
             return Config.TEXTS.COMMANDS.NO_PERMISSION.text();
         }
         if (request.isPlayer() && !rules.cooldown().isZero()) {

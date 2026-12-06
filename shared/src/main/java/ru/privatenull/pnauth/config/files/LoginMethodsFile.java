@@ -10,6 +10,8 @@ import ru.privatenull.pnauth.security.IpRanges;
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
 
 import java.time.Duration;
+import ru.privatenull.pnauth.display.model.BossBarColor;
+import ru.privatenull.pnauth.display.model.BossBarOverlay;
 import java.util.List;
 
 /** Файл {@code папке login}: вход без пароля, лицензия, 2FA, капча. */
@@ -184,6 +186,8 @@ public class LoginMethodsFile {
         public void check() {
             LOCKOUT = time(LOCKOUT, "totp.lockout");
             SETUP_TIME = time(SETUP_TIME, "totp.setup-time");
+            OFFER = OFFER == null ? new Offer() : OFFER;
+            OFFER.check();
             if (MAX_ATTEMPTS < 1 || RECOVERY_CODES < 1 || SETUP_TIME.isZero() || ISSUER == null || ISSUER.isBlank()) {
                 throw new IllegalArgumentException(
                     "папке login → totp: max-attempts, recovery-codes и setup-time больше 0, issuer не пуст");
@@ -207,6 +211,70 @@ public class LoginMethodsFile {
 
         @ConfigComment("Сколько одноразовых запасных кодов давать.")
         public int RECOVERY_CODES = 16;
+
+        @ConfigComment("Предложить защиту аккаунта (2FA или привязку мессенджера).")
+        public Offer OFFER = new Offer();
+    }
+
+    /** Необязательный шаг регистрации: подключить защиту аккаунта, пока игрок на экране регистрации. */
+    public static class Offer {
+        public static final List<String> MODES = List.of("off", "register");
+
+        public void check() {
+            MODE = MODE == null ? "off" : MODE.trim().toLowerCase(Locale.ROOT);
+            if (!MODES.contains(MODE)) {
+                throw new IllegalArgumentException("папке login → totp.offer.mode: " + MODE + ", можно " + MODES);
+            }
+            WAIT = time(WAIT, "totp.offer.wait");
+            if (WAIT.compareTo(Duration.ofSeconds(5)) < 0) {
+                WAIT = Duration.ofSeconds(5);
+            }
+            LINK_WAIT = time(LINK_WAIT, "totp.offer.link-wait");
+            if (LINK_WAIT.compareTo(WAIT) < 0) {
+                LINK_WAIT = WAIT;
+            }
+            METHODS = words(METHODS);
+            for (String color : List.of(BAR_COLOR, BAR_LINK_COLOR)) {
+                try {
+                    BossBarColor.valueOf(color.trim().toUpperCase(Locale.ROOT));
+                    BossBarOverlay.valueOf(BAR_OVERLAY.trim().toUpperCase(Locale.ROOT));
+                } catch (RuntimeException broken) {
+                    throw new IllegalArgumentException("папке login → totp.offer: цвет или деления полосы не подходят");
+                }
+            }
+        }
+
+        public BossBarColor barColor(boolean linking) {
+            return BossBarColor.valueOf((linking ? BAR_LINK_COLOR : BAR_COLOR).trim().toUpperCase(Locale.ROOT));
+        }
+
+        public BossBarOverlay barOverlay() {
+            return BossBarOverlay.valueOf(BAR_OVERLAY.trim().toUpperCase(Locale.ROOT));
+        }
+
+        @ConfigComment("off — не предлагать, register — спросить сразу после регистрации и подержать игрока на экране регистрации.")
+        public String MODE = "off";
+
+        @ConfigComment("Сколько ждать решения игрока. Потом он идёт дальше сам (не меньше 5s).")
+        public Duration WAIT = Duration.ofSeconds(60);
+
+        @ConfigComment("Сколько ждать, если игрок уже начал подключать (нажал Telegram или /2fa). Не меньше wait. Потом идёт дальше сам.")
+        public Duration LINK_WAIT = Duration.ofMinutes(5);
+
+        @ConfigComment("Полоса над хотбаром с оставшимся временем: не уезжает вверх, как чат.")
+        public boolean BOSSBAR = true;
+
+        @ConfigComment("Цвет полосы: PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE.")
+        public String BAR_COLOR = "GREEN";
+
+        @ConfigComment("Цвет полосы, когда игрок уже подключает защиту.")
+        public String BAR_LINK_COLOR = "YELLOW";
+
+        @ConfigComment("Деления: PROGRESS, NOTCHED_6, NOTCHED_10, NOTCHED_12, NOTCHED_20.")
+        public String BAR_OVERLAY = "PROGRESS";
+
+        @ConfigComment("Что предлагать: telegram, discord, vk, totp (код из приложения). Только то, что на сервере включено.")
+        public List<String> METHODS = List.of("telegram", "discord", "vk", "totp");
     }
 
     public static class Captcha {
@@ -218,6 +286,18 @@ public class LoginMethodsFile {
                 throw new IllegalArgumentException("папке login → captcha.answer-time должен быть больше 0");
             }
             MODES = known("modes", MODES, ALL_MODES);
+            NOTICE = words(NOTICE);
+            if (!List.of("screen", "chat").containsAll(NOTICE)) {
+                throw new IllegalArgumentException("папке login → captcha.notice: " + NOTICE + ", можно screen, chat");
+            }
+            NOTICE_WRONG_TIME = time(NOTICE_WRONG_TIME, "captcha.notice-wrong-time");
+            NOTICE_NEW_TIME = time(NOTICE_NEW_TIME, "captcha.notice-new-time");
+            NOTICE_FADE_IN = time(NOTICE_FADE_IN, "captcha.notice-fade-in");
+            NOTICE_FADE_OUT = time(NOTICE_FADE_OUT, "captcha.notice-fade-out");
+            TITLE_TIME = time(TITLE_TIME, "captcha.title-time");
+            TITLE_FADE_IN = time(TITLE_FADE_IN, "captcha.title-fade-in");
+            TITLE_FADE_OUT = time(TITLE_FADE_OUT, "captcha.title-fade-out");
+            MAP_REFRESH = time(MAP_REFRESH, "captcha.map-refresh");
             PROTECTION = PROTECTION == null ? new Protection() : PROTECTION;
             MAP = MAP == null ? new MapCaptcha() : MAP;
             CHAT = CHAT == null ? new ChatCaptcha() : CHAT;
@@ -231,12 +311,40 @@ public class LoginMethodsFile {
 
         @ConfigComment({
             "Виды, берётся случайный: map — картинка на карте в руке (боту труднее всего), chat — рисунок в чате.",
-            "Клиентам старше 1.9 всегда в чате.",
+            "Только map — всё на карте; чат тогда запасной: он включается сам, если карту показать не вышло",
+            "(клиентам старше 1.9, нет окна карты). Оба вида — случайно то одно, то другое.",
         })
-        public List<String> MODES = List.of("map", "chat");
+        public List<String> MODES = List.of("map");
 
         @ConfigComment("Сколько времени на одно задание.")
         public Duration ANSWER_TIME = Duration.ofSeconds(60);
+
+        @ConfigComment("Как сообщать «неверно» и «новое задание»: screen — надпись на экране, chat — строка в чате. Пусто — никак.")
+        public List<String> NOTICE = List.of("screen", "chat");
+
+        @ConfigComment("Сколько висит «Неверный ответ»: надпись на экране и красный заголовок карточки (500ms, 1s, 2s).")
+        public Duration NOTICE_WRONG_TIME = Duration.ofMillis(900);
+
+        @ConfigComment("Сколько висит «Новое задание» после кнопки «Другое задание». Можно короче, чем для ошибки.")
+        public Duration NOTICE_NEW_TIME = Duration.ofMillis(700);
+
+        @ConfigComment("За сколько надпись «Неверный ответ» и «Новое задание» проявляется. 0 — сразу.")
+        public Duration NOTICE_FADE_IN = Duration.ofMillis(100);
+
+        @ConfigComment("За сколько эта надпись гаснет.")
+        public Duration NOTICE_FADE_OUT = Duration.ofMillis(250);
+
+        @ConfigComment("Сколько висит крупная надпись «Проверка» при каждом новом задании.")
+        public Duration TITLE_TIME = Duration.ofSeconds(3);
+
+        @ConfigComment("За сколько надпись «Проверка» проявляется.")
+        public Duration TITLE_FADE_IN = Duration.ofMillis(200);
+
+        @ConfigComment("За сколько надпись «Проверка» гаснет.")
+        public Duration TITLE_FADE_OUT = Duration.ofMillis(400);
+
+        @ConfigComment("Через сколько карта показывается второй раз: лимбо может прислать свой инвентарь позже нас и убрать её.")
+        public Duration MAP_REFRESH = Duration.ofSeconds(1);
 
         @ConfigComment("Блокировка IP за подбор. Снять: /auth unlock <ник или IP>, список: /auth unlock.")
         public Protection PROTECTION = new Protection();
@@ -294,7 +402,8 @@ public class LoginMethodsFile {
     }
 
     public static class MapCaptcha {
-        public static final List<String> ALL_TASKS = List.of("code", "math");
+        public static final List<String> ALL_TASKS = List.of("code", "math", "sequence", "largest", "smallest", "reverse",
+            "digit_sum", "double");
 
         public void check() {
             TASKS = known("map.tasks", TASKS, ALL_TASKS);
@@ -314,8 +423,9 @@ public class LoginMethodsFile {
             }
         }
 
-        @ConfigComment("code — переписать код, math — решить пример.")
-        public List<String> TASKS = List.of("code", "math");
+        @ConfigComment("code — код, math — пример, sequence — ряд, largest/smallest — макс/мин, reverse — наоборот, digit_sum — сумма цифр, double — ×2")
+        public List<String> TASKS = List.of("code", "math", "sequence", "largest", "smallest", "reverse",
+            "digit_sum", "double");
 
         @ConfigComment("Длина кода от и до, 3–7. Чем длиннее, тем мельче знаки.")
         public int MIN_LENGTH = 4;

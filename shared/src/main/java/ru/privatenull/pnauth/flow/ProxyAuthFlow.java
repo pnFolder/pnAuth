@@ -64,6 +64,10 @@ public final class ProxyAuthFlow {
     private volatile OnlinePresence presence;
 
     /** Защита от второго входа через другой прокси; {@code null} — прокси один. */
+    public OnlinePresence presence() {
+        return presence;
+    }
+
     public void presence(OnlinePresence value) {
         this.presence = value;
     }

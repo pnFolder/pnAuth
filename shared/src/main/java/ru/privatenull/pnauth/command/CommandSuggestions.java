@@ -10,7 +10,7 @@ import ru.privatenull.pnauth.storage.AuthBackupService;
 final class CommandSuggestions {
     private static final List<String> ADMIN_SUBCOMMANDS = List.of(
         "info", "ip", "alerts", "security", "figures", "unlink", "unlock", "freeze", "unfreeze", "limbo", "config",
-        "backup", "reload", "unregister", "changepassword", "forcelogin", "forceregister", "forcepremium", "broadcast", "migrate");
+        "backup", "reload", "unregister", "changepassword", "forcelogin", "forceregister", "forcepremium", "broadcast", "migrate", "scout", "presence", "release");
 
     private final LinkCommand links;
     private final ServerAdminCommands server;

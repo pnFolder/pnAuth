@@ -175,6 +175,7 @@ public final class HubBots implements AutoCloseable {
             case "alert" -> bots.forEach(bot -> bot.securityAlert(playerId, ip,
                 Integer.parseInt(values.getOrDefault("count", "1"))));
             case "place" -> bots.forEach(bot -> bot.newPlace(playerId, ip));
+            case "admin" -> bots.forEach(bot -> bot.adminAlert(values.getOrDefault("kind", ""), values.getOrDefault("detail", "")));
             default -> {
             }
         }

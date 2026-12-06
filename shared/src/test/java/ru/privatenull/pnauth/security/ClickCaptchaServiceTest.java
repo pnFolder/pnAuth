@@ -17,6 +17,37 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClickCaptchaServiceTest {
     @Test
+    void mapCanShowASequenceAndTheAnswerIsTheNextNumber() {
+        LoginMethodsFile.Captcha settings = new LoginMethodsFile.Captcha();
+        settings.ENABLED = true;
+        settings.MAP.TASKS = List.of("sequence");
+        ClickCaptchaService captcha = new ClickCaptchaService(settings);
+        UUID player = UUID.randomUUID();
+        for (int i = 0; i < 50; i++) {
+            ClickCaptchaService.Challenge challenge = captcha.issueImage(player);
+            assertEquals("map_sequence", challenge.type());
+            assertEquals(128 * 128, challenge.image().length);
+            assertEquals(ClickCaptchaService.Result.SUCCESS, captcha.answer(player, challenge.answer()));
+            captcha.clear(player);
+        }
+    }
+
+    @Test
+    void mapCanAskForTheLargestNumberOrACodeBackwards() {
+        LoginMethodsFile.Captcha settings = new LoginMethodsFile.Captcha();
+        settings.ENABLED = true;
+        settings.MAP.TASKS = List.of("largest", "smallest", "reverse", "digit_sum", "double");
+        ClickCaptchaService captcha = new ClickCaptchaService(settings);
+        UUID player = UUID.randomUUID();
+        for (int i = 0; i < 50; i++) {
+            ClickCaptchaService.Challenge challenge = captcha.issueImage(player);
+            assertEquals(128 * 128, challenge.image().length);
+            assertEquals(ClickCaptchaService.Result.SUCCESS, captcha.answer(player, challenge.answer()));
+            captcha.clear(player);
+        }
+    }
+
+    @Test
     void acceptsOnlyThePlayerBoundOneTimeAnswer() {
         ClickCaptchaService captcha = new ClickCaptchaService(
             chatCaptcha()

@@ -143,6 +143,11 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         return admins;
     }
 
+    /** Сбой защиты: сообщение всем администраторам бота. */
+    public void adminAlert(String kind, String detail) {
+        BotAdminAlert.send(this, kind, detail);
+    }
+
     /**
      * Присылает карточку аккаунта виджетом (сайт прямо в сообщении). {@code false} — виджетов нет или
      * отправить не вышло, тогда придёт обычное меню.

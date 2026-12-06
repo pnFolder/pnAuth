@@ -389,6 +389,9 @@ public class MainFile {
         @ConfigComment("Смены пароля игроком и админом: password-changes.log.")
         public LogPart PASSWORD_CHANGES = new LogPart();
 
+        @ConfigComment("Сбои защиты аккаунта: потеря связи с общей базой, двойной вход: security.log.")
+        public LogPart SECURITY = new LogPart();
+
         public String folder() {
             return FOLDER == null || FOLDER.isBlank() ? "logs" : FOLDER.trim();
         }

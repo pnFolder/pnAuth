@@ -37,6 +37,7 @@ public final class AuthJournal implements AutoCloseable {
     public static final String REGISTRATIONS = "registrations.log";
     public static final String LOGINS = "logins.log";
     public static final String PASSWORDS = "password-changes.log";
+    public static final String SECURITY = "security.log";
 
     private static final DateTimeFormatter ARCHIVE = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss").withZone(ZoneId.systemDefault());
 
@@ -72,6 +73,11 @@ public final class AuthJournal implements AutoCloseable {
                 PASSWORDS, () -> "смена пароля " + event.username() + " (" + event.uniqueId() + ")"
                     + (event.administrative() ? ", админом" : ", игроком"))));
         }
+    }
+
+    /** Сбой защиты аккаунта: строка в {@code security.log}. */
+    public void security(String text) {
+        write(settings.SECURITY, SECURITY, () -> text);
     }
 
     /** Текст собирается в фоне: для входа нужен IP из базы. */

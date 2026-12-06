@@ -6,7 +6,6 @@ import ru.privatenull.pnauth.config.Config;
 import net.kyori.adventure.identity.Identity;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.format.NamedTextColor;
 import org.pnfolder.pnlibrary.api.audience.AudienceExtensions;
 import org.pnfolder.pnlibrary.api.audience.OnlinePlayer;
 import org.pnfolder.pnlibrary.api.commands.CommandRegistration;
@@ -32,7 +31,6 @@ import ru.privatenull.pnauth.platform.AuthEnvironment;
 import ru.privatenull.pnauth.platform.CaptchaMapView;
 import ru.privatenull.pnauth.security.CaptchaGuard;
 import ru.privatenull.pnauth.security.ClickCaptchaService;
-
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -82,6 +80,7 @@ public class AuthUiCoordinator implements AutoCloseable {
     private final CommandRegistration commandRegistration;
     private final CommandRegistration answerRegistration;
     private final Set<UUID> holdingMap = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, byte[]> shownMaps = new ConcurrentHashMap<>();
     private volatile CaptchaMapView mapView;
     private volatile AutoCloseable chatCapture;
     private final CaptchaGuard guard;
@@ -123,6 +122,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             return false;
         });
         commands.progress(this::checking);
+        OfferBridge.wire(commands, this::player, this.renderer);
         this.commandRegistration = platform.getModule().registerCommand(UiCommand.NAME, command ->
             command.playerOnly().acceptsExtraArguments().executes(context ->
                 context.getSender().get(Identity.UUID).ifPresent(id -> handleCommand(id, context.getArguments()))
@@ -178,9 +178,7 @@ public class AuthUiCoordinator implements AutoCloseable {
     }
 
     /** Без этого капча картинкой заменяется капчей в чате. */
-    public void mapView(CaptchaMapView view) {
-        this.mapView = view;
-    }
+    public void mapView(CaptchaMapView view) { this.mapView = view; }
 
     /** Откуда брать IP игрока и как его отключать: нужно для блокировки за подбор капчи. */
     public void connection(Function<UUID, String> addresses,
@@ -190,9 +188,7 @@ public class AuthUiCoordinator implements AutoCloseable {
     }
 
     /** Перехватчик чата, который нужно снять вместе с координатором. */
-    public void chatCapture(AutoCloseable capture) {
-        this.chatCapture = capture;
-    }
+    public void chatCapture(AutoCloseable capture) { this.chatCapture = capture; }
 
     /**
      * Сообщение игрока в чат. Пока он проходит капчу, это ответ на неё: возвращает true,
@@ -268,8 +264,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             }
             messages.steps().repeating(playerId, false);
         }
-        commands.executeFromChat(new AuthCommandRequest(playerId, AudienceExtensions.name(player),
-                command, arguments, permission -> AudienceExtensions.hasPermission(player, permission)))
+        commands.executeFromChat(AuthCommandRequest.from(playerId, player, command, arguments))
             .thenAccept(output -> output.forEach(line -> player.sendMessage(renderer.renderText(line))))
             .exceptionally(error -> {
                 logger.with("player", playerId).error("Password from chat failed", error);
@@ -364,7 +359,7 @@ public class AuthUiCoordinator implements AutoCloseable {
         if (player != null && requiresCaptcha(playerId) && !kickIfBlocked(playerId)) {
             // Действующее задание не меняется: иначе его можно было бы перебирать без счёта.
             if (captcha.pending(playerId)) {
-                sendTypeHint(player);
+                sendTypeHint(player, true);
             } else {
                 sendCaptcha(player);
             }
@@ -373,6 +368,9 @@ public class AuthUiCoordinator implements AutoCloseable {
 
     private void handleCommand(UUID playerId, List<String> args) {
         OnlinePlayer player = player(playerId);
+        if (player != null && OfferBridge.skip(commands, playerId, args)) {
+            return;
+        }
         if (player != null && args.size() == 1 && "view".equalsIgnoreCase(args.get(0))) {
             switchView(player, playerId);
             return;
@@ -401,7 +399,8 @@ public class AuthUiCoordinator implements AutoCloseable {
                 kickIfBlocked(playerId);
                 return;
             }
-            sendCaptcha(player);
+            sendCaptcha(player, 2);
+            note(playerId, Config.TEXTS.CAPTCHA.SCREEN.NEW.TITLE);
             return;
         }
         finishCaptcha(player, playerId, captcha.answer(playerId, String.join("", args)));
@@ -411,6 +410,7 @@ public class AuthUiCoordinator implements AutoCloseable {
         if (result == ClickCaptchaService.Result.SUCCESS) {
             hideMap(playerId);
             messages.steps().pause(playerId, false);
+            messages.steps().captchaSolved(playerId);
             guard.success(visitor(playerId)[0]);
             captchaVisitors.remove(playerId);
             player.sendMessage(renderer.render(Config.TEXTS.CAPTCHA.CAPTCHA.SUCCESS));
@@ -434,7 +434,9 @@ public class AuthUiCoordinator implements AutoCloseable {
             kickIfBlocked(playerId);
             return;
         }
-        player.sendMessage(renderer.render(key));
+        if (result != ClickCaptchaService.Result.INVALID) {
+            player.sendMessage(renderer.render(key));
+        }
         messages.play(playerId, key, Map.of());
         int left = guard.left(visitor[0]);
         if (left <= 2) {
@@ -442,7 +444,8 @@ public class AuthUiCoordinator implements AutoCloseable {
         }
         if (result == ClickCaptchaService.Result.INVALID) {
             // После ошибки задание всегда новое: перебрать ответы к одной картинке нельзя.
-            sendCaptcha(player);
+            sendCaptcha(player, 1);
+            note(playerId, Config.TEXTS.CAPTCHA.SCREEN.WRONG.TITLE);
         } else {
             player.sendMessage(
                 renderer.render(Config.TEXTS.CAPTCHA.CAPTCHA.RETRY)
@@ -510,6 +513,7 @@ public class AuthUiCoordinator implements AutoCloseable {
         }
         captcha.clear(playerId);
         holdingMap.remove(playerId);
+        shownMaps.remove(playerId);
         protocols.remove(playerId);
         clear(playerId);
     }
@@ -607,13 +611,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             ? List.of(credentials.password(), credentials.confirmation())
             : List.of(credentials.password());
         commands.execute(
-            new AuthCommandRequest(
-                playerId,
-                AudienceExtensions.name(player),
-                command,
-                arguments,
-                permission -> AudienceExtensions.hasPermission(player, permission)
-            )
+            AuthCommandRequest.from(playerId, player, command, arguments)
         ).whenComplete((output, error) -> {
             if (error != null) {
                 logger.with("player", playerId).with("operation", command)
@@ -722,25 +720,41 @@ public class AuthUiCoordinator implements AutoCloseable {
         player.sendMessage(renderer.render(Config.TEXTS.LOGIN.DIALOG.ERROR, Map.of("error", visibleText(error))));
     }
 
-    private void sendCaptcha(OnlinePlayer player) {
+    private void sendCaptcha(OnlinePlayer player) { sendCaptcha(player, 0); }
+
+    /** {@code note}: 1 — прошлый ответ неверный, 2 — игрок попросил другое; карточка на секунду скажет об этом. */
+    private void sendCaptcha(OnlinePlayer player, int note) {
         messages.steps().pause(player.getUniqueId(), true);
         List<String> modes = files.methods.CAPTCHA.MODES;
         String mode = modes.get(ThreadLocalRandom.current().nextInt(modes.size()));
-        if ("map".equals(mode) && sendMapCaptcha(player)) {
+        if ("map".equals(mode) && sendMapCaptcha(player, note)) {
             return;
         }
         hideMap(player.getUniqueId());
+        if (note > 0 && notice("chat")) {
+            player.sendMessage(renderer.render(note == 1 ? Config.TEXTS.CAPTCHA.CAPTCHA.INVALID : Config.TEXTS.CAPTCHA.CAPTCHA.NEW_TASK));
+        }
+        stage(player, null);
         ClickCaptchaService.Challenge challenge = captcha.issue(player.getUniqueId());
-        player.sendMessage(renderer.render(switch (challenge.type()) {
+        String frame = messages.steps().captchaFrame(player.getUniqueId(), switch (challenge.type()) {
+            case "code" -> Config.TEXTS.LOGIN.STEPS.CAPTCHA.TASK_DIGITS;
+            case "sequence" -> Config.TEXTS.LOGIN.STEPS.CAPTCHA.TASK_SEQUENCE;
+            default -> Config.TEXTS.LOGIN.STEPS.CAPTCHA.TASK_EXAMPLE;
+        });
+        player.sendMessage(frame != null ? renderer.renderText(frame) : renderer.render(switch (challenge.type()) {
             case "code" -> Config.TEXTS.CAPTCHA.CAPTCHA.QUESTION_CODE;
             case "sequence" -> Config.TEXTS.CAPTCHA.CAPTCHA.QUESTION_SEQUENCE;
             default -> Config.TEXTS.CAPTCHA.CAPTCHA.QUESTION;
         }));
-        drawCaptcha(player, challenge);
-        sendTypeHint(player);
+        CaptchaArt.draw(player, challenge);
+        sendTypeHint(player, true);
     }
 
-    private boolean sendMapCaptcha(OnlinePlayer player) {
+    private void stage(OnlinePlayer player, Message task) {
+        messages.steps().captcha(auth.status(player.getUniqueId()), AudienceExtensions.name(player), player.getUniqueId(), task);
+    }
+
+    private boolean sendMapCaptcha(OnlinePlayer player, int note) {
         CaptchaMapView view = mapView;
         if (view == null) {
             return false;
@@ -751,11 +765,38 @@ public class AuthUiCoordinator implements AutoCloseable {
             return false;
         }
         holdingMap.add(playerId);
-        player.sendMessage(renderer.render("code".equals(challenge.type()) ? Config.TEXTS.CAPTCHA.CAPTCHA.MAP_CODE : Config.TEXTS.CAPTCHA.CAPTCHA.MAP_MATH));
-        sendTypeHint(player);
+        shownMaps.put(playerId, challenge.image());
+        stage(player, switch (challenge.type()) {
+            case "map_code" -> Config.TEXTS.LOGIN.STEPS.CAPTCHA.TASK_CODE;
+            case "map_sequence" -> Config.TEXTS.LOGIN.STEPS.CAPTCHA.TASK_MAP_SEQUENCE;
+            case "map_largest" -> Config.TEXTS.LOGIN.STEPS.CAPTCHA.TASK_MAP_LARGEST;
+            case "map_smallest" -> Config.TEXTS.LOGIN.STEPS.CAPTCHA.TASK_MAP_SMALLEST;
+            case "map_digit_sum" -> Config.TEXTS.LOGIN.STEPS.CAPTCHA.TASK_MAP_DIGIT_SUM;
+            case "map_double" -> Config.TEXTS.LOGIN.STEPS.CAPTCHA.TASK_MAP_DOUBLE;
+            case "map_reverse" -> Config.TEXTS.LOGIN.STEPS.CAPTCHA.TASK_MAP_REVERSE;
+            default -> Config.TEXTS.LOGIN.STEPS.CAPTCHA.TASK_MATH;
+        });
+        String mistake = note > 0 && notice("chat") ? messages.steps().captchaMistake(playerId, note) : null;
+        if (mistake != null) {
+            // Сначала карточка с пометкой («Неверный ответ» или «Новое задание»), через секунду — обычная.
+            player.sendMessage(renderer.renderText(mistake));
+            schedule(player, note == 1 ? files.methods.CAPTCHA.NOTICE_WRONG_TIME : files.methods.CAPTCHA.NOTICE_NEW_TIME, null, () -> {
+                if (captcha.pending(playerId) && shownMaps.get(playerId) == challenge.image()) {
+                    // Надпись «Проверка» не повторяем: экран только что уже сказал про новое задание.
+                    sendTypeHint(player, !notice("screen"));
+                }
+            });
+        } else {
+            if (messages.steps().captchaCard(playerId) == null) {
+                player.sendMessage(renderer.render("map_code".equals(challenge.type())
+                    ? Config.TEXTS.CAPTCHA.CAPTCHA.MAP_CODE : Config.TEXTS.CAPTCHA.CAPTCHA.MAP_MATH));
+            }
+            sendTypeHint(player, true);
+        }
         // Лимбо может прислать свой инвентарь уже после нас, поэтому показываем ещё раз.
-        schedule(player, Duration.ofSeconds(1), null, () -> {
-            if (holdingMap.contains(playerId) && captcha.pending(playerId)) {
+        schedule(player, files.methods.CAPTCHA.MAP_REFRESH, null, () -> {
+            // Только если задание не сменилось: иначе вернулась бы старая картинка.
+            if (holdingMap.contains(playerId) && captcha.pending(playerId) && shownMaps.get(playerId) == challenge.image()) {
                 view.show(playerId, challenge.image());
             }
         });
@@ -763,81 +804,38 @@ public class AuthUiCoordinator implements AutoCloseable {
     }
 
     /** Подсказка, как отвечать, кнопка другого задания и крупная надпись на экране. */
-    private void sendTypeHint(OnlinePlayer player) {
-        player.sendMessage(renderer.render(Config.TEXTS.CAPTCHA.CAPTCHA.HINT_TYPE));
-        player.sendMessage(renderer.render(Config.TEXTS.CAPTCHA.CAPTCHA.HINT_OTHER)
-            .clickEvent(ClickEvent.runCommand("/" + ANSWER_COMMAND)));
-        showScreen(player.getUniqueId(), CAPTCHA_TITLE_ID, messages.screen(Config.TEXTS.CAPTCHA.SCREEN.CAPTCHA.TITLE, Map.of()),
-            Duration.ofMillis(200), Duration.ofSeconds(3), Duration.ofMillis(400));
+    private void sendTypeHint(OnlinePlayer player, boolean screen) {
+        String card = messages.steps().captchaCard(player.getUniqueId());
+        if (card != null) {
+            player.sendMessage(renderer.renderText(card));
+        } else {
+            player.sendMessage(renderer.render(Config.TEXTS.CAPTCHA.CAPTCHA.HINT_TYPE));
+            player.sendMessage(renderer.render(Config.TEXTS.CAPTCHA.CAPTCHA.HINT_OTHER)
+                .clickEvent(ClickEvent.runCommand("/" + ANSWER_COMMAND)));
+        }
+        if (screen) {
+            TimedScreen.show(platform, player.getUniqueId(), CAPTCHA_TITLE_ID, messages.screen(Config.TEXTS.CAPTCHA.SCREEN.CAPTCHA.TITLE, Map.of()),
+                files.methods.CAPTCHA.TITLE_FADE_IN, files.methods.CAPTCHA.TITLE_TIME, files.methods.CAPTCHA.TITLE_FADE_OUT);
+        }
     }
 
-    /** Показывает экран на заданное время и крутит его кадры. */
-    private void showScreen(UUID playerId, String id, Screen screen, Duration fadeIn, Duration stay, Duration fadeOut) {
-        ScreenAnimation.stop(playerId);
-        if (screen.empty()) {
-            return;
+    /** Короткая надпись на экране (captcha.notice-*), чтобы было видно: задание сменилось. */
+    private void note(UUID playerId, Message title) {
+        var settings = files.methods.CAPTCHA;
+        if (notice("screen")) {
+            TimedScreen.show(platform, playerId, CAPTCHA_TITLE_ID, messages.screen(title, Map.of()), settings.NOTICE_FADE_IN,
+                title == Config.TEXTS.CAPTCHA.SCREEN.WRONG.TITLE ? settings.NOTICE_WRONG_TIME : settings.NOTICE_NEW_TIME,
+                settings.NOTICE_FADE_OUT);
         }
-        Duration length = fadeIn.plus(stay).plus(fadeOut);
-        TitleHandle title = platform.getDisplay().title(playerId, id, new TitleOptions(
-            screen.titleAt(Duration.ZERO), screen.subtitleAt(Duration.ZERO),
-            fadeIn, stay, fadeOut, Duration.ZERO, length));
-        ScreenAnimation.play(playerId, screen, length, (top, bottom, left) -> {
-            Duration rest = left.minus(fadeOut);
-            title.timings(Duration.ZERO, rest.isNegative() ? Duration.ZERO : rest, fadeOut);
-            title.title(top);
-            title.subtitle(bottom);
-        });
     }
+
+    private boolean notice(String way) { return files.methods.CAPTCHA.NOTICE.contains(way); }
 
     private void hideMap(UUID playerId) {
         CaptchaMapView view = mapView;
         if (holdingMap.remove(playerId) && view != null) {
             view.hide(playerId);
         }
-    }
-
-    /**
-     * Рисует капчу строками чата. Шрифт Minecraft не моноширинный, поэтому каждый знак
-     * дополняется пробелами (4 пикселя, жирный — 5) до клетки в 10 пикселей, иначе рисунок разъезжается.
-     */
-    private void drawCaptcha(OnlinePlayer player, ClickCaptchaService.Challenge challenge) {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        NamedTextColor[] colors = {NamedTextColor.RED, NamedTextColor.GOLD, NamedTextColor.YELLOW,
-            NamedTextColor.GREEN, NamedTextColor.AQUA, NamedTextColor.LIGHT_PURPLE, NamedTextColor.WHITE};
-        NamedTextColor color = colors[random.nextInt(colors.length)];
-        boolean blocks = "blocks".equals(challenge.style());
-        String indent = " ".repeat(1 + random.nextInt(4));
-        for (String row : challenge.art()) {
-            Component line = Component.text(indent);
-            for (char symbol : row.toCharArray()) {
-                if (blocks) {
-                    line = line.append(Component.text("█", symbol == ' ' ? NamedTextColor.BLACK : color));
-                    continue;
-                }
-                if (symbol == ' ') {
-                    line = line.append(gap(10));
-                    continue;
-                }
-                int width = switch (symbol) {
-                    case '|', '.', ',' -> 2;
-                    case '(', ')' -> 5;
-                    default -> 6;
-                };
-                boolean noise = symbol == '.' || symbol == ',';
-                line = line.append(Component.text(String.valueOf(symbol), noise ? NamedTextColor.DARK_GRAY : color))
-                    .append(gap(10 - width));
-            }
-            player.sendMessage(line);
-        }
-    }
-
-    private static Component gap(int pixels) {
-        return switch (pixels) {
-            case 4 -> Component.text(" ");
-            case 5 -> Component.text(" ").decorate(TextDecoration.BOLD);
-            case 8 -> Component.text("  ");
-            default -> Component.text("  ").decorate(TextDecoration.BOLD);
-        };
     }
 
     private void dispatchOpenAction(UUID playerId) {
@@ -903,7 +901,7 @@ public class AuthUiCoordinator implements AutoCloseable {
         Duration stay = success ? ScreenPacing.welcome()
             : ScreenPacing.error();
         if (!stay.isZero()) {
-            showScreen(playerId, PROCESSING_TITLE_ID, screen, Duration.ZERO, stay, ScreenPacing.fade());
+            TimedScreen.show(platform, playerId, PROCESSING_TITLE_ID, screen, Duration.ZERO, stay, ScreenPacing.fade());
         }
     }
 

@@ -632,18 +632,12 @@ public class AuthService implements AuthApi, PremiumSelfService {
 
     /** Счётчики для диагностики библиотеки; данных аккаунтов и паролей здесь нет. */
     public Map<String, Object> diagnosticSnapshot() {
-        Map<String, Integer> sessionsByStatus = new LinkedHashMap<>();
-        for (Session session : state.sessions.values()) {
-            sessionsByStatus.merge(session.status().name(), 1, Integer::sum);
-        }
-        Map<String, Object> snapshot = new LinkedHashMap<>();
-        snapshot.put("closed", state.closed.get());
-        snapshot.put("sessions", state.sessions.size());
-        snapshot.put("joining", state.joining.size());
-        snapshot.put("sessionsByStatus", sessionsByStatus);
-        snapshot.put("pendingVerifications", state.activeChallenges.size());
-        snapshot.put("pendingTotpSetups", state.pendingTotpSetups.size());
-        return snapshot;
+        return state.diagnostics();
+    }
+
+    /** Последние сбои защиты аккаунта (связь с базой, двойной вход). */
+    public SecurityIncidents incidents() {
+        return state.incidents;
     }
 
     @Override

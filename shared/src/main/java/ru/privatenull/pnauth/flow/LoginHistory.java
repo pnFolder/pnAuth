@@ -117,7 +117,7 @@ public final class LoginHistory implements AutoCloseable {
             UUID id = event.uniqueId();
             if (alerts().ON_JOIN) {
                 CompletableFuture.delayedExecutor(this.showAfter.toMillis(), TimeUnit.MILLISECONDS)
-                    .execute(() -> run(() -> show(id)));
+                    .execute(() -> run(() -> OfferHold.whenFree(id, () -> show(id))));
             }
         }));
         subscriptions.add(events.subscribe(PasswordChangedEvent.class, event ->

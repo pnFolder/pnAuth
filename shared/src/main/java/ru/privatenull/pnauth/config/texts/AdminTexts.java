@@ -262,6 +262,8 @@ public final class AdminTexts {
             FORCEREGISTER.english();
             FORCEPREMIUM.english();
             MIGRATE.english();
+            SCOUT.english();
+            PRESENCE.english();
             BROADCAST.english();
             INFO.english();
             IP.english();
@@ -289,6 +291,8 @@ public final class AdminTexts {
         public AdminForceregister FORCEREGISTER = new AdminForceregister();
         public AdminForcepremium FORCEPREMIUM = new AdminForcepremium();
         public AdminMigrate MIGRATE = new AdminMigrate();
+        public ScoutTexts SCOUT = new ScoutTexts();
+        public PresenceTexts PRESENCE = new PresenceTexts();
         public AdminBroadcast BROADCAST = new AdminBroadcast();
         public AdminSectionTexts.AdminInfo INFO = new AdminSectionTexts.AdminInfo();
         public AdminSectionTexts.AdminIp IP = new AdminSectionTexts.AdminIp();

@@ -1,6 +1,7 @@
 package ru.privatenull.pnauth.command;
 
 import ru.privatenull.pnauth.config.Config;
+import ru.privatenull.pnauth.flow.OnlinePresence;
 import ru.privatenull.pnauth.message.Message;
 import static ru.privatenull.pnauth.command.CommandSupport.completed;
 import java.util.List;
@@ -17,13 +18,14 @@ final class AdminCommands {
     private static final Set<String> NAMES = Set.of(
         "unregister", "unreg", "changepassword", "changepass", "forcelogin", "forceregister", "forcereg", "forcepremium",
         "premium", "register", "broadcast", "migrate", "info", "ip", "alerts", "figures", "unlink", "unlock", "freeze",
-        "unfreeze", "limbo", "config", "backup", "backups");
+        "unfreeze", "limbo", "config", "backup", "backups", "scout", "presence", "release");
 
     private final CommandSupport support;
     private final AuthApi api;
     private final AuthMessages messages;
     private final AccountAdminCommands accountCommands;
     private final ServerAdminCommands serverCommands;
+    private final PresenceCommand presenceCommand = new PresenceCommand();
 
     AdminCommands(CommandSupport support, AccountAdminCommands accountCommands, ServerAdminCommands serverCommands) {
         this.support = support;
@@ -31,6 +33,10 @@ final class AdminCommands {
         this.messages = support.messages;
         this.accountCommands = accountCommands;
         this.serverCommands = serverCommands;
+    }
+
+    void presence(OnlinePresence value) {
+        presenceCommand.presence(value);
     }
 
     static boolean handles(String command) {
@@ -72,6 +78,8 @@ final class AdminCommands {
             case "limbo" -> serverCommands.limbo(args);
             case "broadcast" -> serverCommands.broadcast(args);
             case "migrate" -> serverCommands.migrate(args);
+            case "scout" -> serverCommands.scout(request, args);
+            case "presence", "release" -> presenceCommand.run(command, args);
             case "figures" -> completed(messages.steps().figures(args.isEmpty() ? null : args.get(0)));
             case "unregister", "unreg" -> unregister(args);
             case "changepassword", "changepass" -> changePassword(args);

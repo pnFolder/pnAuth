@@ -9,32 +9,37 @@ public final class LoginStepTexts {
         void english() {
             GREETING = Message.of("<white>Hi, </white><gradient:#FFF4C2:#FFD36E:#FFB866>{player}</gradient>");
             TIME = Message.of("Time left: {timeout_duration}");
-            WELCOME_NEW = Message.of("<white>Welcome, </white><gradient:#FFF4C2:#FFD36E:#FFB866>{player}</gradient>");
+            WELCOME_NEW = Message.of("<color:#9EFC65><italic>Account created,</italic></color> <gradient:#FFF4C2:#FFD36E:#FFB866>{player}</gradient>");
             WELCOME_BACK = Message.of("<white>Welcome back, </white><gradient:#FFF4C2:#FFD36E:#FFB866>{player}</gradient>");
             ERROR.english();
             BAR.english();
             CARD.english();
             SCREEN.english();
+            CAPTCHA.english();
             REGISTER.english();
             REPEAT.english();
             LOGIN.english();
             TOTP.english();
             JOIN.english();
+            OFFER.english();
         }
 
         public Message GREETING = Message.of("<white>Привет, </white><gradient:#FFF4C2:#FFD36E:#FFB866>{player}</gradient>");
         public Message TIME = Message.of("Осталось: {timeout_duration}");
-        public Message WELCOME_NEW = Message.of("<white>Добро пожаловать, </white><gradient:#FFF4C2:#FFD36E:#FFB866>{player}</gradient>");
+        public Message WELCOME_NEW = Message.of("<color:#9EFC65><italic>Аккаунт создан,</italic></color> "
+            + "<gradient:#FFF4C2:#FFD36E:#FFB866>{player}</gradient>");
         public Message WELCOME_BACK = Message.of("<white>С возвращением, </white><gradient:#FFF4C2:#FFD36E:#FFB866>{player}</gradient>");
         public StepsError ERROR = new StepsError();
         public StepsBar BAR = new StepsBar();
         public StepsCard CARD = new StepsCard();
         public StepsScreen SCREEN = new StepsScreen();
+        public StepsCaptcha CAPTCHA = new StepsCaptcha();
         public StepsRegister REGISTER = new StepsRegister();
         public StepsRepeat REPEAT = new StepsRepeat();
         public StepsLogin LOGIN = new StepsLogin();
         public StepsTotp TOTP = new StepsTotp();
         public StepsJoin JOIN = new StepsJoin();
+        public StepsOffer OFFER = new StepsOffer();
 
         public static final class StepsError {
             /** Английский вместо русского, объявленного в полях. */
@@ -101,32 +106,32 @@ public final class LoginStepTexts {
         public static final class StepsBar {
             /** Английский вместо русского, объявленного в полях. */
             void english() {
-                TEXT = Message.of("{steps}<color:#6B7682>   |   </color>{time}");
+                TEXT = Message.of("{steps}<color:#4B5563>   ┃   </color>{time}");
                 PARTS.english();
-                ERROR = Message.of("<bold><color:#FF8A8A>✖ {error}</color></bold><color:#6B7682>   |   </color>{time}");
+                ERROR = Message.of("<bold><gradient:#FF5E7E:#FFB199>{error}</gradient></bold><color:#6B7682>   |   </color>{time}");
             }
 
-            public Message TEXT = Message.of("{steps}<color:#6B7682>   |   </color>{time}");
+            public Message TEXT = Message.of("{steps}<color:#4B5563>   ┃   </color>{time}");
             public StepsBarParts PARTS = new StepsBarParts();
-            public Message ERROR = Message.of("<bold><color:#FF8A8A>✖ {error}</color></bold><color:#6B7682>   |   </color>{time}");
+            public Message ERROR = Message.of("<bold><gradient:#FF5E7E:#FFB199>{error}</gradient></bold><color:#6B7682>   |   </color>{time}");
 
             public static final class StepsBarParts {
                 /** Английский вместо русского, объявленного в полях. */
                 void english() {
                     DONE = Message.of("<color:#86EFAC>✔ {step}</color>");
-                    CURRENT = Message.of("<bold><color:#FFB347>{step}</color></bold>");
-                    LATER = Message.of("<color:#6B7682>{step}</color>");
-                    SEPARATOR = Message.of("<color:#6B7682>  ›  </color>");
-                    TIME = Message.of("<bold><color:#67E8F9>{time}</color></bold>");
-                    TIME_HURRY = Message.of("<bold><color:#FFB347>{time}</color></bold>");
+                    CURRENT = Message.of("<bold><gradient:#FFD36E:#FF772A>● {step}</gradient></bold>");
+                    LATER = Message.of("<color:#8B95A1>○ {step}</color>");
+                    SEPARATOR = Message.of("<color:#4B5563> ━ </color>");
+                    TIME = Message.of("<bold><color:#67E8F9>⌚ {time}</color></bold>");
+                    TIME_HURRY = Message.of("<bold><color:#FF8A8A>⌚ {time}</color></bold>");
                 }
 
                 public Message DONE = Message.of("<color:#86EFAC>✔ {step}</color>");
-                public Message CURRENT = Message.of("<bold><color:#FFB347>{step}</color></bold>");
-                public Message LATER = Message.of("<color:#6B7682>{step}</color>");
-                public Message SEPARATOR = Message.of("<color:#6B7682>  ›  </color>");
-                public Message TIME = Message.of("<bold><color:#67E8F9>{time}</color></bold>");
-                public Message TIME_HURRY = Message.of("<bold><color:#FFB347>{time}</color></bold>");
+                public Message CURRENT = Message.of("<bold><gradient:#FFD36E:#FF772A>● {step}</gradient></bold>");
+                public Message LATER = Message.of("<color:#8B95A1>○ {step}</color>");
+                public Message SEPARATOR = Message.of("<color:#4B5563> ━ </color>");
+                public Message TIME = Message.of("<bold><color:#67E8F9>⌚ {time}</color></bold>");
+                public Message TIME_HURRY = Message.of("<bold><color:#FF8A8A>⌚ {time}</color></bold>");
             }
         }
 
@@ -138,9 +143,9 @@ public final class LoginStepTexts {
                 FAILED = Message.of(" <color:#FF8A8A>●</color>  <bold><gradient:#FFFFFF:#D6F3FF:#BDE3FF>{step}</gradient></bold>");
                 LATER = Message.of(" <color:#6B7682>●  {step}</color>");
                 HINT = Message.of("    <color:#AEB8C2>↳ <italic>{hint}</italic></color>");
-                ERROR = Message.of("    <color:#FF8A8A>✖ {error}</color>");
-                ADVICE = Message.of("    <color:#AEB8C2>↳ {advice}</color>");
-                RESULT = Message.of(" <color:#67E8F9>✦</color>  <gradient:#67E8F9:#A78BFA:#F9A8D4>{step}</gradient>");
+                ERROR = Message.of("    <bold><gradient:#FF5E7E:#FFB199>{error}</gradient></bold>");
+                ADVICE = Message.of("    <color:#FFD9A8>↳ {advice}</color>");
+                RESULT = Message.of(" <color:#9EFC65>✔</color>  <color:#9EFC65>{step}</color>");
                 RESULT_HINT = Message.of("    <color:#AEB8C2>↳ {hint}</color>");
                 TIME = Message.of(" <color:#6B7682>{text}</color>");
                 TIME_HURRY = Message.of(" <color:#FFB347>{text}</color>");
@@ -151,9 +156,9 @@ public final class LoginStepTexts {
             public Message FAILED = Message.of(" <color:#FF8A8A>●</color>  <bold><gradient:#FFFFFF:#D6F3FF:#BDE3FF>{step}</gradient></bold>");
             public Message LATER = Message.of(" <color:#6B7682>●  {step}</color>");
             public Message HINT = Message.of("    <color:#AEB8C2>↳ <italic>{hint}</italic></color>");
-            public Message ERROR = Message.of("    <color:#FF8A8A>✖ {error}</color>");
-            public Message ADVICE = Message.of("    <color:#AEB8C2>↳ {advice}</color>");
-            public Message RESULT = Message.of(" <color:#67E8F9>✦</color>  <gradient:#67E8F9:#A78BFA:#F9A8D4>{step}</gradient>");
+            public Message ERROR = Message.of("    <bold><gradient:#FF5E7E:#FFB199>{error}</gradient></bold>");
+            public Message ADVICE = Message.of("    <color:#FFD9A8>↳ {advice}</color>");
+            public Message RESULT = Message.of(" <color:#9EFC65>✔</color>  <color:#9EFC65>{step}</color>");
             public Message RESULT_HINT = Message.of("    <color:#AEB8C2>↳ {hint}</color>");
             public Message TIME = Message.of(" <color:#6B7682>{text}</color>");
             public Message TIME_HURRY = Message.of(" <color:#FFB347>{text}</color>");
@@ -164,14 +169,71 @@ public final class LoginStepTexts {
             void english() {
                 TITLE = Message.of("<gradient:#FFFFFF:#D6F3FF:#BDE3FF>{step}</gradient>");
                 SUBTITLE = Message.of("<color:#AEB8C2>{hint}</color>");
-                ERROR_TITLE = Message.of("<color:#FF8A8A>✖ {error}</color>");
-                ERROR_SUBTITLE = Message.of("<color:#AEB8C2>{advice}</color>");
+                ERROR_TITLE = Message.of("<bold><gradient:#FF5E7E:#FFB199>{error}</gradient></bold>");
+                ERROR_SUBTITLE = Message.of("<color:#FFD9A8>{advice}</color>");
             }
 
             public Message TITLE = Message.of("<gradient:#FFFFFF:#D6F3FF:#BDE3FF>{step}</gradient>");
             public Message SUBTITLE = Message.of("<color:#AEB8C2>{hint}</color>");
-            public Message ERROR_TITLE = Message.of("<color:#FF8A8A>✖ {error}</color>");
-            public Message ERROR_SUBTITLE = Message.of("<color:#AEB8C2>{advice}</color>");
+            public Message ERROR_TITLE = Message.of("<bold><gradient:#FF5E7E:#FFB199>{error}</gradient></bold>");
+            public Message ERROR_SUBTITLE = Message.of("<color:#FFD9A8>{advice}</color>");
+        }
+
+        public static final class StepsCaptcha {
+            /** Английский вместо русского, объявленного в полях. */
+            void english() {
+                NAME = Message.of("Pass the check");
+                DONE = Message.of("Check passed");
+                SHORT = Message.of("Check");
+                HINT = Message.of("type the answer <color:#FFE29A>in chat</color>");
+                HINT_COMMAND = Message.of("<color:#FFE29A>/captcha</color> ANSWER");
+                WRONG = Message.of("<gradient:#FF5E7E:#FFB199>Wrong answer</gradient>");
+                WRONG_ADVICE = Message.of("the task has changed");
+                NEW = Message.of("<gradient:#7CFFC4:#5EEAD4>New task</gradient>");
+                NEW_ADVICE = Message.of("look at the map");
+                TASK_CODE = Message.of("copy the code from the map");
+                TASK_MATH = Message.of("solve the sum on the map");
+                AGAIN = Message.of(" <color:#FFC27A>↻ <underlined>Another one</underlined></color>");
+                TASK_DIGITS = Message.of("rewrite the digits");
+                TASK_MAP_SEQUENCE = Message.of("continue the row");
+                TASK_MAP_LARGEST = Message.of("the biggest number");
+                TASK_MAP_SMALLEST = Message.of("the smallest number");
+                TASK_MAP_DIGIT_SUM = Message.of("add up the digits");
+                TASK_MAP_DOUBLE = Message.of("double the number");
+                TASK_MAP_REVERSE = Message.of("the code backwards");
+                TASK_EXAMPLE = Message.of("solve the example");
+                TASK_SEQUENCE = Message.of("what number comes next?");
+                HEADER = Message.of(" <color:#FFB347>●</color>  <bold><gradient:#FFFFFF:#D6F3FF:#BDE3FF>{step}</gradient></bold>  "
+                    + "<color:#AEB8C2>{task}</color>");
+                RULE = Message.of(" <color:#4B5563>━━━━━━━━━━━━━━━━━━━━━━━━━━━━</color>");
+                FOOTER = Message.of(" <color:#AEB8C2>↳ {hint}</color>  ");
+            }
+
+            public Message NAME = Message.of("Пройдите проверку");
+            public Message DONE = Message.of("Проверка пройдена");
+            public Message SHORT = Message.of("Проверка");
+            public Message HINT = Message.of("напишите ответ <color:#FFE29A>в чат</color>");
+            public Message HINT_COMMAND = Message.of("<color:#FFE29A>/captcha</color> ОТВЕТ");
+            public Message WRONG = Message.of("<gradient:#FF5E7E:#FFB199>Неверный ответ</gradient>");
+            public Message WRONG_ADVICE = Message.of("задание сменилось");
+            public Message NEW = Message.of("<gradient:#7CFFC4:#5EEAD4>Новое задание</gradient>");
+            public Message NEW_ADVICE = Message.of("смотрите на карту");
+            public Message TASK_CODE = Message.of("перепишите код с карты");
+            public Message TASK_MATH = Message.of("решите пример с карты");
+            public Message AGAIN = Message.of(" <color:#FFC27A>↻ <underlined>Другое задание</underlined></color>");
+            public Message TASK_DIGITS = Message.of("перепишите цифры");
+            public Message TASK_MAP_SEQUENCE = Message.of("продолжите ряд с карты");
+            public Message TASK_MAP_LARGEST = Message.of("самое большое число");
+            public Message TASK_MAP_SMALLEST = Message.of("самое малое число");
+            public Message TASK_MAP_DIGIT_SUM = Message.of("сложите все цифры");
+            public Message TASK_MAP_DOUBLE = Message.of("удвойте число с карты");
+            public Message TASK_MAP_REVERSE = Message.of("код задом наперёд");
+            public Message TASK_EXAMPLE = Message.of("решите пример");
+            public Message TASK_SEQUENCE = Message.of("какое число следующее?");
+            public Message HEADER = Message.of(" <color:#FFB347>●</color>  <bold><gradient:#FFFFFF:#D6F3FF:#BDE3FF>{step}</gradient></bold>  "
+                + "<color:#AEB8C2>{task}</color>");
+            public Message RULE = Message.of(" <color:#4B5563>━━━━━━━━━━━━━━━━━━━━━━━━━━━━</color>");
+            public Message FOOTER = Message.of(" <color:#AEB8C2>↳ {hint}</color>  ");
         }
 
         public static final class StepsRegister {
@@ -242,6 +304,81 @@ public final class LoginStepTexts {
             public Message HINT_COMMAND = Message.of("<color:#FFE29A>/totp verify</color> <код>");
         }
 
+        /** Необязательный шаг после регистрации: предложение защитить аккаунт (login/2fa.yml → totp.offer). */
+        public static final class StepsOffer {
+            /** Английский вместо русского, объявленного в полях. */
+            void english() {
+                TITLE = Message.of(" <gradient:#9EFC65:#5EEAD4>Protect your account?</gradient>");
+                HINT = Message.of("    <color:#AEB8C2><italic>a second way to sign in</italic></color>");
+                TELEGRAM = Message.of("<click:run_command:'/link telegram'><hover:show_text:' <color:#FFFFFF><bold>Telegram</bold>"
+                    + "</color><newline><newline> <color:#C2CBD3>Login is confirmed in the bot</color><newline>"
+                    + "<newline> <gradient:#FFB347:#FF772A>LMB</gradient>  <color:#FFFFFF>Connect</color>'>"
+                    + "<color:#7DD3FC><underlined>Telegram</underlined></color></hover></click>");
+                DISCORD = Message.of("<click:run_command:'/link discord'><hover:show_text:' <color:#FFFFFF><bold>Discord</bold>"
+                    + "</color><newline><newline> <color:#C2CBD3>Login is confirmed in the bot</color><newline>"
+                    + "<newline> <gradient:#FFB347:#FF772A>LMB</gradient>  <color:#FFFFFF>Connect</color>'>"
+                    + "<color:#A5B4FC><underlined>Discord</underlined></color></hover></click>");
+                VK = Message.of("<click:run_command:'/link vk'><hover:show_text:' <color:#FFFFFF><bold>VK</bold></color>"
+                    + "<newline><newline> <color:#C2CBD3>Login is confirmed in the bot</color><newline><newline> "
+                    + "<gradient:#FFB347:#FF772A>LMB</gradient>  <color:#FFFFFF>Connect</color>'><color:#93C5FD>"
+                    + "<underlined>VK</underlined></color></hover></click>");
+                TOTP = Message.of("<click:suggest_command:'/2fa setup '><hover:show_text:' <color:#FFFFFF><bold>App</bold></color>"
+                    + "<newline><newline> <color:#C2CBD3>A code from Google Authenticator. Add your password</color>"
+                    + "<newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  <color:#FFFFFF>Insert into chat"
+                    + "</color>'><color:#FDE68A><underlined>App</underlined></color></hover></click>");
+                OTHER = Message.of("<click:run_command:'/link {id}'><hover:show_text:' <color:#FFFFFF><bold>{name}</bold></color>"
+                    + "<newline><newline> <color:#C2CBD3>Login is confirmed in the bot</color><newline><newline> "
+                    + "<gradient:#FFB347:#FF772A>LMB</gradient>  <color:#FFFFFF>Connect</color>'><color:#C2CBD3>"
+                    + "<underlined>{name}</underlined></color></hover></click>");
+                SKIP = Message.of("<click:run_command:'/pnauthmenu offer skip'><hover:show_text:' <color:#FFFFFF><bold>Skip</bold>"
+                    + "</color><newline><newline> <color:#C2CBD3>You can connect it later: /link and /2fa</color>"
+                    + "<newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  <color:#FFFFFF>Skip</color>'>"
+                    + "<color:#8A96A3><underlined>skip</underlined></color></hover></click>");
+                LEFT = Message.of("    <color:#6B7682>you can skip, waiting {time}</color>");
+                WAITING = Message.of("    <color:#AEB8C2>waiting for you ·  {time} left</color>\n    {skip}");
+                BAR = Message.of("<gradient:#9EFC65:#5EEAD4>Account protection</gradient> <color:#6B7682>·</color> <color:#C2CBD3>{time} left</color>");
+                BAR_LINKING = Message.of("<gradient:#FFE29A:#FFB347>Waiting for confirmation</gradient> <color:#6B7682>·</color> "
+                    + "<color:#C2CBD3>{time} left</color>");
+            }
+
+            public Message TITLE = Message.of(" <gradient:#9EFC65:#5EEAD4>Защитить аккаунт?</gradient>");
+            public Message HINT = Message.of("    <color:#AEB8C2><italic>второй способ входа</italic></color>");
+            public Message TELEGRAM = Message.of("<click:run_command:'/link telegram'><hover:show_text:' <color:#FFFFFF><bold>Telegram</bold>"
+                + "</color><newline><newline> <color:#C2CBD3>Вход подтверждается в боте</color><newline><newline> "
+                + "<gradient:#FFB347:#FF772A>ЛКМ</gradient>  <color:#FFFFFF>Подключить</color>'><color:#7DD3FC>"
+                + "<underlined>Telegram</underlined></color></hover></click>");
+            public Message DISCORD = Message.of("<click:run_command:'/link discord'><hover:show_text:' <color:#FFFFFF><bold>Discord</bold>"
+                + "</color><newline><newline> <color:#C2CBD3>Вход подтверждается в боте</color><newline><newline> "
+                + "<gradient:#FFB347:#FF772A>ЛКМ</gradient>  <color:#FFFFFF>Подключить</color>'><color:#A5B4FC>"
+                + "<underlined>Discord</underlined></color></hover></click>");
+            public Message VK = Message.of("<click:run_command:'/link vk'><hover:show_text:' <color:#FFFFFF><bold>VK</bold></color>"
+                + "<newline><newline> <color:#C2CBD3>Вход подтверждается в боте</color><newline><newline> "
+                + "<gradient:#FFB347:#FF772A>ЛКМ</gradient>  <color:#FFFFFF>Подключить</color>'><color:#93C5FD>"
+                + "<underlined>VK</underlined></color></hover></click>");
+            public Message TOTP = Message.of("<click:suggest_command:'/2fa setup '><hover:show_text:' <color:#FFFFFF><bold>Приложение</bold>"
+                + "</color><newline><newline> <color:#C2CBD3>Код из Google Authenticator. Допишите свой пароль"
+                + "</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+                + "<color:#FFFFFF>Вставить в чат</color>'><color:#FDE68A><underlined>Приложение</underlined>"
+                + "</color></hover></click>");
+            public Message OTHER = Message.of("<click:run_command:'/link {id}'><hover:show_text:' <color:#FFFFFF><bold>{name}</bold></color>"
+                + "<newline><newline> <color:#C2CBD3>Вход подтверждается в боте</color><newline><newline> "
+                + "<gradient:#FFB347:#FF772A>ЛКМ</gradient>  <color:#FFFFFF>Подключить</color>'><color:#C2CBD3>"
+                + "<underlined>{name}</underlined></color></hover></click>");
+            public Message SKIP = Message.of("<click:run_command:'/pnauthmenu offer skip'><hover:show_text:' <color:#FFFFFF><bold>Пропустить"
+                + "</bold></color><newline><newline> <color:#C2CBD3>Подключить можно позже: /link и /2fa</color>"
+                + "<newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  <color:#FFFFFF>Пропустить"
+                + "</color>'><color:#8A96A3><underlined>пропустить</underlined></color></hover></click>");
+            public Message LEFT = Message.of("    <color:#6B7682>можно пропустить, ждём {time}</color>");
+            /** После нажатия на способ: ждём подтверждения, кнопка «пропустить» остаётся под рукой. */
+            public Message WAITING = Message.of("    <color:#AEB8C2>ждём ответа · осталось {time}</color>\n    {skip}");
+            /** Полоса над хотбаром, пока игрок решает про защиту. */
+            public Message BAR = Message.of("<gradient:#9EFC65:#5EEAD4>Защита аккаунта</gradient> <color:#6B7682>·</color> "
+                + "<color:#C2CBD3>осталось {time}</color>");
+            /** Полоса, когда игрок уже подключает защиту. */
+            public Message BAR_LINKING = Message.of("<gradient:#FFE29A:#FFB347>Ждём подтверждения</gradient> <color:#6B7682>·</color> "
+                + "<color:#C2CBD3>осталось {time}</color>");
+        }
+
         public static final class StepsJoin {
             /** Английский вместо русского, объявленного в полях. */
             void english() {
@@ -250,6 +387,17 @@ public final class LoginStepTexts {
                 SHORT = Message.of("Play");
                 HINT = Message.of("enjoy");
                 HINT_COMMAND = Message.of("enjoy");
+                PASSWORD = Message.of("    <color:#6B7682>password</color>  <hover:show_text:' <color:#FFFFFF><bold>Your password"
+                    + "</bold></color><newline><newline> <color:#A7F3D0><bold>{password}</bold></color><newline>"
+                    + "<newline> <color:#FFB347>Do not show it on stream</color>'><color:#A7F3D0><underlined>show"
+                    + "</underlined></color></hover> <color:#6B7682>·</color> "
+                    + "<click:suggest_command:'/changepassword '><hover:show_text:' <color:#FFFFFF>"
+                    + "<bold>Change password</bold></color><newline><newline> "
+                    + "<color:#C2CBD3>Type the old and the new password</color><newline><newline> "
+                    + "<gradient:#FFB347:#FF772A>LMB</gradient>  <color:#FFFFFF>Insert into chat</color>'>"
+                    + "<color:#FFC27A><underlined>change</underlined></color></hover></click>");
+                WISH = Message.of("    <italic><gradient:#FFE29A:#FFB347>Have a great game</gradient></italic>");
+                PASSED = Message.of(" <color:#5FBF8A>{dots}</color>  <color:#8A96A3><italic>steps passed: {count}</italic></color>");
             }
 
             public Message NAME = Message.of("В игру");
@@ -257,6 +405,20 @@ public final class LoginStepTexts {
             public Message SHORT = Message.of("Игра");
             public Message HINT = Message.of("приятной игры");
             public Message HINT_COMMAND = Message.of("приятной игры");
+            /** Строка после регистрации: пароль под наведением и смена пароля. */
+            public Message PASSWORD = Message.of("    <color:#6B7682>пароль</color>  <hover:show_text:' <color:#FFFFFF><bold>Ваш пароль</bold>"
+                + "</color><newline><newline> <color:#A7F3D0><bold>{password}</bold></color><newline><newline> "
+                + "<color:#FFB347>Не показывайте на стриме</color>'><color:#A7F3D0><underlined>показать"
+                + "</underlined></color></hover> <color:#6B7682>·</color> "
+                + "<click:suggest_command:'/changepassword '><hover:show_text:' <color:#FFFFFF>"
+                + "<bold>Сменить пароль</bold></color><newline><newline> "
+                + "<color:#C2CBD3>Впишите старый и новый пароль</color><newline><newline> "
+                + "<gradient:#FFB347:#FF772A>ЛКМ</gradient>  <color:#FFFFFF>Вставить в чат</color>'>"
+                + "<color:#FFC27A><underlined>сменить</underlined></color></hover></click>");
+            /** Пожелание под итогом; своя строка, не привязана к этапу. */
+            public Message WISH = Message.of("    <italic><gradient:#FFE29A:#FFB347>Приятной игры</gradient></italic>");
+            /** Сколько этапов пройдено; {dots} — по точке на этап. */
+            public Message PASSED = Message.of(" <color:#5FBF8A>{dots}</color>  <color:#8A96A3><italic>пройдено этапов: {count}</italic></color>");
         }
     }
 
