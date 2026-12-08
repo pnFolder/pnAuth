@@ -759,10 +759,10 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
             network.requested(request.requestId(), defaultTimeout().plusSeconds(30));
         }
         String requestId = request.requestId().toString();
-        sendBanner(Banner.LOGIN, chat, fill(texts.loginRequest.joined(), Map.of(
+        GeoPlace.describe(request.ip()).thenCompose(place -> sendBanner(Banner.LOGIN, chat, fill(texts.loginRequest.joined(), Map.of(
                 "player", request.username(),
-                "ip", request.ip() == null || request.ip().isBlank() ? "—" : request.ip())),
-            List.of(List.of(new Button(buttons.approve, "ok:" + requestId), new Button(buttons.deny, "no:" + requestId))))
+                "ip", request.ip() == null || request.ip().isBlank() ? "—" : request.ip()), place),
+            List.of(List.of(new Button(buttons.approve, "ok:" + requestId), new Button(buttons.deny, "no:" + requestId)))))
             .whenComplete((messageId, error) -> {
                 if (error != null) {
                     sent.remove(request.requestId());
@@ -835,20 +835,25 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
 
     /** Вход с незнакомого IP. */
     public void newPlace(UUID playerId, String ip) {
-        binding(playerId).thenAccept(binding -> binding.ifPresent(found -> {
-            AccountProtection guard = protection;
-            List<Button> row = new ArrayList<>();
-            row.add(new Button(buttons.wasMe, "me:" + playerId));
-            row.add(guard != null && guard.settings().freeze()
-                ? new Button(buttons.notMe, "FZ:" + playerId)
-                : canErase() ? new Button(buttons.change, "w:" + playerId) : new Button(buttons.reset, "r:" + playerId));
-            sendBanner(Banner.WARNING, found.target(), fill(texts.newPlace.joined(),
-                    Map.of("player", name(playerId), "ip", ip)), List.of(row))
+        AccountProtection guard = protection;
+        List<Button> row = new ArrayList<>();
+        row.add(new Button(buttons.wasMe, "me:" + playerId));
+        row.add(guard != null && guard.settings().freeze()
+            ? new Button(buttons.notMe, "FZ:" + playerId)
+            : canErase() ? new Button(buttons.change, "w:" + playerId) : new Button(buttons.reset, "r:" + playerId));
+        alert(playerId, ip, Banner.WARNING, texts.newPlace.joined(), Map.of("player", name(playerId), "ip", ip),
+            List.of(row), "не удалось сообщить о входе с нового места");
+    }
+
+    /** Пишет в привязанный чат: адрес и место берутся из {@code ip}, сбой только в лог. */
+    private void alert(UUID playerId, String ip, Banner banner, String template, Map<String, String> values,
+                       List<List<Button>> rows, String failure) {
+        binding(playerId).thenAccept(binding -> binding.ifPresent(found ->
+            GeoPlace.describe(ip).thenCompose(place -> sendBanner(banner, found.target(), fill(template, values, place), rows))
                 .exceptionally(error -> {
-                    logger.warning(displayName + ": не удалось сообщить о входе с нового места: " + cause(error));
+                    logger.warning(displayName + ": " + failure + ": " + cause(error));
                     return null;
-                });
-        })).exceptionally(this::failed);
+                }))).exceptionally(this::failed);
     }
 
     private void freeze(String chat, String messageId, UUID playerId) {
@@ -880,17 +885,19 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
 
     /** Кто-то подбирает пароль: пишем в привязанный чат этого мессенджера. */
     public void securityAlert(UUID playerId, String ip, int count) {
-        binding(playerId).thenAccept(binding -> binding.ifPresent(found -> {
-            String player = playerId.toString();
-            sendBanner(Banner.WARNING, found.target(), fill(texts.securityAlert.joined(), Map.of(
-                    "player", name(playerId), "ip", ip, "count", Integer.toString(count))),
-                List.of(List.of(new Button(buttons.wasMe, "sk:" + player),
-                    canErase() ? new Button(buttons.change, "w:" + player) : new Button(buttons.reset, "r:" + player))))
-                .exceptionally(error -> {
-                    logger.warning(displayName + ": не удалось предупредить о подборе пароля: " + cause(error));
-                    return null;
-                });
-        })).exceptionally(this::failed);
+        String player = playerId.toString();
+        alert(playerId, ip, Banner.WARNING, texts.securityAlert.joined(),
+            Map.of("player", name(playerId), "ip", ip, "count", Integer.toString(count)),
+            List.of(List.of(new Button(buttons.wasMe, "sk:" + player),
+                canErase() ? new Button(buttons.change, "w:" + player) : new Button(buttons.reset, "r:" + player))),
+            "не удалось предупредить о подборе пароля");
+    }
+
+    /** Успешный вход: «вошли, способ такой-то». {@code method} — {@code PASSWORD}, {@code TOTP}, {@code PREMIUM}, {@code SESSION}. */
+    public void loggedIn(UUID playerId, String ip, String method) {
+        alert(playerId, ip, Banner.LOGIN, texts.loginDone.joined(),
+            Map.of("player", name(playerId), "ip", ip, "methods", texts.method(method)), List.of(),
+            "не удалось сообщить об успешном входе");
     }
 
     // ---------------------------------------------------------------- меню
@@ -1103,17 +1110,11 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
 
     /** Аккаунт привязан именно к этому чату; устаревшую запись индекса заодно убирает. */
     CompletableFuture<Boolean> owns(String chat, UUID playerId) {
-        return chats.get(chat, playerId.toString()).thenCompose(entry -> {
-            if (entry.isEmpty()) {
-                return CompletableFuture.completedFuture(false);
-            }
-            return binding(playerId).thenCompose(binding -> {
-                if (binding.isPresent() && binding.get().target().equals(chat)) {
-                    return CompletableFuture.completedFuture(true);
-                }
-                return chats.delete(chat, playerId.toString()).thenApply(ignored -> false);
-            });
-        });
+        return chats.get(chat, playerId.toString()).thenCompose(entry -> entry.isEmpty()
+            ? CompletableFuture.completedFuture(false)
+            : binding(playerId).thenCompose(binding -> binding.isPresent() && binding.get().target().equals(chat)
+                ? CompletableFuture.completedFuture(true)
+                : chats.delete(chat, playerId.toString()).thenApply(ignored -> false)));
     }
 
     // ---------------------------------------------------------------- мини-приложение
@@ -1173,6 +1174,11 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         return user(playerId).map(AuthUser::username).orElse(playerId.toString());
     }
 
+    /** {@link #fill} с городом и страной: нет места — строка с {@code {place}} пропадает. */
+    String fill(String template, Map<String, String> values, String place) {
+        return fill(GeoPlace.applyPlace(template, markup.escape(place)), values);
+    }
+
     String fill(String template, Map<String, String> values) {
         String result = template
             .replace("{service}", displayName)
@@ -1189,10 +1195,6 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
     }
 
     protected static String cause(Throwable error) {
-        Throwable root = error;
-        while (root.getCause() != null && root != root.getCause()) {
-            root = root.getCause();
-        }
-        return root.getMessage() != null ? root.getMessage() : root.getClass().getSimpleName();
+        return BotErrors.cause(error);
     }
 }

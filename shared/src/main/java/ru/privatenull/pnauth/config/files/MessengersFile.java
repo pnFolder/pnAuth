@@ -61,6 +61,29 @@ public class MessengersFile {
     @ConfigComment("Защита ботов от слишком частых сообщений и нажатий из одного чата.")
     public Flood FLOOD = new Flood();
 
+    @ConfigComment({
+        "Город и страна в сообщениях ботов ({place}). По умолчанию выключено: IP игрока уходит стороннему сервису.",
+        "Локальные и домашние адреса не отправляются. Нет ответа — строка с {place} просто не показывается.",
+    })
+    public Geo GEO = new Geo();
+
+    public static class Geo {
+        @ConfigComment("Определять место по IP.")
+        public boolean ENABLED = false;
+
+        @ConfigComment("Адрес сервиса, только https; {ip} заменяется адресом. Ответ — JSON.")
+        public String URL = "https://ipwho.is/{ip}";
+
+        @ConfigComment("Поле города в ответе.")
+        public String CITY = "city";
+
+        @ConfigComment("Поле страны в ответе.")
+        public String COUNTRY = "country";
+
+        @ConfigComment("Сколько помнить ответ для одного IP.")
+        public Duration CACHE = Duration.ofHours(6);
+    }
+
     public static class Flood {
         @ConfigComment("Включить ограничение.")
         public boolean ENABLED = true;
@@ -78,6 +101,12 @@ public class MessengersFile {
 
         @ConfigComment("Писать о входе с нового IP, если вход не подтверждается в боте.")
         public boolean NEW_PLACE_NOTICE = true;
+
+        @ConfigComment({
+            "Сообщать в бот о каждом успешном входе и способе (пароль, 2FA, лицензия, сессия).",
+            "Если вход и так подтверждался в боте, повторно не пишет.",
+        })
+        public boolean LOGIN_NOTICE = false;
 
         @ConfigComment("На сколько запоминать место: с этого IP вход не нужно подтверждать. 0s — не предлагать.")
         public Duration REMEMBER_PLACE = Duration.ofDays(30);

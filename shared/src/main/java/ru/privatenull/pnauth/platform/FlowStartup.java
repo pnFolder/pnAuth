@@ -16,6 +16,7 @@ import ru.privatenull.pnauth.flow.AuthJournal;
 import ru.privatenull.pnauth.flow.LinkRequirements;
 import ru.privatenull.pnauth.flow.LoginHistory;
 import ru.privatenull.pnauth.flow.MultiAccountAlerts;
+import ru.privatenull.pnauth.flow.LoginNotice;
 import ru.privatenull.pnauth.flow.NewPlaceNotice;
 import ru.privatenull.pnauth.flow.OnlinePresence;
 import ru.privatenull.pnauth.flow.PresenceStore;
@@ -112,6 +113,17 @@ final class FlowStartup {
         alertBots.forEach(bot -> bot.securityAcknowledge(id -> LoginHistory
             .acknowledge(authService.sharedData(), id, System.currentTimeMillis())));
         boolean botsInHub = Config.NETWORK.CLUSTER.mode() == ClusterMode.HUB;
+        resources.own(new LoginNotice(authService.events(),
+            () -> Config.MESSENGERS.PROTECTION.LOGIN_NOTICE,
+            id -> authService.verification().bindings(id).thenApply(all -> all.stream().anyMatch(binding ->
+                !"false".equals(binding.metadata().get(DefaultVerificationService.CONFIRM_LOGIN)))),
+            notice -> {
+                alertBots.forEach(bot -> bot.loggedIn(notice.player(), notice.ip(), notice.method()));
+                if (botsInHub) {
+                    HubBotLink.tell(authService, notice.player(),
+                        Map.of("op", "login", "ip", notice.ip(), "method", notice.method()));
+                }
+            }));
         resources.own(new NewPlaceNotice(authService.events(), authService.protection(),
             id -> authService.verification().bindings(id).thenApply(all -> all.stream().anyMatch(binding ->
                 !"false".equals(binding.metadata().get(

@@ -17,11 +17,17 @@ public class BotTexts {
     public ConfigLines linkAccepted = ConfigLines.of("✅ <b>Подтверждено в игре</b>\n<blockquote>👤 {player}</blockquote>");
     public ConfigLines linkRejected = ConfigLines.of("⛔ <b>Привязку отклонили</b>\n<blockquote>Владелец <b>{player}</b> нажал «Отклонить» в игре.</blockquote>");
     public ConfigLines linkCancelled = ConfigLines.of("✖ <b>Привязка отменена</b>\n<blockquote>👤 {player}</blockquote>");
-    public ConfigLines securityAlert = ConfigLines.of("🛡 <b>Кто-то подбирает пароль</b>\n<blockquote>👤 {player}\n🔁 Неверных попыток: {count}\n🌐 IP: <code>{ip}</code>\nЕсли это не вы — смените пароль.</blockquote>");
+    public ConfigLines securityAlert = ConfigLines.of("🛡 <b>Кто-то подбирает пароль</b>\n<blockquote>👤 {player}\n🔁 Неверных попыток: {count}\n🌐 IP: <code>{ip}</code>\n📍 {place}\nЕсли это не вы — смените пароль.</blockquote>");
     public ConfigLines adminIncident = ConfigLines.of("🚨 <b>Сбой защиты аккаунтов</b>\n<blockquote>{kind}\n{detail}</blockquote>");
     public ConfigLines securityAcknowledged =ConfigLines.of("✔ <b>Отмечено</b>\n<blockquote>👤 {player}\nБольше не напоминаем об этих попытках.</blockquote>");
     public ConfigLines nothingToConfirm = ConfigLines.of("🌙 <b>Подтверждать нечего</b>\n<blockquote>Запрос уже закрыт или устарел.</blockquote>");
-    public ConfigLines loginRequest = ConfigLines.of("🔐 <b>Вход в аккаунт {player}</b>\n\n<blockquote>🌐 IP: <code>{ip}</code></blockquote>\nЕсли это не вы, нажмите «Не я» и смените пароль.");
+    public ConfigLines loginRequest = ConfigLines.of("🔐 <b>Вход в аккаунт {player}</b>\n\n<blockquote>🌐 IP: <code>{ip}</code>\n📍 {place}</blockquote>\nЕсли это не вы, нажмите «Не я» и смените пароль.");
+    /** {methods} — способ входа, {place} — город и страна, если известны (иначе строка пропадает). */
+    public ConfigLines loginDone = ConfigLines.of("🔓 <b>Вход выполнен</b>\n<blockquote>👤 {player}\n🔑 Способ: {methods}\n🌐 IP: <code>{ip}</code>\n📍 {place}</blockquote>\nЕсли это не вы, смените пароль.");
+    public String methodPassword = "пароль";
+    public String methodTotp = "пароль и код 2FA";
+    public String methodPremium = "лицензия Mojang";
+    public String methodSession = "прошлая сессия";
     public ConfigLines loginApproved = ConfigLines.of("✅ <b>Вход подтверждён</b>\n<blockquote>👤 {player}</blockquote>");
     public ConfigLines loginDenied = ConfigLines.of("⛔ <b>Вход отклонён</b>\n<blockquote>👤 {player}\nЕсли это были не вы, смените пароль.</blockquote>");
     public ConfigLines loginExpired = ConfigLines.of("⌛ <b>Запрос устарел</b>\n<blockquote>👤 {player}</blockquote>");
@@ -70,7 +76,7 @@ public class BotTexts {
     public ConfigLines frozen = ConfigLines.of("🧊 <b>Аккаунт {player} заморожен</b>\n<blockquote>В него не войти даже с паролем. Смените пароль, потом разморозьте.</blockquote>");
     public ConfigLines freezeAsk = ConfigLines.of("🧊 Заморозить <b>{player}</b>? Игрока выкинет с сервера, зайти будет нельзя, пока не разморозите.");
     public ConfigLines frozenMark = ConfigLines.of("🧊 <b>Заморожен: вход закрыт</b>");
-    public ConfigLines newPlace = ConfigLines.of("📍 <b>Вход с нового места</b>\n<blockquote>👤 {player}\n🌐 IP: <code>{ip}</code></blockquote>\nЕсли это не вы, нажмите «Это не я».");
+    public ConfigLines newPlace = ConfigLines.of("📍 <b>Вход с нового места</b>\n<blockquote>👤 {player}\n🌐 IP: <code>{ip}</code>\n📍 {place}</blockquote>\nЕсли это не вы, нажмите «Это не я».");
     public ConfigLines placeAcknowledged = ConfigLines.of("✔ <b>Хорошо</b>\n<blockquote>👤 {player}</blockquote>");
     public ConfigLines placeRemembered = ConfigLines.of("📍 <b>Место запомнено на {days} дн.</b>\n<blockquote>👤 {player}\n🌐 IP: <code>{ip}</code>\nОтсюда вход не нужно подтверждать.</blockquote>");
     /** Карточки с таблицей (Rich Messages Telegram): разметка из заголовков, таблиц и подписи. */
@@ -80,6 +86,16 @@ public class BotTexts {
     public ConfigLines openHint = ConfigLines.of("Откроется чат с ботом, отправьте ему код");
 
     /** Встроенные тексты на языке сервера, переведённые в разметку мессенджера. */
+    /** Название способа входа ({@code PASSWORD}, {@code TOTP}, {@code PREMIUM}, {@code SESSION}). */
+    public String method(String cause) {
+        return switch (cause) {
+            case "TOTP" -> methodTotp;
+            case "PREMIUM" -> methodPremium;
+            case "SESSION" -> methodSession;
+            default -> methodPassword;
+        };
+    }
+
     public static BotTexts forLocale(String locale, Markup markup) {
         String normalized = locale == null ? "ru" : locale.trim().toLowerCase(Locale.ROOT);
         BotTexts t = new BotTexts();
@@ -129,6 +145,7 @@ public class BotTexts {
         t.linked = t.linked.map(markup::convert);
         t.tooMany = t.tooMany.map(markup::convert);
         t.loginRequest = t.loginRequest.map(markup::convert);
+        t.loginDone = t.loginDone.map(markup::convert);
         t.loginApproved = t.loginApproved.map(markup::convert);
         t.loginDenied = t.loginDenied.map(markup::convert);
         t.loginExpired = t.loginExpired.map(markup::convert);
@@ -154,7 +171,12 @@ public class BotTexts {
         t.playerOffline = ConfigLines.of("💤 <b>{player} is not in game</b>\n<blockquote>Join the server and type <code>{command}</code> again.</blockquote>");
         t.linked = ConfigLines.of("✅ <b>{player}</b> is linked\n\n<blockquote>Logins to it are now confirmed here.</blockquote>");
         t.tooMany = ConfigLines.of("📦 <b>No room left</b>\n<blockquote>This {service} already has {max} accounts.\nUnlink one in the menu.</blockquote>");
-        t.loginRequest = ConfigLines.of("🔐 <b>Login to {player}</b>\n\n<blockquote>🌐 IP: <code>{ip}</code></blockquote>\nIf it is not you, press “Not me” and change the password.");
+        t.loginRequest = ConfigLines.of("🔐 <b>Login to {player}</b>\n\n<blockquote>🌐 IP: <code>{ip}</code>\n📍 {place}</blockquote>\nIf it is not you, press “Not me” and change the password.");
+        t.loginDone = ConfigLines.of("🔓 <b>Logged in</b>\n<blockquote>👤 {player}\n🔑 Method: {methods}\n🌐 IP: <code>{ip}</code>\n📍 {place}</blockquote>\nIf it is not you, change the password.");
+        t.methodPassword = "password";
+        t.methodTotp = "password and 2FA code";
+        t.methodPremium = "Mojang license";
+        t.methodSession = "previous session";
         t.loginApproved = ConfigLines.of("✅ <b>Login confirmed</b>\n<blockquote>👤 {player}</blockquote>");
         t.loginDenied = ConfigLines.of("⛔ <b>Login denied</b>\n<blockquote>👤 {player}\nIf it was not you, change the password.</blockquote>");
         t.loginExpired = ConfigLines.of("⌛ <b>Request expired</b>\n<blockquote>👤 {player}</blockquote>");
@@ -205,13 +227,13 @@ public class BotTexts {
         t.linkRejected = ConfigLines.of("⛔ <b>Linking rejected</b>\n<blockquote>The owner of <b>{player}</b> pressed “Reject” in game.</blockquote>");
         t.linkCancelled = ConfigLines.of("✖ <b>Linking cancelled</b>\n<blockquote>👤 {player}</blockquote>");
         t.adminIncident = ConfigLines.of("🚨 <b>Account protection incident</b>\n<blockquote>{kind}\n{detail}</blockquote>");
-        t.securityAlert = ConfigLines.of("🛡 <b>Someone is guessing your password</b>\n<blockquote>👤 {player}\n🔁 Wrong attempts: {count}\n🌐 IP: <code>{ip}</code>\nIf it is not you, change the password.</blockquote>");
+        t.securityAlert = ConfigLines.of("🛡 <b>Someone is guessing your password</b>\n<blockquote>👤 {player}\n🔁 Wrong attempts: {count}\n🌐 IP: <code>{ip}</code>\n📍 {place}\nIf it is not you, change the password.</blockquote>");
             t.securityAcknowledged = ConfigLines.of("✔ <b>Noted</b>\n<blockquote>👤 {player}\nNo more reminders about these attempts.</blockquote>");
             t.nothingToConfirm = ConfigLines.of("🌙 <b>Nothing to confirm</b>\n<blockquote>The request is already closed or expired.</blockquote>");
         t.frozen = ConfigLines.of("🧊 <b>{player} is frozen</b>\n<blockquote>Nobody can log in, even with the password. Change it, then unfreeze.</blockquote>");
         t.freezeAsk = ConfigLines.of("🧊 Freeze <b>{player}</b>? The player is kicked and cannot join until you unfreeze.");
         t.frozenMark = ConfigLines.of("🧊 <b>Frozen: login is closed</b>");
-        t.newPlace = ConfigLines.of("📍 <b>Login from a new place</b>\n<blockquote>👤 {player}\n🌐 IP: <code>{ip}</code></blockquote>\nIf it is not you, press “Not me”.");
+        t.newPlace = ConfigLines.of("📍 <b>Login from a new place</b>\n<blockquote>👤 {player}\n🌐 IP: <code>{ip}</code>\n📍 {place}</blockquote>\nIf it is not you, press “Not me”.");
         t.placeAcknowledged = ConfigLines.of("✔ <b>All right</b>\n<blockquote>👤 {player}</blockquote>");
         t.placeRemembered = ConfigLines.of("📍 <b>Place remembered for {days} days</b>\n<blockquote>👤 {player}\n🌐 IP: <code>{ip}</code>\nLogins from here need no confirmation.</blockquote>");
         t.openHint = ConfigLines.of("A chat with the bot opens, send it the code");
