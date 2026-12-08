@@ -419,3 +419,12 @@ Mojang, опционально привязка), `PremiumTrial` (режим с�
 `limbo.extra`, `LimboServers`, `LimboServerContext.limboFolder()`, правки `LimboStartup`, `ServerAdminCommands`,
 `FieldCompare`, `ServersFile`. Остальные незакоммиченные правки пользователя не тронуты. Тесты `DataFolderTest` и
 `LimboExtraTest`. Этим же коммитом `HEAD` снова собирается без рабочего дерева (проверено сборкой чистой копии).
+
+### Обновление 21: исправление коммитов с частичной выборкой
+При проверке чистой копии `HEAD` (новая привычка: после коммита собирать `git worktree` и гонять тесты) выяснилось, что
+мои более ранние коммиты с «выбранными кусками» файлов (`git apply --cached --unidiff-zero` с отфильтрованными hunk'ами)
+ставили вставки не на свои места в `LimboFile`, `MessengersFile`, `SecurityFile`, `AdminTexts` (`LoginMethodsFile`
+тоже стоял неточно): рабочее дерево собиралось, а сам `HEAD` — нет. Исправлено коммитом `df52ffc`: для этих файлов
+вставки перенесены на правильные места (база + мои блоки, сверено построчно с рабочим деревом: расходятся только правки
+пользователя). Проверено: чистая копия `HEAD` собирается, `:shared:test`, `:paper-agent:test`, `:hub:compileJava`,
+`:plugin:shadowJar` зелёные.
