@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.limbo.nanolimbo;
 
+import ru.privatenull.pnauth.platform.DataFolder;
 import ru.privatenull.pnauth.config.files.LimboFile;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ru.privatenull.pnauth.config.settings.LimboForwarding;
@@ -34,7 +35,7 @@ public final class NanoLimboProvider implements LimboServerProvider {
     public LimboServer create(LimboServerContext context) {
         LimboFile settings = context.settings();
         Path pnAuth = context.dataDirectory().toAbsolutePath();
-        return new ProcessLimboServer(id(), pnAuth.resolve("limbo/nanolimbo"), settings.HOST, settings.PORT,
+        return new ProcessLimboServer(id(), context.limboFolder().resolve("nanolimbo"), settings.HOST, settings.PORT,
             (folder, host, port) -> {
                 Path jar = folder.resolve("NanoLimbo.jar");
                 Downloads.file(URL, SHA256, jar);
@@ -49,7 +50,7 @@ public final class NanoLimboProvider implements LimboServerProvider {
                 List<String> flags = new ArrayList<>(List.of("-Xmx" + memory + "M"));
                 flags.addAll(settings.jvmFlags());
                 return new ProcessLimboServer.Launch(
-                    JavaRuntimes.resolve(settings.java(), JAVA, pnAuth.resolve("limbo/java")),
+                    JavaRuntimes.resolve(settings.java(), JAVA, DataFolder.hidden(pnAuth, "limbo").resolve("java")),
                     flags, jar, List.of(), List.of());
             });
     }

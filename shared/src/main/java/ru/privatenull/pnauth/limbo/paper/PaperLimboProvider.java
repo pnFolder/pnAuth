@@ -48,7 +48,7 @@ public final class PaperLimboProvider implements LimboServerProvider {
                 + "(https://aka.ms/MinecraftEULA): поставьте accept-eula: true в config.yml → limbo");
         }
         Path pnAuth = context.dataDirectory().toAbsolutePath();
-        return new ProcessLimboServer(id(), DataFolder.hidden(pnAuth, "limbo").resolve("paper-" + process.version()),
+        return new ProcessLimboServer(id(), context.limboFolder().resolve("paper-" + process.version()),
             settings.HOST, settings.PORT, (folder, host, port) -> {
                 String version = "latest".equals(process.version()) ? latest() : process.version();
                 JsonNode build = Downloads.json(API + "/versions/" + version + "/builds/latest")
@@ -174,9 +174,9 @@ public final class PaperLimboProvider implements LimboServerProvider {
     }
 
     /**
-     * Схематика ставится через WorldEdit, который сам агент не скачивает: если он не положен в
-     * {@code plugins/} отдельно, агент просто не вставит схематику (и залогирует это), но мир и изоляция
-     * игроков всё равно настроятся.
+     * Схематика ставится через WorldEdit: на Paper 1.13+ его докачивает {@link #installWorldEdit}, на старых
+     * версиях схематики нет, но мир и изоляция игроков настраиваются так же. Без WorldEdit агент залогирует
+     * это и всё равно поднимет лобби.
      */
     private static List<String> lobbyAgentFlags(Path pnAuth, LimboFile.World world, boolean weather) {
         List<String> flags = new ArrayList<>(List.of(

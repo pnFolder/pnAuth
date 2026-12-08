@@ -16,7 +16,9 @@ import java.util.concurrent.Executor;
 import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.config.ConfigLayout;
 import ru.privatenull.pnauth.event.BroadcastRequestedEvent;
+import ru.privatenull.pnauth.config.files.LimboFile;
 import ru.privatenull.pnauth.limbo.LimboServer;
+import ru.privatenull.pnauth.limbo.LimboServers;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.service.AuthService;
 import ru.privatenull.pnauth.storage.AuthBackupService;
@@ -180,20 +182,38 @@ final class ServerAdminCommands {
         if (server == null) {
             return completed(Config.TEXTS.ADMIN.ADMIN.LIMBO.OFF.text());
         }
+        Map<String, LimboServer> all = server instanceof LimboServers group
+            ? group.entries() : Map.of(Config.LIMBO.SERVER_NAME, server);
         if (args.isEmpty()) {
-            return completed(Config.TEXTS.ADMIN.ADMIN.LIMBO.STATUS.text(Map.of(
-                "type", limboProvider,
-                "address", server.host() + ":" + server.port(),
-                "state", server.state().name())));
+            List<String> lines = new ArrayList<>();
+            all.forEach((name, entry) -> {
+                LimboFile settings = Config.LIMBO.enabledServers().get(name);
+                String line = Config.TEXTS.ADMIN.ADMIN.LIMBO.STATUS.text(Map.of(
+                    "type", settings != null ? settings.PROVIDER : limboProvider,
+                    "address", entry.host() + ":" + entry.port(),
+                    "state", entry.state().name()));
+                // Когда серверов несколько, перед строкой статуса — имя на прокси.
+                lines.add(all.size() > 1 ? name + ": " + line : line);
+            });
+            return completed(lines);
         }
-        if (args.size() != 1 || !"restart".equalsIgnoreCase(args.get(0))) {
+        if (args.size() > 2 || !"restart".equalsIgnoreCase(args.get(0))) {
+            return completed(Config.TEXTS.ADMIN.ADMIN.COMMANDS.LIMBO.text());
+        }
+        String only = args.size() == 2 ? args.get(1) : null;
+        List<LimboServer> targets = only == null ? List.copyOf(all.values())
+            : all.entrySet().stream().filter(entry -> entry.getKey().equalsIgnoreCase(only))
+                .map(Map.Entry::getValue).toList();
+        if (targets.isEmpty()) {
             return completed(Config.TEXTS.ADMIN.ADMIN.COMMANDS.LIMBO.text());
         }
         // Остановка ждёт процесс, поэтому не в потоке команды.
         limboExecutor.execute(() -> {
             try {
-                server.stop();
-                server.start();
+                for (LimboServer target : targets) {
+                    target.stop();
+                    target.start();
+                }
             } catch (RuntimeException error) {
                 support.logFailure("limbo-restart", error);
             }

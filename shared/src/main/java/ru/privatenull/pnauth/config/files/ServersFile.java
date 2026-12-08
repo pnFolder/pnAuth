@@ -154,8 +154,12 @@ public class ServersFile {
 
     /** Встроенный Limbo или обычный сервер. Limbo бывает только среди серверов входа. */
     public ServerTargetType serverType(String name, LimboFile limbo) {
-        return limbo.ENABLED && isAuthServer(name) && name.equalsIgnoreCase(limbo.SERVER_NAME)
-            ? ServerTargetType.LIMBO : ServerTargetType.SERVER;
+        return isAuthServer(name) && isLimboName(name, limbo) ? ServerTargetType.LIMBO : ServerTargetType.SERVER;
+    }
+
+    /** Имя основного или дополнительного встроенного Limbo, который включён. */
+    private static boolean isLimboName(String name, LimboFile limbo) {
+        return name != null && limbo.enabledServers().keySet().stream().anyMatch(name::equalsIgnoreCase);
     }
 
     /** {@link #FORCED_HOSTS} с доменами в нижнем регистре. */
@@ -242,9 +246,9 @@ public class ServersFile {
                 );
             }
 
-            if (!allowLimbo && limbo.ENABLED && name.equalsIgnoreCase(limbo.SERVER_NAME)) {
+            if (!allowLimbo && isLimboName(name, limbo)) {
                 throw new IOException(
-                    "Сервер '" + name + "' в " + path + " совпадает с именем Limbo (config.yml → limbo.server-name: " + limbo.SERVER_NAME + "). "
+                    "Сервер '" + name + "' в " + path + " совпадает с именем Limbo (config.yml → limbo). "
                         + "Переименуйте сервер или Limbo."
                 );
             }

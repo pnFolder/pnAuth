@@ -3,7 +3,9 @@ package ru.privatenull.pnauth.platform;
 import ru.privatenull.pnauth.config.Config;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Supplier;
@@ -11,16 +13,19 @@ import org.pnfolder.pnlibrary.api.logging.PnLogger;
 import org.pnfolder.pnlibrary.api.network.NetworkProxy;
 import org.pnfolder.pnlibrary.api.network.NetworkServer;
 import ru.privatenull.pnauth.config.AuthConfig;
+import ru.privatenull.pnauth.config.files.LimboFile;
 import ru.privatenull.pnauth.limbo.LimboServer;
 import ru.privatenull.pnauth.limbo.LimboServerContext;
 import ru.privatenull.pnauth.limbo.LimboServerProvider;
 import ru.privatenull.pnauth.limbo.LimboServerRegistry;
+import ru.privatenull.pnauth.limbo.LimboServers;
 
-/** Встроенный Limbo: запуск и маршрут к нему на прокси. */
+/** Встроенные Limbo: запуск основного и дополнительных и маршруты к ним на прокси. */
 final class LimboStartup {
     private LimboStartup() {
     }
 
+    /** @return все запущенные Limbo одним объектом {@link LimboServers}; {@code null}, если ни один не включён */
     static LimboServer start(AuthConfig config, Path dataFolder, NetworkProxy proxyAdapter, LimboServer retainedLimbo,
                              List<LimboServerProvider> limboProviders, Supplier<ScheduledExecutorService> background,
                              StartupResources resources, PnLogger logger) {
@@ -29,48 +34,56 @@ final class LimboStartup {
             limboRegistry.register(provider);
         }
 
-        LimboServer limboServer = retainedLimbo;
-        if (Config.LIMBO.ENABLED) {
-            try {
-                LimboServer created = limboServer;
+        Map<String, LimboFile> wanted = Config.LIMBO.enabledServers();
+        if (wanted.isEmpty()) {
+            return null;
+        }
+        Map<String, LimboServer> retained = retainedLimbo instanceof LimboServers group
+            ? group.entries() : Map.of();
+        Map<String, LimboServer> servers = new LinkedHashMap<>();
+        String current = null;
+        try {
+            for (Map.Entry<String, LimboFile> entry : wanted.entrySet()) {
+                current = entry.getKey();
+                String name = current;
+                LimboFile settings = entry.getValue();
+                boolean main = name.equals(Config.LIMBO.SERVER_NAME);
+                LimboServer created = retained.get(name);
                 if (created == null) {
-                    created = limboRegistry.create(
-                        Config.LIMBO.PROVIDER,
-                        new LimboServerContext(dataFolder, config.files().limbo, background.get())
-                    );
-                    limboServer = created;
+                    created = limboRegistry.create(settings.PROVIDER,
+                        new LimboServerContext(dataFolder, settings, background.get(), main ? "" : name));
                     resources.own(created);
                     created.start();
                 }
+                servers.put(name, created);
 
                 NetworkProxy network = proxyAdapter;
                 if (network != null) {
                     InetSocketAddress address = new InetSocketAddress(created.host(), created.port());
-                    NetworkServer existing = network.server(Config.LIMBO.SERVER_NAME);
-                    if (existing != null && retainedLimbo != null) {
+                    NetworkServer existing = network.server(name);
+                    if (existing != null && retained.containsKey(name)) {
                         if (!Objects.equals(existing.getAddress(), address)) {
                             throw new IllegalStateException("Retained limbo route has a different address");
                         }
                     } else {
-                        NetworkServer route = network.addServer(Config.LIMBO.SERVER_NAME, address);
+                        NetworkServer route = network.addServer(name, address);
                         resources.own(() -> network.removeServer(route));
                     }
                 }
 
-                logger.info(
-                    "Embedded Limbo route '" + Config.LIMBO.SERVER_NAME
-                        + "' active at " + created.host() + ":" + created.port() + "."
-                );
-                if (!Config.SERVERS.isAuthServer(Config.LIMBO.SERVER_NAME)) {
+                logger.info("Embedded Limbo route '" + name + "' active at " + created.host() + ":" + created.port() + ".");
+                if (!Config.SERVERS.isAuthServer(name)) {
                     logger.warning(
-                        "Embedded Limbo '" + Config.LIMBO.SERVER_NAME + "' is enabled but is not listed in servers.auth. "
+                        "Embedded Limbo '" + name + "' is enabled but is not listed in servers.auth. "
                             + "It will stay available as a route but pnAuth will use the configured ordinary auth servers instead."
                     );
                 }
-            } catch (Exception exception) {
-                throw new IllegalStateException("Встроенный Limbo (" + Config.LIMBO.PROVIDER + ") не запустился: " + exception.getMessage(), exception);
             }
+        } catch (Exception exception) {
+            String provider = current != null && wanted.get(current) != null ? wanted.get(current).PROVIDER : Config.LIMBO.PROVIDER;
+            throw new IllegalStateException("Встроенный Limbo '" + current + "' (" + provider + ") не запустился: "
+                + exception.getMessage(), exception);
         }
-        return limboServer;
+        return new LimboServers(servers);
     }
 }

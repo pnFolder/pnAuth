@@ -9,7 +9,11 @@ import ru.privatenull.pnauth.config.SecretResolver;
 import org.pnfolder.pnlibrary.api.config.ConfigComment;
 import org.pnfolder.pnlibrary.api.config.ConfigSecret;
 
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Файл {@code config.yml → limbo}: встроенный лёгкий сервер, где игрок ждёт входа. */
 @ConfigComment({
@@ -98,6 +102,78 @@ public class LimboFile {
             || HOST == null || HOST.isBlank()
             || PORT < 0 || PORT > 65_535
             || DOWNLOAD_BASE_URL == null || DOWNLOAD_BASE_URL.isBlank()
+    @ConfigComment({
+        "Дополнительные встроенные серверы: ключ — имя сервера на прокси, значения — те же настройки, что выше.",
+        "Только nanolimbo и paper (pico работает внутри прокси и один). У каждого свой порт и своя папка.",
+        "Не забудьте добавить имя в config.yml → servers.auth. Вложенный extra внутри extra не читается.",
+        "Пример:",
+        "extra:",
+        "  lobby2:",
+        "    enabled: true",
+        "    provider: paper",
+        "    port: 25567",
+        "Пусто: {}",
+    })
+    public Map<String, LimboFile> EXTRA = new LinkedHashMap<>();
+
+    /** Основной сервер (если включён) и включённые дополнительные: имя на прокси → настройки. */
+    public Map<String, LimboFile> enabledServers() {
+        Map<String, LimboFile> result = new LinkedHashMap<>();
+        if (ENABLED) {
+            result.put(SERVER_NAME, this);
+        }
+        if (EXTRA != null) {
+            EXTRA.forEach((name, extra) -> {
+                if (extra != null && extra.ENABLED) {
+                    result.put(name, extra);
+                }
+            });
+        }
+        return result;
+    }
+
+    /** Подставляет имя из ключа и пустые разделы, проверяет имена, порты и provider дополнительных серверов. */
+    private void checkExtras() {
+        if (EXTRA == null) {
+            EXTRA = new LinkedHashMap<>();
+        }
+        Map<Integer, String> ports = new HashMap<>();
+        Set<String> names = new HashSet<>();
+        if (ENABLED) {
+            names.add(SERVER_NAME.toLowerCase(Locale.ROOT));
+            if (PORT != 0) {
+                ports.put(PORT, SERVER_NAME);
+            }
+        }
+        for (Map.Entry<String, LimboFile> entry : EXTRA.entrySet()) {
+            String name = entry.getKey() == null ? "" : entry.getKey().trim();
+            LimboFile extra = entry.getValue();
+            if (name.isEmpty() || extra == null) {
+                throw new IllegalArgumentException("limbo.extra: у сервера нужны имя и настройки");
+            }
+            extra.SERVER_NAME = name;
+            extra.EXTRA = new LinkedHashMap<>();
+            extra.WORLD = extra.WORLD == null ? new World() : extra.WORLD;
+            extra.WORLD.SPAWN = extra.WORLD.SPAWN == null ? new Spawn() : extra.WORLD.SPAWN;
+            extra.FORWARDING = extra.FORWARDING == null ? new Forwarding() : extra.FORWARDING;
+            extra.check();
+            if (!extra.ENABLED) {
+                continue;
+            }
+            if ("pico".equalsIgnoreCase(extra.PROVIDER)) {
+                throw new IllegalArgumentException("limbo.extra." + name
+                    + ": pico работает внутри прокси и может быть только основным сервером; возьмите nanolimbo или paper");
+            }
+            if (!names.add(name.toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException("limbo.extra." + name + ": такое имя уже занято другим Limbo");
+            }
+            if (extra.PORT != 0 && ports.putIfAbsent(extra.PORT, name) != null) {
+                throw new IllegalArgumentException("limbo.extra." + name + ": порт " + extra.PORT
+                    + " уже занят Limbo '" + ports.get(extra.PORT) + "'");
+            }
+        }
+    }
+
             || DOWNLOAD_SHA256 == null || !DOWNLOAD_SHA256.matches("(?i)[a-f0-9]{64}")) {
             throw new IllegalArgumentException("Invalid limbo settings");
         }
@@ -126,6 +202,7 @@ public class LimboFile {
     }
 
     /** {@code automatic}, {@code current} или путь к исполняемому файлу java. */
+        checkExtras();
     public String java() {
         return JAVA == null || JAVA.isBlank() ? "automatic" : JAVA.trim();
     }

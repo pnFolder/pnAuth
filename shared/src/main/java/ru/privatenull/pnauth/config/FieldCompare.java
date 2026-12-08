@@ -10,6 +10,17 @@ public final class FieldCompare {
     }
 
     public static boolean same(Object first, Object second) {
+        if (first instanceof java.util.Map<?, ?> left && second instanceof java.util.Map<?, ?> right) {
+            if (!left.keySet().equals(right.keySet())) {
+                return false;
+            }
+            for (var entry : left.entrySet()) {
+                if (!same(entry.getValue(), right.get(entry.getKey()))) {
+                    return false;
+                }
+            }
+            return true;
+        }
         if (first == null || second == null || !section(first.getClass())) {
             return Objects.equals(first, second);
         }

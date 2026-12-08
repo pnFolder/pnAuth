@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.limbo.picolimbo;
 
+import ru.privatenull.pnauth.platform.DataFolder;
 import ru.privatenull.pnauth.limbo.LimboServer;
 import ru.privatenull.pnauth.limbo.LimboServerContext;
 import ru.privatenull.pnauth.limbo.LimboServerProvider;
@@ -19,7 +20,7 @@ public class PicoLimboProvider implements LimboServerProvider {
     public LimboServer create(LimboServerContext context) {
         try {
             PicoLimboConfigStore store = new PicoLimboConfigStore();
-            Path limboFolder = context.dataDirectory().resolve("limbo");
+            Path limboFolder = DataFolder.hidden(context.dataDirectory(), "limbo");
             Files.createDirectories(limboFolder);
             Path configFile = limboFolder.resolve("pico_limbo.toml");
             PicoLimboConfig config = Files.exists(configFile) ? store.load(configFile) : new PicoLimboConfig();
