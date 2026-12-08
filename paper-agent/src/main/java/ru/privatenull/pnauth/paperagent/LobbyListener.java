@@ -1,9 +1,10 @@
 package ru.privatenull.pnauth.paperagent;
 
+import java.util.List;
 import java.util.logging.Level;
-import org.bukkit.GameRule;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -27,6 +28,7 @@ import org.bukkit.inventory.meta.BookMeta;
 /**
  * Делает поднятый мир витриной для лобби, не игровым сервером: игроки ничего не ломают, не строят, не
  * командуют и не видят друг друга. Один раз на загрузке мира ставит спавн, время/погоду и схематику.
+ * Написано под API 1.8.8: всё новее проверяется по {@link ServerVersion} или берётся через reflection.
  */
 final class LobbyListener implements Listener {
     private final LobbyAgentPlugin plugin;
@@ -40,36 +42,66 @@ final class LobbyListener implements Listener {
 
     @EventHandler
     public void onWorldLoad(WorldLoadEvent event) {
+        World world = event.getWorld();
         if (spawn != null) {
-            // Пустой мир-генератор создаёт ровно один мир; второй — это уже ошибка конфигурации.
-            plugin.getLogger().warning("Загрузился второй мир (" + event.getWorld().getName() + "), пропускаю настройку");
+            // Мир лобби один; следующие (Незер, Энд) не настраиваем.
+            plugin.getLogger().warning("Загрузился ещё мир (" + world.getName() + "), пропускаю настройку");
             return;
         }
-        spawn = new Location(event.getWorld(), 0.5, 65.0, 0.5, 180.0f, 0.0f);
-        event.getWorld().setAutoSave(false);
-        applyTime(event.getWorld());
-        event.getWorld().setGameRule(GameRule.DO_WEATHER_CYCLE, config.weather());
-        event.getWorld().setGameRule(GameRule.DO_MOB_SPAWNING, false);
-        if (config.schematic() != null) {
-            try {
-                SchematicPaste.paste(event.getWorld(), spawn, config.schematic());
-            } catch (Exception broken) {
-                plugin.getLogger().log(Level.SEVERE, "Не удалось вставить схематику " + config.schematic(), broken);
-            }
-        }
+        spawn = new Location(world, 0.5, 65.0, 0.5, 180.0f, 0.0f);
+        world.setAutoSave(false);
+        applyTime(world);
+        world.setGameRuleValue("doWeatherCycle", Boolean.toString(config.weather()));
+        world.setGameRuleValue("doMobSpawning", "false");
+        pasteSchematic(world);
         plugin.getLogger().info("Лобби готово");
     }
 
-    private void applyTime(org.bukkit.World world) {
-        long ticks = switch (config.time()) {
-            case "day" -> 1000L;
-            case "noon" -> 6000L;
-            case "night" -> 13000L;
-            case "midnight" -> 18000L;
-            default -> parseTicks(config.time());
-        };
+    private void pasteSchematic(World world) {
+        if (config.schematic() == null) {
+            return;
+        }
+        if (!ServerVersion.supportsSchematics()) {
+            plugin.getLogger().warning("Схематика " + config.schematic() + " не вставлена: она работает только на "
+                + "Minecraft 1.13 и новее, а здесь 1." + ServerVersion.minor() + ". Лобби останется пустым.");
+            return;
+        }
+        if (plugin.getServer().getPluginManager().getPlugin("WorldEdit") == null) {
+            plugin.getLogger().warning("Схематика " + config.schematic() + " не вставлена: на сервере нет WorldEdit.");
+            return;
+        }
+        try {
+            SchematicPaster paster = SchematicPaster.load();
+            if (paster == null) {
+                plugin.getLogger().warning("Схематика " + config.schematic() + " не вставлена: не загрузился WorldEdit.");
+                return;
+            }
+            paster.paste(world, spawn, config.schematic());
+        } catch (Exception | LinkageError broken) {
+            plugin.getLogger().log(Level.SEVERE, "Не удалось вставить схематику " + config.schematic(), broken);
+        }
+    }
+
+    private void applyTime(World world) {
+        long ticks;
+        switch (config.time()) {
+            case "day":
+                ticks = 1000L;
+                break;
+            case "noon":
+                ticks = 6000L;
+                break;
+            case "night":
+                ticks = 13000L;
+                break;
+            case "midnight":
+                ticks = 18000L;
+                break;
+            default:
+                ticks = parseTicks(config.time());
+        }
         world.setTime(ticks);
-        world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+        world.setGameRuleValue("doDaylightCycle", "false");
     }
 
     private long parseTicks(String value) {
@@ -85,15 +117,15 @@ final class LobbyListener implements Listener {
         Player player = event.getPlayer();
         for (Player other : plugin.getServer().getOnlinePlayers()) {
             if (!other.equals(player)) {
-                player.hidePlayer(plugin, other);
-                other.hidePlayer(plugin, player);
+                Visibility.hide(plugin, player, other);
+                Visibility.hide(plugin, other, player);
             }
         }
         if (spawn != null) {
             player.teleport(spawn);
         }
-        if (config.book()) {
-            player.getInventory().addItem(instructionBook());
+        if (!config.bookPages().isEmpty()) {
+            player.getInventory().addItem(instructionBook(config.bookPages()));
         }
         event.setJoinMessage(null);
     }
@@ -105,21 +137,31 @@ final class LobbyListener implements Listener {
 
     @EventHandler
     public void onDeath(PlayerDeathEvent event) {
-        event.setCancelled(true);
+        // Смерть отменить нельзя: игрок воскресает сразу на спавне, а сообщение о смерти не показывается.
+        event.setDeathMessage(null);
+        event.setKeepInventory(true);
+        event.getDrops().clear();
+        event.setDroppedExp(0);
         Player player = event.getEntity();
-        player.setHealth(player.getAttribute(org.bukkit.attribute.Attribute.GENERIC_MAX_HEALTH).getValue());
-        if (spawn != null) {
-            player.teleport(spawn);
-        }
+        plugin.getServer().getScheduler().runTask(plugin, new Runnable() {
+            @Override
+            public void run() {
+                player.spigot().respawn();
+                if (spawn != null) {
+                    player.teleport(spawn);
+                }
+            }
+        });
     }
 
     @EventHandler
     public void onDamage(EntityDamageEvent event) {
         Entity entity = event.getEntity();
-        if (entity instanceof Player player) {
+        if (entity instanceof Player) {
             event.setCancelled(true);
-            if (spawn != null) {
-                player.teleport(spawn);
+            // Падение и огонь просто не наносят урона; вернуть на спавн нужно только упавшему в бездну.
+            if (event.getCause() == EntityDamageEvent.DamageCause.VOID && spawn != null) {
+                entity.teleport(spawn);
             }
         } else {
             entity.remove();
@@ -133,7 +175,8 @@ final class LobbyListener implements Listener {
 
     @EventHandler
     public void onInteract(PlayerInteractEvent event) {
-        boolean readingBook = config.book() && event.getItem() != null && event.getItem().getType() == Material.WRITTEN_BOOK;
+        boolean readingBook = !config.bookPages().isEmpty() && event.getItem() != null
+            && event.getItem().getType() == Material.WRITTEN_BOOK;
         event.setCancelled(!readingBook);
         if (readingBook) {
             event.setUseItemInHand(Event.Result.ALLOW);
@@ -165,12 +208,14 @@ final class LobbyListener implements Listener {
         event.setCancelled(true);
     }
 
-    private ItemStack instructionBook() {
+    private ItemStack instructionBook(List<String> pages) {
         ItemStack book = new ItemStack(Material.WRITTEN_BOOK);
         BookMeta meta = (BookMeta) book.getItemMeta();
         meta.setTitle("Добро пожаловать");
         meta.setAuthor("pnAuth");
-        meta.addPage("Это лобби, в котором проходит вход. После входа вы попадёте на игровой сервер.");
+        for (String page : pages) {
+            meta.addPage(page);
+        }
         book.setItemMeta(meta);
         return book;
     }

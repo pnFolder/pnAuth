@@ -1,19 +1,18 @@
 package ru.privatenull.pnauth.paperagent;
 
-import java.util.Optional;
 import java.util.logging.Level;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * Поднимается на встроенном Paper-сервере pnAuth (см. {@code PaperLimboProvider} в модуле {@code shared}):
- * пустой мир под лобби, по желанию готовая схематика, и жёсткая изоляция игроков друг от друга и от
- * обычного игрового функционала. Настройки приходят через системные свойства JVM, которые выставляет
- * сам запускающий код — отдельного файла настроек у агента нет, всё решает pnAuth.
+ * лобби вместо игрового мира, по желанию готовая схематика и книга-инструкция, и жёсткая изоляция игроков друг
+ * от друга и от обычного игрового функционала. Один и тот же jar работает на Paper 1.8.8, 1.12.2, 1.16.5 и
+ * новее. Настройки приходят через системные свойства JVM, которые выставляет сам запускающий код — отдельного
+ * файла настроек у агента нет, всё решает pnAuth.
  */
 public final class LobbyAgentPlugin extends JavaPlugin {
     private final LobbyAgentConfig config = LobbyAgentConfig.fromSystemProperties();
-    private LobbyListener listener;
 
     @Override
     public ChunkGenerator getDefaultWorldGenerator(String worldName, String id) {
@@ -25,33 +24,25 @@ public final class LobbyAgentPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         try {
-            subscribeToOwnerProcessDeath();
-            listener = new LobbyListener(this, config);
-            getServer().getPluginManager().registerEvents(listener, this);
+            if (config.ownerProcessPid() > 0) {
+                OwnerWatch.start(config.ownerProcessPid(), 5, this::shutdownBecauseOwnerIsGone);
+            }
+            getServer().getPluginManager().registerEvents(new LobbyListener(this, config), this);
+            getLogger().info("pnAuth lobby-агент на Minecraft 1." + ServerVersion.minor());
         } catch (RuntimeException broken) {
             getLogger().log(Level.SEVERE, "Не удалось запустить lobby-агент", broken);
             getServer().shutdown();
         }
     }
 
-    private void subscribeToOwnerProcessDeath() {
-        if (config.ownerProcessPid() <= 0) {
-            return;
-        }
-        Optional<ProcessHandle> owner = ProcessHandle.of(config.ownerProcessPid());
-        if (owner.isEmpty()) {
-            shutdownBecauseOwnerIsGone();
-            return;
-        }
-        owner.get().onExit().whenComplete((handle, error) -> shutdownBecauseOwnerIsGone());
-    }
-
     private void shutdownBecauseOwnerIsGone() {
         getLogger().severe("Процесс, который запустил этот встроенный сервер, не найден — выключаюсь.");
-        if (getServer().isPrimaryThread()) {
-            getServer().shutdown();
-        } else {
-            getServer().getScheduler().runTask(this, () -> getServer().shutdown());
-        }
+        // Поток слежения не главный: выключать сервер надо из главного.
+        getServer().getScheduler().runTask(this, new Runnable() {
+            @Override
+            public void run() {
+                getServer().shutdown();
+            }
+        });
     }
 }

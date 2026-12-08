@@ -5,9 +5,47 @@ repositories {
     }
 }
 
+// Один jar на все версии встроенного Paper (1.8.8, 1.12.2, 1.16.5, последняя): собран под Java 8 и API 1.8.8,
+// всё, что есть только в новых версиях, берётся через проверку версии и reflection.
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 8
+}
+
+// Вставка схематики (WorldEdit 7) нуждается в более новом Bukkit API, чем 1.8.8, поэтому лежит в своём наборе
+// исходников и попадает в тот же jar. Грузится по имени только на 1.13+ (см. SchematicPaster).
+sourceSets {
+    wepaste {
+        java.srcDir "src/wepaste/java"
+    }
+}
+
+configurations {
+    wepasteApi {
+        canBeResolved = true
+        canBeConsumed = false
+    }
+}
+
 dependencies {
-    compileOnly 'io.papermc.paper:paper-api:1.20.4-R0.1-SNAPSHOT'
-    compileOnly 'com.sk89q.worldedit:worldedit-bukkit:7.3.0'
+    compileOnly 'org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT'
+    wepasteApi 'org.spigotmc:spigot-api:1.16.5-R0.1-SNAPSHOT'
+    wepasteApi 'com.sk89q.worldedit:worldedit-bukkit:7.2.15'
+    testCompileOnly 'org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT'
+    testImplementation 'org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+}
+
+// Для wepaste нужен именно новый API: основной compileClasspath (1.8.8) в него не подмешиваем.
+sourceSets.wepaste.compileClasspath = sourceSets.main.output + configurations.wepasteApi
+
+tasks.named('jar') {
+    from(sourceSets.wepaste.output)
 }
 
 processResources {

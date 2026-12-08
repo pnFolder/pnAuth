@@ -245,6 +245,16 @@ public class LimboFile {
         })
         public String MODE = "AUTO";
 
+        @ConfigComment({
+            "Только paper: книга-инструкция у игрока в лобби, одна строка — одна страница. Пусто — книги нет.",
+            "Пример:",
+            "book:",
+            "  - 'Это лобби. Введите /login или /register.'",
+            "  - 'После входа вы попадёте на игровой сервер.'",
+            "Пусто: []",
+        })
+        public List<String> BOOK = List.of();
+
         @ConfigComment("Секрет Velocity для MODERN. Можно ${ENV:ИМЯ}.")
         @ConfigSecret
         public String SECRET = "";
@@ -255,3 +265,8 @@ public class LimboFile {
     }
 
 }
+        /** Страницы книги-инструкции без пустых. */
+        public List<String> book() {
+            return BOOK == null ? List.of() : BOOK.stream().filter(page -> page != null && !page.isBlank()).toList();
+        }
+

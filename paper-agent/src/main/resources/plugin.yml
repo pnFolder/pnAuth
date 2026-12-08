@@ -1,7 +1,9 @@
 name: pnAuthLobbyAgent
 main: ru.privatenull.pnauth.paperagent.LobbyAgentPlugin
 version: '${version}'
-api-version: '1.20'
+# 1.13 — самое раннее, что принимает api-version; на 1.8.8–1.12.2 строка просто не читается.
+api-version: '1.13'
 author: privatenull
 description: Готовит встроенный Paper-сервер pnAuth как лобби - пустой мир, схематика, изоляция игроков.
-depend: [WorldEdit]
+# WorldEdit нужен только для схематики; без него лобби и изоляция игроков всё равно работают.
+softdepend: [WorldEdit]

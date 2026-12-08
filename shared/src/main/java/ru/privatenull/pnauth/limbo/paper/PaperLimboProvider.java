@@ -19,6 +19,8 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.stream.Collectors;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -136,6 +138,11 @@ public final class PaperLimboProvider implements LimboServerProvider {
         if (!process.AUTO_WORLDEDIT || process.WORLD.schematic().isEmpty()) {
             return;
         }
+        if (!supportsSchematics(version)) {
+            LOG.log(System.Logger.Level.WARNING, "Схематика world.schematic работает только на Paper 1.13 и новее, "
+                + "а выбран " + version + ": лобби будет без неё, WorldEdit не качаю");
+            return;
+        }
         try {
             if (WorldEditInstaller.install(folder.resolve("plugins"), version).isEmpty()) {
                 LOG.log(System.Logger.Level.WARNING, "WorldEdit под Paper " + version
@@ -144,6 +151,26 @@ public final class PaperLimboProvider implements LimboServerProvider {
         } catch (IOException failure) {
             LOG.log(System.Logger.Level.WARNING, "Не удалось докачать WorldEdit: " + failure.getMessage());
         }
+    }
+
+    /** Схематики Sponge и WorldEdit 7 есть с 1.13 (1.8.8, 1.12.2 — нет); {@code 1.16.5}, {@code 1.21.4} подходят. */
+    static boolean supportsSchematics(String version) {
+        String[] parts = version.split("\\.");
+        if (parts.length < 2) {
+            return false;
+        }
+        try {
+            return Integer.parseInt(parts[1]) >= 13;
+        } catch (NumberFormatException broken) {
+            return false;
+        }
+    }
+
+    /** Страницы книги для агента: base64 (UTF-8) через запятую, как их читает {@code LobbyAgentConfig.decodePages}. */
+    static String encodeBook(List<String> pages) {
+        return pages.stream()
+            .map(page -> Base64.getUrlEncoder().withoutPadding().encodeToString(page.getBytes(StandardCharsets.UTF_8)))
+            .collect(Collectors.joining(","));
     }
 
     /**
@@ -157,6 +184,9 @@ public final class PaperLimboProvider implements LimboServerProvider {
             "-Dpnauth.lobby.time=" + world.time(),
             "-Dpnauth.lobby.weather=" + weather
         ));
+        if (!world.book().isEmpty()) {
+            flags.add("-Dpnauth.lobby.book=" + encodeBook(world.book()));
+        }
         if (!world.schematic().isEmpty()) {
             flags.add("-Dpnauth.lobby.schematic=" + pnAuth.resolve(world.schematic()).toAbsolutePath());
         }
