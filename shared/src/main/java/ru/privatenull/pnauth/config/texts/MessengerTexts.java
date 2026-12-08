@@ -210,6 +210,10 @@ public final class MessengerTexts {
                     + "off</bold></gradient>",
                 "[message]      <color:#69747E>↳ </color><color:#C2CBD3>this server does not use "
                     + "messengers</color>"));
+            CLOSED = Message.of(List.of(
+                "[message]   <color:#C2CBD3>●</color>  <gradient:#C2CBD3:#8A8F98><bold>New {service} links "
+                    + "are closed</bold></gradient>",
+                "[message]      <color:#69747E>↳ </color><color:#C2CBD3>ask an administrator</color>"));
             STARTING = Message.of(List.of(
                 "[message]   <color:#FFB347>●</color>  <gradient:#FFB347:#FF772A><bold>{service} is waking "
                     + "up</bold></gradient>",
@@ -362,6 +366,10 @@ public final class MessengerTexts {
             "[message]   <color:#C2CBD3>●</color>  <gradient:#C2CBD3:#8A8F98><bold>Привязка "
                 + "выключена</bold></gradient>",
             "[message]      <color:#69747E>↳ </color><color:#C2CBD3>на этом сервере нет мессенджеров</color>"));
+        public Message CLOSED = Message.of(List.of(
+            "[message]   <color:#C2CBD3>●</color>  <gradient:#C2CBD3:#8A8F98><bold>Новые привязки {service} "
+                + "закрыты</bold></gradient>",
+            "[message]      <color:#69747E>↳ </color><color:#C2CBD3>обратитесь к администратору</color>"));
         public Message STARTING = Message.of(List.of(
             "[message]   <color:#FFB347>●</color>  <gradient:#FFB347:#FF772A><bold>{service} "
                 + "просыпается</bold></gradient>",

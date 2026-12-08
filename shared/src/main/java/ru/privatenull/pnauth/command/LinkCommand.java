@@ -150,6 +150,12 @@ final class LinkCommand {
                     if (waiting != null) {
                         return CompletableFuture.completedFuture(List.of(Config.TEXTS.MESSENGERS.LINK.CONFIRM.linkCard(uniqueId, GhastCard.Mood.IDLE, Map.of("account", waiting, "service", bot.displayName(), "id", bot.id()), Config.MESSENGERS.LINK.FIGURE)));
                     }
+                    var settings = Config.MESSENGERS.bot(bot.id());
+                    if (settings != null && !settings.LINKS_OPEN) {
+                        // Бот всё равно не примет код: не выдаём его, а говорим об этом сразу.
+                        return CompletableFuture.completedFuture(
+                            List.of(Config.TEXTS.MESSENGERS.LINK.CLOSED.text(Map.of("service", bot.displayName()))));
+                    }
                     return bot.issueCode(uniqueId).thenApply(code -> List.of(Config.TEXTS.MESSENGERS.LINK.CODE.linkCard(uniqueId, GhastCard.Mood.IDLE, Map.of(
                             "code", code,
                             "service", bot.displayName(),
