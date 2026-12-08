@@ -1,77 +1,111 @@
 package ru.privatenull.pnauth.paperagent;
 
-import java.nio.charset.StandardCharsets;
+import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
+import org.bukkit.configuration.file.YamlConfiguration;
 
 /**
- * Настройки, которые передаёт запускающий код через {@code -D} при старте JVM — отдельного файла
- * настроек агент не читает, это внутренний протокол между ним и {@code PaperLimboProvider}.
+ * Настройки лобби: их пишет в {@code plugins/pnAuthLobbyAgent/config.yml} сам pnAuth при каждом запуске встроенного
+ * сервера (из {@code config.yml → limbo}), поэтому править файл руками бессмысленно — правки пропадут.
  */
 final class LobbyAgentConfig {
-    private static final String PREFIX = "pnauth.lobby.";
+    static final String FILE = "config.yml";
 
-    private final Path schematic;
     private final long ownerProcessPid;
     private final String time;
+    private final boolean lockTime;
     private final boolean weather;
+    private final double spawnX;
+    private final double spawnY;
+    private final double spawnZ;
+    private final float spawnYaw;
+    private final float spawnPitch;
+    private final Path schematic;
     private final List<String> bookPages;
 
-    LobbyAgentConfig(Path schematic, long ownerProcessPid, String time, boolean weather, List<String> bookPages) {
-        this.schematic = schematic;
+    LobbyAgentConfig(long ownerProcessPid, String time, boolean lockTime, boolean weather, double[] spawn,
+                     float yaw, float pitch, Path schematic, List<String> bookPages) {
         this.ownerProcessPid = ownerProcessPid;
         this.time = time;
+        this.lockTime = lockTime;
         this.weather = weather;
+        this.spawnX = spawn[0];
+        this.spawnY = spawn[1];
+        this.spawnZ = spawn[2];
+        this.spawnYaw = yaw;
+        this.spawnPitch = pitch;
+        this.schematic = schematic;
         this.bookPages = bookPages;
     }
 
-    static LobbyAgentConfig fromSystemProperties() {
-        String schematicPath = System.getProperty(PREFIX + "schematic", "").trim();
-        return new LobbyAgentConfig(
-            schematicPath.isEmpty() ? null : Paths.get(schematicPath),
-            Long.parseLong(System.getProperty(PREFIX + "owner-pid", "-1")),
-            System.getProperty(PREFIX + "time", "day"),
-            Boolean.parseBoolean(System.getProperty(PREFIX + "weather", "false")),
-            decodePages(System.getProperty(PREFIX + "book", "")));
+    /** Читает файл; чего нет — берётся то же, что по умолчанию в {@code config.yml → limbo}. */
+    static LobbyAgentConfig load(File file) {
+        return from(YamlConfiguration.loadConfiguration(file));
     }
 
-    /** Страницы приходят как base64 (UTF-8) через запятую: так в аргументе JVM не бывает лишних символов. */
-    static List<String> decodePages(String value) {
+    static LobbyAgentConfig from(YamlConfiguration yaml) {
+        String schematicPath = yaml.getString("schematic", "").trim();
         List<String> pages = new ArrayList<>();
-        for (String part : value.split(",")) {
-            if (!part.trim().isEmpty()) {
-                pages.add(new String(Base64.getUrlDecoder().decode(part.trim()), StandardCharsets.UTF_8));
+        for (String page : yaml.getStringList("book")) {
+            if (page != null && !page.trim().isEmpty()) {
+                pages.add(page);
             }
         }
-        return pages;
-    }
-
-    /** Обратное к {@link #decodePages}: так страницы упаковывает {@code PaperLimboProvider}. */
-    static String encodePages(List<String> pages) {
-        List<String> encoded = new ArrayList<>();
-        for (String page : pages) {
-            encoded.add(Base64.getUrlEncoder().withoutPadding().encodeToString(page.getBytes(StandardCharsets.UTF_8)));
-        }
-        return String.join(",", encoded);
-    }
-
-    Path schematic() {
-        return schematic;
+        return new LobbyAgentConfig(
+            yaml.getLong("owner-pid", -1L),
+            yaml.getString("time", "day"),
+            yaml.getBoolean("lock-time", true),
+            yaml.getBoolean("weather", false),
+            new double[] {yaml.getDouble("spawn.x", 0.5), yaml.getDouble("spawn.y", 64.0), yaml.getDouble("spawn.z", 0.5)},
+            (float) yaml.getDouble("spawn.yaw", 0.0),
+            (float) yaml.getDouble("spawn.pitch", 0.0),
+            schematicPath.isEmpty() ? null : Paths.get(schematicPath),
+            pages);
     }
 
     long ownerProcessPid() {
         return ownerProcessPid;
     }
 
+    /** {@code day}, {@code noon}, {@code night}, {@code midnight} или число тиков. */
     String time() {
         return time;
     }
 
+    boolean lockTime() {
+        return lockTime;
+    }
+
     boolean weather() {
         return weather;
+    }
+
+    double spawnX() {
+        return spawnX;
+    }
+
+    double spawnY() {
+        return spawnY;
+    }
+
+    double spawnZ() {
+        return spawnZ;
+    }
+
+    float spawnYaw() {
+        return spawnYaw;
+    }
+
+    float spawnPitch() {
+        return spawnPitch;
+    }
+
+    /** Файл схематики; {@code null} — без схематики. */
+    Path schematic() {
+        return schematic;
     }
 
     /** Страницы книги-инструкции; пусто — книги нет. */

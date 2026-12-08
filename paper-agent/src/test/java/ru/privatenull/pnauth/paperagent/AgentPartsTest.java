@@ -2,10 +2,14 @@ package ru.privatenull.pnauth.paperagent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
+import java.lang.management.ManagementFactory;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Arrays;
-import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -22,11 +26,56 @@ class AgentPartsTest {
     }
 
     @Test
-    void bookPagesSurviveTheTripThroughASystemProperty() {
-        List<String> pages = Arrays.asList("Это лобби, введите /login", "Страница, 2: запятая и\nперенос");
-        assertEquals(pages, LobbyAgentConfig.decodePages(LobbyAgentConfig.encodePages(pages)));
-        assertTrue(LobbyAgentConfig.decodePages("").isEmpty());
-        assertFalse(LobbyAgentConfig.encodePages(pages).contains(" "));
+    void readsTheFileThatPnAuthWrites() throws Exception {
+        File file = File.createTempFile("lobby", ".yml");
+        try {
+            String text = String.join("\n",
+                "# Создаётся pnAuth при каждом запуске",
+                "owner-pid: 4242",
+                "time: noon",
+                "lock-time: false",
+                "weather: true",
+                "spawn:",
+                "  x: 1.5",
+                "  y: 70.0",
+                "  z: -2.5",
+                "  yaw: 90.0",
+                "  pitch: 10.0",
+                "schematic: '/srv/lobby/auth.schem'",
+                "book:",
+                "- Первая страница",
+                "- ''",
+                "- 'Вторая, с запятой'",
+                "");
+            Files.write(file.toPath(), text.getBytes(StandardCharsets.UTF_8));
+
+            LobbyAgentConfig config = LobbyAgentConfig.load(file);
+            assertEquals(4242L, config.ownerProcessPid());
+            assertEquals("noon", config.time());
+            assertFalse(config.lockTime());
+            assertTrue(config.weather());
+            assertEquals(1.5, config.spawnX());
+            assertEquals(70.0, config.spawnY());
+            assertEquals(-2.5, config.spawnZ());
+            assertEquals(90.0f, config.spawnYaw());
+            assertEquals(10.0f, config.spawnPitch());
+            assertEquals("auth.schem", config.schematic().getFileName().toString());
+            assertEquals(Arrays.asList("Первая страница", "Вторая, с запятой"), config.bookPages());
+        } finally {
+            file.delete();
+        }
+    }
+
+    @Test
+    void missingFileMeansTheDefaults() {
+        LobbyAgentConfig config = LobbyAgentConfig.load(new File("no-such-lobby-config.yml"));
+        assertEquals(-1L, config.ownerProcessPid());
+        assertEquals("day", config.time());
+        assertTrue(config.lockTime());
+        assertFalse(config.weather());
+        assertEquals(64.0, config.spawnY());
+        assertNull(config.schematic());
+        assertTrue(config.bookPages().isEmpty());
     }
 
     @Test
@@ -50,6 +99,7 @@ class AgentPartsTest {
 
     @Test
     void ownCurrentProcessIsAlive() {
-        assertTrue(OwnerWatch.alive(Long.parseLong(java.lang.management.ManagementFactory.getRuntimeMXBean().getName().split("@")[0])));
+        long pid = Long.parseLong(ManagementFactory.getRuntimeMXBean().getName().split("@")[0]);
+        assertTrue(OwnerWatch.alive(pid));
     }
 }

@@ -79,7 +79,7 @@ WorldEdit API, и жёстко блокирует игровой функцио�
 | У BaronessAuth | У pnAuth |
 |---|---|
 | `BaseSpigotAgent` + `AgentMain` под каждую версию (1.8.8, 1.12.2, 1.16.5, latest), четыре `agent.jar_` | один модуль `paper-agent`, один jar `pnAuthLobbyAgent` на все версии: собран под Java 8 и API 1.8.8, различия решаются по версии сервера (`ServerVersion`) и reflection (`Visibility`) |
-| `config.properties`, который кладёт лаунчер | системные свойства JVM `-Dpnauth.lobby.*` (`LobbyAgentConfig`), которые ставит `PaperLimboProvider` |
+| `config.properties`, который кладёт лаунчер | `plugins/pnAuthLobbyAgent/config.yml`: его при каждом запуске пишет `PaperLimboProvider` из `config.yml → limbo` (время, погода, спавн, схематика, книга, номер процесса pnAuth); агент читает его через `LobbyAgentConfig` |
 | `ProcessHandle.of(pid).onExit()` | `OwnerWatch`: раз в 5 с спрашивает систему (`tasklist` / `kill -0`), потому что на Paper 1.8.8 и 1.12.2 работает Java 8 без `ProcessHandle` |
 | FAWE внутри лаунчера | WorldEdit докачивает `WorldEditInstaller` с Modrinth (SHA-512), только на 1.13+ и только если задана схематика; вставка — `SchematicPasteImpl`, отдельный набор исходников под WorldEdit 7 |
 | книга-инструкция в лобби | `limbo.world.book`: одна строка — одна страница |

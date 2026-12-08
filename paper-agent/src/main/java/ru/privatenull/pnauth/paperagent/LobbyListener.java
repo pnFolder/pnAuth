@@ -48,7 +48,7 @@ final class LobbyListener implements Listener {
             plugin.getLogger().warning("Загрузился ещё мир (" + world.getName() + "), пропускаю настройку");
             return;
         }
-        spawn = new Location(world, 0.5, 65.0, 0.5, 180.0f, 0.0f);
+        spawn = new Location(world, config.spawnX(), config.spawnY(), config.spawnZ(), config.spawnYaw(), config.spawnPitch());
         world.setAutoSave(false);
         applyTime(world);
         world.setGameRuleValue("doWeatherCycle", Boolean.toString(config.weather()));
@@ -76,7 +76,7 @@ final class LobbyListener implements Listener {
                 plugin.getLogger().warning("Схематика " + config.schematic() + " не вставлена: не загрузился WorldEdit.");
                 return;
             }
-            paster.paste(world, spawn, config.schematic());
+            paster.paste(world, config.schematic());
         } catch (Exception | LinkageError broken) {
             plugin.getLogger().log(Level.SEVERE, "Не удалось вставить схематику " + config.schematic(), broken);
         }
@@ -101,7 +101,7 @@ final class LobbyListener implements Listener {
                 ticks = parseTicks(config.time());
         }
         world.setTime(ticks);
-        world.setGameRuleValue("doDaylightCycle", "false");
+        world.setGameRuleValue("doDaylightCycle", Boolean.toString(!config.lockTime()));
     }
 
     private long parseTicks(String value) {

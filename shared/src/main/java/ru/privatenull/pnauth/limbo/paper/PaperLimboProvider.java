@@ -19,8 +19,6 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
-import java.util.stream.Collectors;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -62,12 +60,11 @@ public final class PaperLimboProvider implements LimboServerProvider {
                     ? ForwardingDetector.detect(pnAuth.getParent().getParent())
                     : settings.forwarding();
                 writeFiles(folder, process.version(), host, port, settings.WORLD, forwarding);
-                installLobbyAgent(folder);
+                installLobbyAgent(folder, pnAuth, process);
                 installWorldEdit(folder, version, process);
                 int memory = process.MEMORY_MB == 0 ? 1024 : process.MEMORY_MB;
                 List<String> flags = new ArrayList<>(List.of("-Xmx" + memory + "M",
                     "-Dcom.mojang.eula.agree=true", "-DPaper.IgnoreJavaVersion=true"));
-                flags.addAll(lobbyAgentFlags(pnAuth, process.WORLD, process.WEATHER));
                 flags.addAll(process.jvmFlags());
                 return new ProcessLimboServer.Launch(
                     JavaRuntimes.resolve(process.java(), javaFor(process.version(), version), DataFolder.hidden(pnAuth, "limbo").resolve("java")),
@@ -122,7 +119,7 @@ public final class PaperLimboProvider implements LimboServerProvider {
      * {@code plugins/} поднятого Paper. Сам jar собран модулем {@code paper-agent} и зашит в ресурсы
      * этого модуля задачей {@code bundleLobbyAgent}.
      */
-    private static void installLobbyAgent(Path folder) throws IOException {
+    private static void installLobbyAgent(Path folder, Path pnAuth, LimboFile process) throws IOException {
         Path plugins = folder.resolve("plugins");
         Files.createDirectories(plugins);
         try (var in = PaperLimboProvider.class.getClassLoader().getResourceAsStream("embedded/paper-agent.jar")) {
@@ -131,6 +128,38 @@ public final class PaperLimboProvider implements LimboServerProvider {
             }
             Files.copy(in, plugins.resolve("pnAuthLobbyAgent.jar"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
+        writeAgentConfig(plugins.resolve("pnAuthLobbyAgent").resolve("config.yml"), agentConfig(pnAuth, process));
+    }
+
+    /**
+     * Настройки лобби для агента: те же, что в {@code config.yml → limbo}, и номер процесса pnAuth, за которым
+     * агент следит. Файл пишется при каждом запуске, поэтому правки в нём не нужны.
+     */
+    static Map<String, Object> agentConfig(Path pnAuth, LimboFile process) {
+        LimboFile.World world = process.WORLD;
+        Map<String, Object> config = new LinkedHashMap<>();
+        config.put("owner-pid", ProcessHandle.current().pid());
+        config.put("time", world.time());
+        config.put("lock-time", world.LOCK_TIME);
+        config.put("weather", process.WEATHER);
+        Map<String, Object> spawn = new LinkedHashMap<>();
+        spawn.put("x", world.SPAWN.X);
+        spawn.put("y", world.SPAWN.Y);
+        spawn.put("z", world.SPAWN.Z);
+        spawn.put("yaw", (double) world.SPAWN.YAW);
+        spawn.put("pitch", (double) world.SPAWN.PITCH);
+        config.put("spawn", spawn);
+        config.put("schematic", world.schematic().isEmpty() ? "" : pnAuth.resolve(world.schematic()).toAbsolutePath().toString());
+        config.put("book", world.book());
+        return config;
+    }
+
+    private static void writeAgentConfig(Path file, Map<String, Object> config) throws IOException {
+        DumperOptions options = new DumperOptions();
+        options.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "# Создаётся pnAuth при каждом запуске встроенного сервера (config.yml → limbo): править не нужно.\n"
+            + new Yaml(options).dump(config), StandardCharsets.UTF_8);
     }
 
     /** Без схематики WorldEdit не нужен. Сбой докачки не мешает запуску: лобби просто будет без схематики. */
@@ -166,40 +195,10 @@ public final class PaperLimboProvider implements LimboServerProvider {
         }
     }
 
-    /** Страницы книги для агента: base64 (UTF-8) через запятую, как их читает {@code LobbyAgentConfig.decodePages}. */
-    static String encodeBook(List<String> pages) {
-        return pages.stream()
-            .map(page -> Base64.getUrlEncoder().withoutPadding().encodeToString(page.getBytes(StandardCharsets.UTF_8)))
-            .collect(Collectors.joining(","));
-    }
-
-    /**
-     * Схематика ставится через WorldEdit: на Paper 1.13+ его докачивает {@link #installWorldEdit}, на старых
-     * версиях схематики нет, но мир и изоляция игроков настраиваются так же. Без WorldEdit агент залогирует
-     * это и всё равно поднимет лобби.
-     */
-    private static List<String> lobbyAgentFlags(Path pnAuth, LimboFile.World world, boolean weather) {
-        List<String> flags = new ArrayList<>(List.of(
-            "-Dpnauth.lobby.owner-pid=" + ProcessHandle.current().pid(),
-            "-Dpnauth.lobby.time=" + world.time(),
-            "-Dpnauth.lobby.weather=" + weather
-        ));
-        if (!world.book().isEmpty()) {
-            flags.add("-Dpnauth.lobby.book=" + encodeBook(world.book()));
-        }
-        if (!world.schematic().isEmpty()) {
-            flags.add("-Dpnauth.lobby.schematic=" + pnAuth.resolve(world.schematic()).toAbsolutePath());
-        }
-        return flags;
-    }
-
     private static void writeFiles(Path folder, String choice, String host, int port, LimboFile.World world,
                                    LimboForwarding forwarding) throws IOException {
         boolean old = "1.8.8".equals(choice) || "1.12.2".equals(choice);
         boolean modern = forwarding.mode() == LimboForwarding.Mode.MODERN;
-        if (forwarding.mode() == LimboForwarding.Mode.BUNGEE_GUARD) {
-            throw new IOException("Paper-лимбо не умеет BungeeGuard: используйте MODERN, LEGACY или другой provider");
-        }
         if (modern && old) {
             throw new IOException("Paper " + choice + " не умеет forwarding MODERN: возьмите 1.16.5 или latest");
         }
@@ -234,7 +233,10 @@ public final class PaperLimboProvider implements LimboServerProvider {
         Files.writeString(file, text.toString(), StandardCharsets.ISO_8859_1);
 
         yaml(folder.resolve("spigot.yml"), List.of("settings"),
-            Map.of("bungeecord", forwarding.mode() == LimboForwarding.Mode.LEGACY));
+            Map.of("bungeecord", forwarding.mode() == LimboForwarding.Mode.LEGACY
+                || forwarding.mode() == LimboForwarding.Mode.BUNGEE_GUARD));
+        BungeeGuardInstaller.apply(folder.resolve("plugins"), forwarding.mode() == LimboForwarding.Mode.BUNGEE_GUARD,
+            forwarding.tokens());
         yaml(folder.resolve("bukkit.yml"), List.of("settings"), Map.of("allow-end", false));
         Map<String, Object> velocity = Map.of("enabled", modern, "online-mode", false, "secret", forwarding.secret());
         if ("1.16.5".equals(choice)) {

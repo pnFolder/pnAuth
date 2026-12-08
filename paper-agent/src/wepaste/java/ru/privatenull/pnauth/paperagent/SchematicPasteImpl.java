@@ -16,7 +16,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import org.bukkit.Location;
 import org.bukkit.World;
 
 /**
@@ -28,14 +27,15 @@ public final class SchematicPasteImpl implements SchematicPaster {
     }
 
     @Override
-    public void paste(World world, Location at, Path file) throws IOException {
+    public void paste(World world, Path file) throws IOException {
         ClipboardFormat format = ClipboardFormats.findByFile(file.toFile());
         if (format == null) {
             throw new IOException("Неизвестный формат схематики: " + file);
         }
         try (InputStream in = Files.newInputStream(file); ClipboardReader reader = format.getReader(in)) {
             Clipboard clipboard = reader.read();
-            BlockVector3 position = BlockVector3.at(at.getBlockX(), at.getBlockY(), at.getBlockZ());
+            // Вставка ставит в точку «опорную» клетку схематики; сдвигаем так, чтобы в 0 0 0 оказался минимальный угол.
+            BlockVector3 position = clipboard.getOrigin().subtract(clipboard.getMinimumPoint());
             try (EditSession session = WorldEdit.getInstance().newEditSession(BukkitAdapter.adapt(world))) {
                 Operation operation = new ClipboardHolder(clipboard)
                     .createPaste(session)

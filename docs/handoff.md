@@ -428,3 +428,17 @@ Mojang, опционально привязка), `PremiumTrial` (режим с�
 вставки перенесены на правильные места (база + мои блоки, сверено построчно с рабочим деревом: расходятся только правки
 пользователя). Проверено: чистая копия `HEAD` собирается, `:shared:test`, `:paper-agent:test`, `:hub:compileJava`,
 `:plugin:shadowJar` зелёные.
+
+### Обновление 22: настройки агента файлом и BungeeGuard на встроенном Paper
+- Агент больше не читает `-Dpnauth.lobby.*` (системные свойства JVM): `PaperLimboProvider.agentConfig` собирает настройки из
+  `config.yml → limbo` и пишет `plugins/pnAuthLobbyAgent/config.yml` при каждом запуске; агент читает его обычным
+  `YamlConfiguration` (`LobbyAgentConfig.load`). Книга — настоящий список строк (без base64), в файле теперь ещё настоящие
+  спавн (`limbo.world.spawn`: x, y, z, yaw, pitch — раньше был зашит (0.5, 65, 0.5)) и `lock-time`. Схематика теперь ставится
+  минимальным углом в 0 0 0, как и сказано в описании `world.schematic` (раньше — опорной точкой в спавн).
+- BungeeGuard на Paper: `forwarding.mode: BUNGEE_GUARD` (и `AUTO`, когда прокси использует BungeeGuard) больше не отказ.
+  `BungeeGuardInstaller` кладёт в `plugins/` BungeeGuard 1.4.0 (универсальный jar, адрес и SHA-256 закреплены), пишет
+  `plugins/BungeeGuard/config.yml` с `allowed-tokens` из `limbo.forwarding.tokens`, а `spigot.yml → settings.bungeecord`
+  включает. Если режим сменили на другой, оставшийся `BungeeGuard.jar` удаляется (без токенов он выгонял бы всех).
+- Тесты: `BungeeGuardInstallerTest`, `PaperLobbyOptionsTest`, `AgentPartsTest`; скрипт `check-agent.ps1` обновлён под файл.
+- **Не проверено вживую:** запуск Paper с BungeeGuard 1.4.0 (особенно 1.8.8 и 1.12.2, у плагина `api-version: 1.13`), вставка
+  схематики с новым началом координат, чтение `config.yml` агентом на реальных версиях.
