@@ -292,6 +292,9 @@ public class SecurityFile {
             if (BCRYPT_COST < 4 || BCRYPT_COST > 31) {
                 throw new IllegalArgumentException("папке protection → hashing.bcrypt-cost должен быть от 4 до 31");
             }
+            if (BCRYPT_TARGET_MS != 0 && (BCRYPT_TARGET_MS < 50 || BCRYPT_TARGET_MS > 5000)) {
+                throw new IllegalArgumentException("папке protection → hashing.bcrypt-target-ms: 0 или от 50 до 5000");
+            }
             if (ARGON2.ITERATIONS < 1 || ARGON2.MEMORY_KB < 8 || ARGON2.PARALLELISM < 1) {
                 throw new IllegalArgumentException("папке protection → hashing.argon2: неверные значения");
             }
@@ -305,10 +308,14 @@ public class SecurityFile {
 
         @ConfigComment("Чем больше, тем медленнее перебор и вход.")
         public int BCRYPT_COST = 12;
+        @ConfigComment({
+            "BCRYPT: подобрать стоимость под это железо. За сколько миллисекунд должен считаться один хеш, 50–5000.",
+            "0 — не подбирать, брать bcrypt-cost. Замер идёт при запуске и пишется в лог; выбранная стоимость",
+            "лежит между 10 и 20, а у старых хешей другой стоимости пароль пересчитается при следующем входе.",
+        })
+        public int BCRYPT_TARGET_MS = 0;
 
-            if (BCRYPT_TARGET_MS != 0 && (BCRYPT_TARGET_MS < 50 || BCRYPT_TARGET_MS > 5000)) {
-                throw new IllegalArgumentException("папке protection → hashing.bcrypt-target-ms: 0 или от 50 до 5000");
-            }
+
         @ConfigComment("Настройки ARGON2.")
         public Argon2 ARGON2 = new Argon2();
 
@@ -322,13 +329,6 @@ public class SecurityFile {
     public static class Argon2 {
         @ConfigComment("Число проходов по памяти.")
         public int ITERATIONS = 2;
-
-        @ConfigComment({
-            "BCRYPT: подобрать стоимость под это железо. За сколько миллисекунд должен считаться один хеш, 50–5000.",
-            "0 — не подбирать, брать bcrypt-cost. Замер идёт при запуске и пишется в лог; выбранная стоимость",
-            "лежит между 10 и 20, а у старых хешей другой стоимости пароль пересчитается при следующем входе.",
-        })
-        public int BCRYPT_TARGET_MS = 0;
 
         @ConfigComment("Память на одну проверку, КБ.")
         public int MEMORY_KB = 65_536;

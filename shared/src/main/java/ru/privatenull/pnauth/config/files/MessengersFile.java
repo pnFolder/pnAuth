@@ -280,13 +280,33 @@ public class MessengersFile {
         @ConfigComment("Сколько ждать подтверждения входа в боте.")
         public Duration LOGIN_TIMEOUT = Duration.ofMinutes(2);
 
-        public Duration LOGIN_TIMEOUT = Duration.ofMinutes(2);
-
         @ConfigComment({
             "Принимать новые привязки. false — новые привязки закрыты (код не принимается), уже привязанные работают.",
             "Подтверждение входов и меню от этого не страдают.",
         })
         public boolean LINKS_OPEN = true;
+
+        @ConfigComment({
+            "Свои слова, которые открывают меню бота (кроме /start, /menu, /help), без учёта регистра.",
+            "Пример:",
+            "menu-words:",
+            "  - привязать",
+            "  - !привязка",
+            "Пусто: []",
+        })
+        public List<String> MENU_WORDS = List.of();
+
+        @ConfigComment("Свой антиспам этого бота: сколько сообщений и нажатий за окно. 0 — общий flood выше.")
+        public int FLOOD_ACTIONS = 0;
+
+        @ConfigComment("Длина окна своего антиспама. 0s — общий flood.")
+        public Duration FLOOD_WINDOW = Duration.ZERO;
+
+        @ConfigComment({
+            "Только Telegram: привязать аккаунт можно, только подписавшись на канал (@имя или id). Пусто — не нужно.",
+            "Бот должен быть администратором этого канала. Не вышло проверить — привязку пускает и пишет в лог.",
+        })
+        public String REQUIRE_CHANNEL = "";
 
         @ConfigComment({
             "Администраторы бота: ID пользователей (узнать: /id боту). Снять их из бота нельзя; остальных они выдают сами.",
@@ -313,29 +333,6 @@ public class MessengersFile {
             super("https://api.vk.com/method");
         }
     }
-}
-        @ConfigComment({
-            "Свои слова, которые открывают меню бота (кроме /start, /menu, /help), без учёта регистра.",
-            "Пример:",
-            "menu-words:",
-            "  - привязать",
-            "  - !привязка",
-            "Пусто: []",
-        })
-        public List<String> MENU_WORDS = List.of();
-
-        @ConfigComment("Свой антиспам этого бота: сколько сообщений и нажатий за окно. 0 — общий flood выше.")
-        public int FLOOD_ACTIONS = 0;
-
-        @ConfigComment("Длина окна своего антиспама. 0s — общий flood.")
-        public Duration FLOOD_WINDOW = Duration.ZERO;
-
-        @ConfigComment({
-            "Только Telegram: привязать аккаунт можно, только подписавшись на канал (@имя или id). Пусто — не нужно.",
-            "Бот должен быть администратором этого канала. Не вышло проверить — привязку пускает и пишет в лог.",
-        })
-        public String REQUIRE_CHANNEL = "";
-
 
     public static class Discord extends Bot {
         @ConfigComment({

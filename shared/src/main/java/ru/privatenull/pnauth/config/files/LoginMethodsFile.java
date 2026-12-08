@@ -92,12 +92,12 @@ public class LoginMethodsFile {
 
         @ConfigComment("Включить вход без пароля по IP.")
         public boolean ENABLED = false;
-
         @ConfigComment("Игрок сам включает и выключает вход без пароля: /auth session on|off.")
         public boolean PLAYER_CHOICE = true;
 
         @ConfigComment("Вход без пароля у тех, кто ещё не выбирал сам. false — каждому нужно включить /auth session on.")
         public boolean DEFAULT_ON = true;
+
 
         @ConfigComment("Сколько действует после входа.")
         public Duration LIFETIME = Duration.ofMinutes(60);

@@ -88,9 +88,6 @@ public final class AdminTexts {
                 + "forceregister</underlined></color> <color:#69747E><player> <password></color></hover></click>  "
                 + "<color:#C2CBD3>register</color>",
             "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth forcepremium '><hover:show_text:' "
-            AUDIT.english();
-            PREFS.english();
-            AUDIT.english();
                 + "<color:#FFC27A><bold>/pnauth forcepremium</bold></color><newline><newline> "
                 + "<color:#C2CBD3>premium login</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient> "
                 + " <color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
@@ -119,10 +116,7 @@ public final class AdminTexts {
                 + "to all</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
                 + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
                 + "broadcast</underlined></color> <color:#69747E><text></color></hover></click>  "
-        public AuditTexts AUDIT = new AuditTexts();
-        public PrefsTexts PREFS = new PrefsTexts();
                 + "<color:#C2CBD3>announce to all</color>",
-        public AuditTexts AUDIT = new AuditTexts();
             "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth reload'><hover:show_text:' "
                 + "<color:#FFC27A><bold>/pnauth reload</bold></color><newline><newline> <color:#C2CBD3>reload "
                 + "settings</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
@@ -274,6 +268,8 @@ public final class AdminTexts {
             INFO.english();
             IP.english();
             ALTS.english();
+            AUDIT.english();
+            PREFS.english();
             LIMBO.english();
             FILES.english();
             UNLOCK.english();
@@ -303,6 +299,8 @@ public final class AdminTexts {
         public AdminSectionTexts.AdminInfo INFO = new AdminSectionTexts.AdminInfo();
         public AdminSectionTexts.AdminIp IP = new AdminSectionTexts.AdminIp();
         public AdminSectionTexts.AdminAlts ALTS = new AdminSectionTexts.AdminAlts();
+        public AuditTexts AUDIT = new AuditTexts();
+        public PrefsTexts PREFS = new PrefsTexts();
         public AdminLimbo LIMBO = new AdminLimbo();
         public AdminFiles FILES = new AdminFiles();
         public AdminSectionTexts.AdminUnlock UNLOCK = new AdminSectionTexts.AdminUnlock();

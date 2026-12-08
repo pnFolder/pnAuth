@@ -95,13 +95,6 @@ public class LimboFile {
     @ConfigComment("nanolimbo и paper: дополнительные флаги JVM.")
     public List<String> JVM_FLAGS = List.of();
 
-    /** Проверяет файл целиком: ошибка видна при загрузке, а не при запуске Limbo. */
-    public void check() {
-        if (PROVIDER == null || PROVIDER.isBlank()
-            || SERVER_NAME == null || SERVER_NAME.isBlank()
-            || HOST == null || HOST.isBlank()
-            || PORT < 0 || PORT > 65_535
-            || DOWNLOAD_BASE_URL == null || DOWNLOAD_BASE_URL.isBlank()
     @ConfigComment({
         "Дополнительные встроенные серверы: ключ — имя сервера на прокси, значения — те же настройки, что выше.",
         "Только nanolimbo и paper (pico работает внутри прокси и один). У каждого свой порт и своя папка.",
@@ -174,6 +167,13 @@ public class LimboFile {
         }
     }
 
+    /** Проверяет файл целиком: ошибка видна при загрузке, а не при запуске Limbo. */
+    public void check() {
+        if (PROVIDER == null || PROVIDER.isBlank()
+            || SERVER_NAME == null || SERVER_NAME.isBlank()
+            || HOST == null || HOST.isBlank()
+            || PORT < 0 || PORT > 65_535
+            || DOWNLOAD_BASE_URL == null || DOWNLOAD_BASE_URL.isBlank()
             || DOWNLOAD_SHA256 == null || !DOWNLOAD_SHA256.matches("(?i)[a-f0-9]{64}")) {
             throw new IllegalArgumentException("Invalid limbo settings");
         }
@@ -195,6 +195,7 @@ public class LimboFile {
         }
         WORLD.check();
         forwarding();
+        checkExtras();
     }
 
     public String version() {
@@ -202,7 +203,6 @@ public class LimboFile {
     }
 
     /** {@code automatic}, {@code current} или путь к исполняемому файлу java. */
-        checkExtras();
     public String java() {
         return JAVA == null || JAVA.isBlank() ? "automatic" : JAVA.trim();
     }
@@ -233,6 +233,16 @@ public class LimboFile {
         })
         public String SCHEMATIC = "";
 
+        @ConfigComment({
+            "Только paper: книга-инструкция у игрока в лобби, одна строка — одна страница. Пусто — книги нет.",
+            "Пример:",
+            "book:",
+            "  - 'Это лобби. Введите /login или /register.'",
+            "  - 'После входа вы попадёте на игровой сервер.'",
+            "Пусто: []",
+        })
+        public List<String> BOOK = List.of();
+
         @ConfigComment("Где появляется игрок и куда смотрит.")
         public Spawn SPAWN = new Spawn();
 
@@ -260,6 +270,11 @@ public class LimboFile {
 
         public String gameMode() {
             return oneOf("world.game-mode", GAME_MODE, Set.of("survival", "creative", "adventure", "spectator"));
+        }
+
+        /** Страницы книги-инструкции без пустых. */
+        public List<String> book() {
+            return BOOK == null ? List.of() : BOOK.stream().filter(page -> page != null && !page.isBlank()).toList();
         }
 
         public String schematic() {
@@ -322,16 +337,6 @@ public class LimboFile {
         })
         public String MODE = "AUTO";
 
-        @ConfigComment({
-            "Только paper: книга-инструкция у игрока в лобби, одна строка — одна страница. Пусто — книги нет.",
-            "Пример:",
-            "book:",
-            "  - 'Это лобби. Введите /login или /register.'",
-            "  - 'После входа вы попадёте на игровой сервер.'",
-            "Пусто: []",
-        })
-        public List<String> BOOK = List.of();
-
         @ConfigComment("Секрет Velocity для MODERN. Можно ${ENV:ИМЯ}.")
         @ConfigSecret
         public String SECRET = "";
@@ -342,8 +347,3 @@ public class LimboFile {
     }
 
 }
-        /** Страницы книги-инструкции без пустых. */
-        public List<String> book() {
-            return BOOK == null ? List.of() : BOOK.stream().filter(page -> page != null && !page.isBlank()).toList();
-        }
-
