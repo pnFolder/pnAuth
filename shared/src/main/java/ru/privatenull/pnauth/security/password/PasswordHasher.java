@@ -232,6 +232,8 @@ public final class PasswordHasher {
                     case SHA3_256 -> hex(digest("SHA3-256", accumulator));
                     case SHA3_384 -> hex(digest("SHA3-384", accumulator));
                     case SHA3_512 -> hex(digest("SHA3-512", accumulator));
+                    case MD2, MD4, TIGER, BLAKE2B_160, BLAKE2B_256, BLAKE2B_384, BLAKE2B_512, WHIRLPOOL ->
+                        LegacyDigests.hex(step, accumulator);
                 };
             }
         }

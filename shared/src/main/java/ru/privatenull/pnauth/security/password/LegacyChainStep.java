@@ -17,5 +17,14 @@ public enum LegacyChainStep {
     SHA3_224,
     SHA3_256,
     SHA3_384,
-    SHA3_512
+    SHA3_512,
+    // Ниже — шаги, добавленные позже. Новые только в конец: в базе хранятся номера.
+    MD2,
+    MD4,
+    TIGER,
+    BLAKE2B_160,
+    BLAKE2B_256,
+    BLAKE2B_384,
+    BLAKE2B_512,
+    WHIRLPOOL
 }

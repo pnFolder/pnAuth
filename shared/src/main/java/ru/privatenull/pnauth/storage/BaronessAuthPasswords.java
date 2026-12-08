@@ -24,13 +24,13 @@ final class BaronessAuthPasswords {
 
     /**
      * Соответствие номера шага у BaronessAuth (таблица {@code NX$Code} в докe) своему шагу: {@code null} —
-     * примитив, который pnAuth не воспроизводит (MD2, MD4, SHA-0, семейства Tiger, BLAKE2b, Whirlpool и CRC).
+     * примитив, который pnAuth не воспроизводит (SHA-0, Tiger2/128/160, Whirlpool 0 и 1, CRC).
      */
     private static final LegacyChainStep[] CHAIN_STEP_BY_BARONESSAUTH_ORDINAL = {
         LegacyChainStep.NONE,   // 0 NONE
         LegacyChainStep.SALT,   // 1 SALT
-        null,                   // 2 MD2
-        null,                   // 3 MD4
+        LegacyChainStep.MD2,    // 2 MD2
+        LegacyChainStep.MD4,    // 3 MD4
         LegacyChainStep.MD5,    // 4 MD5
         null,                   // 5 SHA0
         LegacyChainStep.SHA1,   // 6 SHA1
@@ -42,9 +42,10 @@ final class BaronessAuthPasswords {
         LegacyChainStep.SHA3_256, // 12 SHA3_256
         LegacyChainStep.SHA3_384, // 13 SHA3_384
         LegacyChainStep.SHA3_512, // 14 SHA3_512
-        null, null, null, null, // 15-18 Tiger/Tiger2/Tiger128/Tiger160
-        null, null, null, null, // 19-22 BLAKE2B_160/256/384/512
-        null, null, null,       // 23-25 Whirlpool_0/1/2
+        LegacyChainStep.TIGER, null, null, null, // 15 Tiger; 16-18 Tiger2/Tiger128/Tiger160 не воспроизводятся
+        LegacyChainStep.BLAKE2B_160, LegacyChainStep.BLAKE2B_256, // 19-20
+        LegacyChainStep.BLAKE2B_384, LegacyChainStep.BLAKE2B_512, // 21-22
+        null, null, LegacyChainStep.WHIRLPOOL, // 23-25 Whirlpool_0/1/2: берём последнюю редакцию (2); 0 и 1 нет
         null, null, null, null, null // 26-30 CRC8/16/24/32/64
     };
 

@@ -115,6 +115,9 @@ tasks.named('shadowJar') {
         include 'net/kyori/adventure/text/serializer/*.class'
     }
     relocate 'org.yaml.snakeyaml', 'ru.privatenull.pnauth.libs.snakeyaml'
+    relocate 'org.bouncycastle', 'ru.privatenull.pnauth.libs.bouncycastle'
+    // Подписи BouncyCastle после переноса пакетов не сходятся, а загрузчик на них ругается.
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
     relocate 'com.mongodb', 'ru.privatenull.pnauth.libs.mongodb'
     relocate 'org.bson', 'ru.privatenull.pnauth.libs.bson'
     relocate 'com.fasterxml.jackson', 'ru.privatenull.pnauth.libs.jackson'

@@ -42,6 +42,8 @@ dependencies {
     implementation 'org.postgresql:postgresql:42.7.7'
     implementation 'org.mongodb:mongodb-driver-sync:5.2.1'
     implementation 'at.favre.lib:bcrypt:0.10.2'
+    // Редкие хеши перенесённых паролей: MD2, MD4, Tiger, BLAKE2b, Whirlpool (JCE их не знает).
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.78.1'
     implementation 'de.mkammerer:argon2-jvm:2.12'
     implementation 'net.java.dev.jna:jna:5.16.0'
 
