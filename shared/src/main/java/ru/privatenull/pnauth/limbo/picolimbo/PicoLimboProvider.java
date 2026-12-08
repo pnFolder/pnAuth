@@ -24,7 +24,8 @@ public class PicoLimboProvider implements LimboServerProvider {
             Files.createDirectories(limboFolder);
             Path configFile = limboFolder.resolve("pico_limbo.toml");
             PicoLimboConfig config = Files.exists(configFile) ? store.load(configFile) : new PicoLimboConfig();
-            return new PicoLimboServer(limboFolder, limboFolder, context.settings(), config, context.executor());
+            return new PicoLimboServer(limboFolder, limboFolder, context.dataDirectory(), context.settings(), config,
+                context.executor());
         } catch (IOException exception) {
             throw new UncheckedIOException(exception);
         }

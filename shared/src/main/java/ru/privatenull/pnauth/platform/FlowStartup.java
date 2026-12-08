@@ -91,21 +91,24 @@ final class FlowStartup {
             resources.own(presence);
             resources.own((AutoCloseable) heartbeat::cancel);
             proxyFlow.presence(presence);
-            // Перезагрузка плагина: кто уже в игре, тот и держит свой ник.
-            for (var online : proxyAdapter.getPlayers()) {
-                if (authService.isAuthenticated(online.getUniqueId())) {
-                    presence.adopt(online.getUniqueId(),
-                        AudienceExtensions.name(online));
-                }
-            }
             logger.info("single-session: один аккаунт — один прокси, узел " + presence.instance() + ", срок отметки "
                 + OnlinePresence.lifetimeMillis() / 1000 + " с");
+            // Сначала снимаем отметки прошлого запуска этого узла, и только потом занимаем ники теми, кто уже в игре
+            // (перезагрузка плагина). Иначе игрок видел бы отметку своего же прошлого запуска и его выгоняло бы
+            // сообщением «Аккаунт уже в игре».
+            var alreadyOnline = new java.util.ArrayList<java.util.Map.Entry<java.util.UUID, String>>();
+            for (var online : proxyAdapter.getPlayers()) {
+                if (authService.isAuthenticated(online.getUniqueId())) {
+                    alreadyOnline.add(java.util.Map.entry(online.getUniqueId(), AudienceExtensions.name(online)));
+                }
+            }
             backupExecutor.execute(() -> {
                 int freed = presence.cleanLeftovers();
                 if (freed > 0) {
                     logger.warning("single-session: освобождено ников от прошлого запуска этого узла: " + freed
                         + " (если у двух прокси один node-id, задайте разные)");
                 }
+                alreadyOnline.forEach(entry -> presence.adopt(entry.getKey(), entry.getValue()));
             });
             if (OnlinePresence.lifetimeNote() != null) {
                 logger.warning("single-session: " + OnlinePresence.lifetimeNote());

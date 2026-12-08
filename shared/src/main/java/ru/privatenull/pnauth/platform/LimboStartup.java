@@ -40,6 +40,9 @@ final class LimboStartup {
         }
         Map<String, LimboServer> retained = retainedLimbo instanceof LimboServers group
             ? group.entries() : Map.of();
+        // С какими настройками эти серверы запущены: сравниваем, чтобы при /auth reload перезапустить только изменённый.
+        Map<String, LimboFile> retainedSettings = retainedLimbo instanceof LimboServers group
+            ? group.settings() : Map.of();
         Map<String, LimboServer> servers = new LinkedHashMap<>();
         String current = null;
         try {
@@ -49,6 +52,25 @@ final class LimboStartup {
                 LimboFile settings = entry.getValue();
                 boolean main = name.equals(Config.LIMBO.SERVER_NAME);
                 LimboServer created = retained.get(name);
+                LimboFile previous = retainedSettings.get(name);
+                // Тот же сервер уже работает и его настройки не менялись — оставляем как есть (игроков не трогаем).
+                boolean reused = created != null && previous != null && previous.sameAs(settings);
+                if (created != null && !reused) {
+                    // Настройки изменились при reload — перезапускаем только этот Limbo, не весь прокси.
+                    logger.info("Embedded Limbo '" + name + "' settings changed on reload — restarting just this server.");
+                    try {
+                        created.close();
+                    } catch (RuntimeException error) {
+                        logger.warning("Embedded Limbo '" + name + "' did not stop cleanly before restart: " + error.getMessage());
+                    }
+                    if (proxyAdapter != null) {
+                        NetworkServer old = proxyAdapter.server(name);
+                        if (old != null) {
+                            proxyAdapter.removeServer(old);
+                        }
+                    }
+                    created = null;
+                }
                 if (created == null) {
                     created = limboRegistry.create(settings.PROVIDER,
                         new LimboServerContext(dataFolder, settings, background.get(), main ? "" : name));
@@ -61,7 +83,7 @@ final class LimboStartup {
                 if (network != null) {
                     InetSocketAddress address = new InetSocketAddress(created.host(), created.port());
                     NetworkServer existing = network.server(name);
-                    if (existing != null && retained.containsKey(name)) {
+                    if (existing != null && reused) {
                         if (!Objects.equals(existing.getAddress(), address)) {
                             throw new IllegalStateException("Retained limbo route has a different address");
                         }
@@ -84,6 +106,6 @@ final class LimboStartup {
             throw new IllegalStateException("Встроенный Limbo '" + current + "' (" + provider + ") не запустился: "
                 + exception.getMessage(), exception);
         }
-        return new LimboServers(servers);
+        return new LimboServers(servers, wanted);
     }
 }

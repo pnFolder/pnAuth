@@ -16,4 +16,26 @@ class LimboFileTest {
         reloaded.WORLD.SPAWN.Y = 80;
         assertFalse(reloaded.sameAs(active), "a changed spawn needs a restart");
     }
+
+    @Test
+    void noticesTabListBossBarAndDimensionChanges() {
+        LimboFile active = new LimboFile();
+
+        LimboFile tab = new LimboFile();
+        tab.WORLD.TAB_LIST.ENABLED = true;
+        assertFalse(tab.sameAs(active), "a changed tab list needs a restart");
+
+        LimboFile boss = new LimboFile();
+        boss.WORLD.BOSS_BAR.COLOR = "blue";
+        assertFalse(boss.sameAs(active), "a changed boss bar needs a restart");
+
+        LimboFile dimension = new LimboFile();
+        dimension.WORLD.DIMENSION = "overworld";
+        assertFalse(dimension.sameAs(active), "a changed dimension needs a restart");
+    }
+
+    @Test
+    void netherIsTheDefaultDimension() {
+        assertTrue("nether".equals(new LimboFile().WORLD.DIMENSION), "по умолчанию лобби в аду");
+    }
 }

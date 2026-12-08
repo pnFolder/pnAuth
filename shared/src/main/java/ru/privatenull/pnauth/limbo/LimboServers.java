@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.limbo;
 
+import ru.privatenull.pnauth.config.files.LimboFile;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -9,17 +10,32 @@ import java.util.Map;
  */
 public final class LimboServers implements LimboServer {
     private final Map<String, LimboServer> entries;
+    private final Map<String, LimboFile> settings;
 
     public LimboServers(Map<String, LimboServer> entries) {
+        this(entries, Map.of());
+    }
+
+    /**
+     * @param settings настройки, с которыми запущен каждый сервер (имя на прокси → {@link LimboFile});
+     *                 при {@code /auth reload} они сравниваются с новыми, чтобы понять, какой Limbo перезапустить.
+     */
+    public LimboServers(Map<String, LimboServer> entries, Map<String, LimboFile> settings) {
         if (entries.isEmpty()) {
             throw new IllegalArgumentException("Нужен хотя бы один Limbo");
         }
         this.entries = new LinkedHashMap<>(entries);
+        this.settings = new LinkedHashMap<>(settings);
     }
 
     /** Имя на прокси → сервер, в порядке запуска. */
     public Map<String, LimboServer> entries() {
         return java.util.Collections.unmodifiableMap(entries);
+    }
+
+    /** Имя на прокси → настройки, с которыми сервер запущен. */
+    public Map<String, LimboFile> settings() {
+        return java.util.Collections.unmodifiableMap(settings);
     }
 
     private LimboServer first() {

@@ -25,6 +25,7 @@ public class PicoLimboServer implements LimboServer {
 
     private final Path dataDirectory;
     private final Path limboConfigDirectory;
+    private final Path proxyDataFolder;
     private final LimboFile settings;
     private final PicoLimboConfig picoConfig;
     private final ExecutorService providedExecutor;
@@ -42,7 +43,7 @@ public class PicoLimboServer implements LimboServer {
         LimboFile settings,
         PicoLimboConfig picoConfig
     ) {
-        this(dataDirectory, limboConfigDirectory, settings, picoConfig, null);
+        this(dataDirectory, limboConfigDirectory, dataDirectory, settings, picoConfig, null);
     }
 
     public PicoLimboServer(
@@ -52,8 +53,26 @@ public class PicoLimboServer implements LimboServer {
         PicoLimboConfig picoConfig,
         ExecutorService providedExecutor
     ) {
+        this(dataDirectory, limboConfigDirectory, dataDirectory, settings, picoConfig, providedExecutor);
+    }
+
+    /**
+     * @param proxyDataFolder исходная папка плагина ({@code <прокси>/plugins/pnAuth}, без {@code .data/limbo}) —
+     *                        от неё ищутся {@code velocity.toml}/{@code config.yml} прокси и файл схематики.
+     *                        {@code dataDirectory}/{@code limboConfigDirectory} могут быть глубже (например,
+     *                        {@code .data/limbo} или {@code .data/limbo/extra/<имя>} у дополнительных серверов).
+     */
+    public PicoLimboServer(
+        Path dataDirectory,
+        Path limboConfigDirectory,
+        Path proxyDataFolder,
+        LimboFile settings,
+        PicoLimboConfig picoConfig,
+        ExecutorService providedExecutor
+    ) {
         this.dataDirectory = Objects.requireNonNull(dataDirectory, "dataDirectory");
         this.limboConfigDirectory = Objects.requireNonNull(limboConfigDirectory, "limboConfigDirectory");
+        this.proxyDataFolder = Objects.requireNonNull(proxyDataFolder, "proxyDataFolder").toAbsolutePath();
         this.settings = Objects.requireNonNull(settings, "settings");
         this.picoConfig = Objects.requireNonNull(picoConfig, "picoConfig");
         this.providedExecutor = providedExecutor;
@@ -78,13 +97,13 @@ public class PicoLimboServer implements LimboServer {
         if (settings.CUSTOM_TOML) {
             return;
         }
-        // limboConfigDirectory — это <прокси>/plugins/pnAuth/limbo.
-        Path pnAuth = limboConfigDirectory.toAbsolutePath().getParent();
+        // proxyDataFolder — это <прокси>/plugins/pnAuth (не glубже .data/limbo): от неё и схематика, и поиск
+        // velocity.toml/config.yml прокси на два уровня выше.
         LimboForwarding forwarding = settings.forwarding();
         if (forwarding.mode() == LimboForwarding.Mode.AUTO) {
-            forwarding = ForwardingDetector.detect(pnAuth.getParent().getParent());
+            forwarding = ForwardingDetector.detect(proxyDataFolder.getParent().getParent());
         }
-        String warning = PicoLimboWorldWriter.apply(toml, host() + ":" + port(), settings.WORLD, forwarding, pnAuth);
+        String warning = PicoLimboWorldWriter.apply(toml, host() + ":" + port(), settings.WORLD, forwarding, proxyDataFolder);
         if (warning != null) {
             System.getLogger("pnAuth").log(System.Logger.Level.WARNING, warning);
         }

@@ -442,3 +442,20 @@ Mojang, опционально привязка), `PremiumTrial` (режим с�
 - Тесты: `BungeeGuardInstallerTest`, `PaperLobbyOptionsTest`, `AgentPartsTest`; скрипт `check-agent.ps1` обновлён под файл.
 - **Не проверено вживую:** запуск Paper с BungeeGuard 1.4.0 (особенно 1.8.8 и 1.12.2, у плагина `api-version: 1.13`), вставка
   схематики с новым началом координат, чтение `config.yml` агентом на реальных версиях.
+
+### Обновление 23: PicoLimbo — все настройки в limbo.yml, nether по умолчанию, reload без рестарта прокси
+- Измерение лобби по умолчанию теперь `nether` (`LimboFile.World.DIMENSION`) — тёмный фон, без неба и дождя.
+- В `config.yml → limbo.world` добавлены все настройки PicoLimbo, которых раньше не было: `welcome-message`, `action-bar`,
+  `flying-speed`, `tab-list` (enabled/header/footer/player-listed), `boss-bar` (enabled/title/health/color/division),
+  `title` (enabled/title/subtitle/fade-in/stay/fade-out), `world.boundaries` (enabled/min-y/teleport-message).
+  `PicoLimboWorldWriter` пишет их в `pico_limbo.toml` явно, поэтому значение из limbo.yml главнее дефолта бинарника.
+- **Tab-список выключен по умолчанию** (`tab-list.enabled: false`): раньше бинарник включал его сам, т.к. ни один из двух
+  этапов записи toml его не трогал. Валидация цвета boss bar, health 0..1, division 0..4, таймингов title — в `World.check`.
+- Reload без рестарта прокси: `LimboStartup` при `/auth reload` сравнивает настройки запущенного Limbo с новыми
+  (`LimboServers.settings()` + `LimboFile.sameAs`). Не менялись — сервер остаётся работать; изменились — перезапускается
+  **только этот** Limbo (стоп + старт native-процесса, маршрут на прокси переобновляется), прокси не трогаем. Раньше reload
+  всегда удерживал старый объект Limbo со старыми настройками, и правки применялись только полным рестартом прокси.
+- Тесты: `PicoLimboWorldWriterTest` (новые секции + tab off + welcome из конфига), `LimboFileTest` (nether дефолт,
+  sameAs ловит tab/boss-bar/dimension). `:shared:test` зелёный.
+- **Не проверено вживую:** как PicoLimbo-бинарник принимает boss_bar/title/tab_list/boundaries на реальном сервере и
+  применяется ли изменённый мир по `/auth reload` без переподключения игроков (ждёт проверки на сервере пользователя).

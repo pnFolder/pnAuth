@@ -50,6 +50,8 @@ final class PicoLimboWorldWriter {
         root.put("bind", bind);
         root.put("default_game_mode", world.gameMode());
         root.put("reduced_debug_info", world.REDUCED_DEBUG_INFO);
+        root.put("welcome_message", world.WELCOME_MESSAGE == null ? "" : world.WELCOME_MESSAGE);
+        root.put("action_bar", world.ACTION_BAR == null ? "" : world.ACTION_BAR);
 
         Map<String, Object> section = child(root, "world");
         section.put("spawn_position", List.of(world.SPAWN.X, world.SPAWN.Y, world.SPAWN.Z));
@@ -60,12 +62,36 @@ final class PicoLimboWorldWriter {
         experimental.put("view_distance", world.VIEW_DISTANCE);
         experimental.put("schematic_file", schematic);
         experimental.put("lock_time", world.LOCK_TIME);
+        Map<String, Object> boundaries = child(section, "boundaries");
+        boundaries.put("enabled", world.BOUNDARIES.ENABLED);
+        boundaries.put("min_y", world.BOUNDARIES.MIN_Y);
+        boundaries.put("teleport_message", world.BOUNDARIES.TELEPORT_MESSAGE == null ? "" : world.BOUNDARIES.TELEPORT_MESSAGE);
 
         Map<String, Object> fly = child(root, "fly");
         fly.put("allow_flight", empty || world.ALLOW_FLIGHT);
         fly.put("flying", empty);
-        // PicoLimbo не принимает раздел fly без любого из трёх полей.
-        fly.putIfAbsent("flying_speed", 0.05);
+        fly.put("flying_speed", world.FLYING_SPEED);
+
+        Map<String, Object> tabList = child(root, "tab_list");
+        tabList.put("enabled", world.TAB_LIST.ENABLED);
+        tabList.put("header", world.TAB_LIST.HEADER == null ? "" : world.TAB_LIST.HEADER);
+        tabList.put("footer", world.TAB_LIST.FOOTER == null ? "" : world.TAB_LIST.FOOTER);
+        tabList.put("player_listed", world.TAB_LIST.PLAYER_LISTED);
+
+        Map<String, Object> bossBar = child(root, "boss_bar");
+        bossBar.put("enabled", world.BOSS_BAR.ENABLED);
+        bossBar.put("title", world.BOSS_BAR.TITLE == null ? "" : world.BOSS_BAR.TITLE);
+        bossBar.put("health", world.BOSS_BAR.HEALTH);
+        bossBar.put("color", world.BOSS_BAR.color());
+        bossBar.put("division", world.BOSS_BAR.DIVISION);
+
+        Map<String, Object> title = child(root, "title");
+        title.put("enabled", world.TITLE.ENABLED);
+        title.put("title", world.TITLE.TITLE == null ? "" : world.TITLE.TITLE);
+        title.put("subtitle", world.TITLE.SUBTITLE == null ? "" : world.TITLE.SUBTITLE);
+        title.put("fade_in", world.TITLE.FADE_IN);
+        title.put("stay", world.TITLE.STAY);
+        title.put("fade_out", world.TITLE.FADE_OUT);
 
         Map<String, Object> forward = new LinkedHashMap<>();
         forward.put("method", forwarding.mode().name());

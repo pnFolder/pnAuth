@@ -20,7 +20,7 @@ import java.util.Map;
     "pnAuth: встроенный Limbo — лёгкий сервер, где игрок вводит пароль.",
     "Чтобы игроки входили в нём, его server-name должен стоять в config.yml → servers.auth.",
     "Связано: имя сервера должно стоять в config.yml → servers.auth.",
-    "Изменили файл — перезапустите прокси.",
+    "Изменили файл — выполните /auth reload: встроенный Limbo перезапустится сам, прокси перезапускать не нужно.",
 })
 public class LimboFile {
     public static final String OFFICIAL_DOWNLOAD_BASE_URL =
@@ -36,8 +36,8 @@ public class LimboFile {
     })
     public String PROVIDER = "pico";
 
-    @ConfigComment("Запускать Limbo вместе с pnAuth.")
-    public boolean ENABLED = false;
+    @ConfigComment("Запускать Limbo вместе с pnAuth. Включён по умолчанию: без него игрокам нечем входить, пока вы сами не добавите реальный сервер в servers.auth.")
+    public boolean ENABLED = true;
 
     @ConfigComment("Имя сервера на прокси. Добавьте его в config.yml → servers.auth.")
     public String SERVER_NAME = "auth";
@@ -57,14 +57,14 @@ public class LimboFile {
     @ConfigComment("Контрольная сумма скачанного файла: с другой суммой он не запустится.")
     public String DOWNLOAD_SHA256 = OFFICIAL_DOWNLOAD_SHA256;
 
-    @ConfigComment("Мир, в котором игрок ждёт входа. Изменения применяются после перезапуска прокси.")
+    @ConfigComment("Мир, в котором игрок ждёт входа. Изменения применяются после /auth reload (прокси перезапускать не нужно).")
     public World WORLD = new World();
 
     @ConfigComment("Передача данных игрока от прокси. Обычно менять не нужно.")
     public Forwarding FORWARDING = new Forwarding();
 
     @ConfigComment({
-        "true — вы сами ведёте limbo/pico_limbo.toml: секции world и forwarding выше не применяются.",
+        "true — вы сами ведёте .data/limbo/pico_limbo.toml: секции world и forwarding выше не применяются.",
     })
     public boolean CUSTOM_TOML = false;
 
@@ -72,7 +72,7 @@ public class LimboFile {
     public String VERSION = "latest";
 
     @ConfigComment("Только paper: вы принимаете EULA Minecraft (https://aka.ms/MinecraftEULA).")
-    public boolean ACCEPT_EULA = false;
+    public boolean ACCEPT_EULA = true;
 
     @ConfigComment("Только paper: менять ли погоду.")
     public boolean WEATHER = false;
@@ -92,7 +92,14 @@ public class LimboFile {
     @ConfigComment("nanolimbo и paper: лимит памяти в МБ. 0 — 128 для nanolimbo, 1024 для paper.")
     public int MEMORY_MB = 0;
 
-    @ConfigComment("nanolimbo и paper: дополнительные флаги JVM.")
+    @ConfigComment({
+        "nanolimbo и paper: дополнительные флаги JVM.",
+        "Пример:",
+        "jvm-flags:",
+        "  - -XX:+UseSerialGC",
+        "  - -Xss512k",
+        "Пусто: []",
+    })
     public List<String> JVM_FLAGS = List.of();
 
     @ConfigComment({
@@ -223,8 +230,22 @@ public class LimboFile {
     }
 
     public static class World {
-        @ConfigComment("Измерение: overworld, nether или end.")
-        public String DIMENSION = "overworld";
+        @ConfigComment({
+            "Измерение (по умолчанию nether — ад: без неба и дождя, тёмный фон, лобби выглядит аккуратнее):",
+            "overworld — обычный мир.",
+            "nether — ад.",
+            "end — край.",
+        })
+        public String DIMENSION = "nether";
+
+        @ConfigComment({
+            "Только pico: сообщение в чат при входе в лобби. Пусто — молчит.",
+            "Поддерживает цвета вида <red>, <yellow>.",
+        })
+        public String WELCOME_MESSAGE = "";
+
+        @ConfigComment("Только pico: строка над хотбаром (action bar). Пусто — нет.")
+        public String ACTION_BAR = "";
 
         @ConfigComment({
             "Схематика Sponge (.schem версии 2 или 3), путь относительно папки pnAuth, например schematics/auth.schem.",
@@ -246,11 +267,20 @@ public class LimboFile {
         @ConfigComment("Где появляется игрок и куда смотрит.")
         public Spawn SPAWN = new Spawn();
 
-        @ConfigComment("Режим игры: survival, creative, adventure или spectator.")
+        @ConfigComment({
+            "Режим игры:",
+            "survival — выживание.",
+            "creative — творческий.",
+            "adventure — приключение, блоки не ломаются.",
+            "spectator — наблюдатель.",
+        })
         public String GAME_MODE = "adventure";
 
         @ConfigComment("Разрешить полёт двойным пробелом. В пустом мире полёт включён всегда.")
         public boolean ALLOW_FLIGHT = false;
+
+        @ConfigComment("Только pico: скорость полёта, обычная — 0.05.")
+        public double FLYING_SPEED = 0.05;
 
         @ConfigComment("Сократить F3: координаты не видны.")
         public boolean REDUCED_DEBUG_INFO = true;
@@ -258,11 +288,30 @@ public class LimboFile {
         @ConfigComment("Дальность прорисовки в чанках, 1–32. Не меньше размера схематики; чем меньше, тем легче.")
         public int VIEW_DISTANCE = 2;
 
-        @ConfigComment("Время суток: day, noon, night, midnight или тики 0–24000.")
+        @ConfigComment({
+            "Время суток:",
+            "day — день.",
+            "noon — полдень.",
+            "night — ночь.",
+            "midnight — полночь.",
+            "число 0–24000 — точное время в тиках.",
+        })
         public String TIME = "day";
 
         @ConfigComment("Остановить время. Действует на клиентах 1.21.5 и новее.")
         public boolean LOCK_TIME = true;
+
+        @ConfigComment("Только pico: список игроков по Tab. Выключен по умолчанию, чтобы лобби не мигало лишним.")
+        public TabList TAB_LIST = new TabList();
+
+        @ConfigComment("Только pico: полоса босса сверху экрана.")
+        public BossBar BOSS_BAR = new BossBar();
+
+        @ConfigComment("Только pico: заголовок по центру экрана.")
+        public Title TITLE = new Title();
+
+        @ConfigComment("Только pico: нижняя граница мира — чтобы игрок не улетал вниз без конца.")
+        public Boundaries BOUNDARIES = new Boundaries();
 
         public String dimension() {
             return oneOf("world.dimension", DIMENSION, Set.of("overworld", "nether", "end"));
@@ -286,6 +335,21 @@ public class LimboFile {
         }
 
         public void check() {
+            if (SPAWN == null) {
+                SPAWN = new Spawn();
+            }
+            if (TAB_LIST == null) {
+                TAB_LIST = new TabList();
+            }
+            if (BOSS_BAR == null) {
+                BOSS_BAR = new BossBar();
+            }
+            if (TITLE == null) {
+                TITLE = new Title();
+            }
+            if (BOUNDARIES == null) {
+                BOUNDARIES = new Boundaries();
+            }
             dimension();
             gameMode();
             String time = time();
@@ -301,6 +365,11 @@ public class LimboFile {
                 || !Float.isFinite(SPAWN.YAW) || !Float.isFinite(SPAWN.PITCH)) {
                 throw new IllegalArgumentException("world.spawn: координаты должны быть обычными числами");
             }
+            if (!Double.isFinite(FLYING_SPEED) || FLYING_SPEED < 0) {
+                throw new IllegalArgumentException("world.flying-speed: нужно число не меньше 0, а не " + FLYING_SPEED);
+            }
+            BOSS_BAR.check();
+            TITLE.check();
         }
 
         private static String oneOf(String key, String value, Set<String> allowed) {
@@ -330,10 +399,99 @@ public class LimboFile {
         public float PITCH = 0.0f;
     }
 
+    public static class TabList {
+        @ConfigComment("Показывать список игроков по Tab.")
+        public boolean ENABLED = false;
+
+        @ConfigComment("Текст над списком. Пусто — нет.")
+        public String HEADER = "";
+
+        @ConfigComment("Текст под списком. Пусто — нет.")
+        public String FOOTER = "";
+
+        @ConfigComment("Показывать самого игрока в списке.")
+        public boolean PLAYER_LISTED = true;
+    }
+
+    public static class BossBar {
+        @ConfigComment("Показывать полосу босса.")
+        public boolean ENABLED = false;
+
+        @ConfigComment("Текст на полосе.")
+        public String TITLE = "";
+
+        @ConfigComment("Заполненность полосы, от 0.0 до 1.0.")
+        public double HEALTH = 1.0;
+
+        @ConfigComment("Цвет: pink, blue, red, green, yellow, purple, white.")
+        public String COLOR = "pink";
+
+        @ConfigComment("Деления: 0 — сплошная, 1 — 6, 2 — 10, 3 — 12, 4 — 20 насечек.")
+        public int DIVISION = 0;
+
+        void check() {
+            if (!Double.isFinite(HEALTH) || HEALTH < 0 || HEALTH > 1) {
+                throw new IllegalArgumentException("world.boss-bar.health: нужно от 0.0 до 1.0, а не " + HEALTH);
+            }
+            String color = COLOR == null ? "" : COLOR.trim().toLowerCase(Locale.ROOT);
+            if (!Set.of("pink", "blue", "red", "green", "yellow", "purple", "white").contains(color)) {
+                throw new IllegalArgumentException(
+                    "world.boss-bar.color: нужно pink, blue, red, green, yellow, purple или white, а не '" + COLOR + "'");
+            }
+            if (DIVISION < 0 || DIVISION > 4) {
+                throw new IllegalArgumentException("world.boss-bar.division: нужно от 0 до 4, а не " + DIVISION);
+            }
+        }
+
+        public String color() {
+            return COLOR == null ? "pink" : COLOR.trim().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    public static class Title {
+        @ConfigComment("Показывать заголовок по центру.")
+        public boolean ENABLED = false;
+
+        @ConfigComment("Крупная строка.")
+        public String TITLE = "";
+
+        @ConfigComment("Строка помельче под ней.")
+        public String SUBTITLE = "";
+
+        @ConfigComment("Появление, в тиках (20 тиков = 1 секунда).")
+        public int FADE_IN = 10;
+
+        @ConfigComment("Сколько висит, в тиках.")
+        public int STAY = 70;
+
+        @ConfigComment("Исчезновение, в тиках.")
+        public int FADE_OUT = 20;
+
+        void check() {
+            if (FADE_IN < 0 || STAY < 0 || FADE_OUT < 0) {
+                throw new IllegalArgumentException("world.title: fade-in, stay и fade-out не могут быть меньше 0");
+            }
+        }
+    }
+
+    public static class Boundaries {
+        @ConfigComment("Держать игрока выше нижней границы.")
+        public boolean ENABLED = true;
+
+        @ConfigComment("Нижняя граница по высоте.")
+        public int MIN_Y = -64;
+
+        @ConfigComment("Сообщение при попытке упасть ниже. Пусто — молча телепортирует назад.")
+        public String TELEPORT_MESSAGE = "";
+    }
+
     public static class Forwarding {
         @ConfigComment({
             "AUTO — взять из velocity.toml или config.yml BungeeCord (секрет Velocity читается сам).",
-            "Вручную: NONE, LEGACY, BUNGEE_GUARD или MODERN.",
+            "NONE — ничего не передавать.",
+            "LEGACY — старый способ BungeeCord.",
+            "BUNGEE_GUARD — BungeeCord с токенами из tokens.",
+            "MODERN — способ Velocity с секретом из secret.",
         })
         public String MODE = "AUTO";
 
@@ -341,7 +499,14 @@ public class LimboFile {
         @ConfigSecret
         public String SECRET = "";
 
-        @ConfigComment("Токены BungeeGuard для BUNGEE_GUARD.")
+        @ConfigComment({
+            "Токены BungeeGuard для BUNGEE_GUARD.",
+            "Пример:",
+            "tokens:",
+            "  - 'первый-токен'",
+            "  - 'второй-токен'",
+            "Пусто: []",
+        })
         @ConfigSecret
         public List<String> TOKENS = List.of();
     }
