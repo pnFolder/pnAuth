@@ -398,7 +398,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         }
         String said = text == null ? "" : text.trim();
         boolean menu = said.equals(buttons.home) || said.equals(buttons.accounts) || said.equals(buttons.help)
-            || said.equals("/menu") || said.equals("/help") || said.equals("/start");
+            || said.equals("/menu") || said.equals("/help") || said.equals("/start") || BotRules.menuWord(id, said);
         Awaiting expected = awaiting.remove(chat);
         if (expected != null && !menu && !said.startsWith("/") && expected.expiresAt().isAfter(Instant.now())) {
             switch (expected.input()) {
@@ -432,7 +432,7 @@ public abstract class ChatBot implements GameLink, VerificationProvider, AutoClo
         String[] parts = text == null ? new String[0] : text.trim().split("\\s+");
         String code = parts.length == 0 ? "" : parts[parts.length - 1];
         if (parts.length <= 2 && CODE.matcher(code).matches()) {
-            useCode(chat, account, code);
+            BotRules.gate(this, chat, () -> useCode(chat, account, code));
         } else {
             showAccounts(chat, null);
         }

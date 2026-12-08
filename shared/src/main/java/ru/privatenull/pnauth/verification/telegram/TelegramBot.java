@@ -7,6 +7,7 @@ import ru.privatenull.pnauth.api.AddonStorage;
 import ru.privatenull.pnauth.api.AuthApi;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.verification.bot.Banners;
+import ru.privatenull.pnauth.verification.bot.ChannelGate;
 import ru.privatenull.pnauth.verification.bot.ChatBot;
 import ru.privatenull.pnauth.verification.bot.GamePlayers;
 import ru.privatenull.pnauth.verification.bot.Markup;
@@ -26,7 +27,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletionException;
 
 /** Telegram-бот pnAuth: long polling Bot API, кнопки под сообщениями. Логика привязки и меню — в {@link ChatBot}. */
-public final class TelegramBot extends ChatBot {
+public final class TelegramBot extends ChatBot implements ChannelGate {
     public static final String ID = "telegram";
     /** Обратный индекс: владелец — чат Telegram, ключ — UUID игрока, значение — ник. */
     public static final String CHATS_NAMESPACE = "pnauth-tg-chat";
@@ -61,6 +62,19 @@ public final class TelegramBot extends ChatBot {
 
     public static boolean usable(TelegramConfig config) {
         return config != null && config.enabled && config.token != null && !config.token.isBlank();
+    }
+
+    /** Статус участника канала: создатель, админ и участник подходят; «ограничен» — если всё ещё в канале. */
+    @Override
+    public CompletableFuture<Boolean> subscribed(String chat, String channel) {
+        ObjectNode body = telegram.body();
+        body.put("chat_id", channel);
+        body.put("user_id", Long.parseLong(chat));
+        return telegram.call("getChatMember", body).thenApply(member -> switch (member.path("status").asText()) {
+            case "creator", "administrator", "member" -> true;
+            case "restricted" -> member.path("is_member").asBoolean();
+            default -> false;
+        });
     }
 
     @Override

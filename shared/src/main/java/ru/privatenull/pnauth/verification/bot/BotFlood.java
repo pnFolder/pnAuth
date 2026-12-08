@@ -2,7 +2,6 @@ package ru.privatenull.pnauth.verification.bot;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import ru.privatenull.pnauth.config.Config;
 import ru.privatenull.pnauth.config.files.MessengersFile;
 import ru.privatenull.pnauth.event.BotInputEvent;
 
@@ -24,7 +23,7 @@ final class BotFlood {
 
     /** Обрабатывать ли: не слишком ли часто и не забрал ли это себе аддон. */
     boolean accepts(ChatBot bot, BotInputEvent.Kind kind, String chat, String content) {
-        Verdict verdict = check(chat, Config.MESSENGERS.FLOOD, System.currentTimeMillis());
+        Verdict verdict = check(chat, BotRules.flood(bot.id()), System.currentTimeMillis());
         if (verdict == Verdict.WARN) {
             bot.reply(chat, bot.texts.tooOften.joined(), Map.of()).exceptionally(bot::failed);
         }

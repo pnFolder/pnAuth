@@ -84,6 +84,16 @@ public class MessengersFile {
         public Duration CACHE = Duration.ofHours(6);
     }
 
+    /** Настройки бота по id ({@code telegram}, {@code vk}, {@code discord}); {@code null} — такого нет. */
+    public Bot bot(String id) {
+        return id == null ? null : switch (id) {
+            case "telegram" -> TELEGRAM;
+            case "vk" -> VK;
+            case "discord" -> DISCORD;
+            default -> null;
+        };
+    }
+
     public static class Flood {
         @ConfigComment("Включить ограничение.")
         public boolean ENABLED = true;
@@ -290,3 +300,25 @@ public class MessengersFile {
         }
     }
 }
+        @ConfigComment({
+            "Свои слова, которые открывают меню бота (кроме /start, /menu, /help), без учёта регистра.",
+            "Пример:",
+            "menu-words:",
+            "  - привязать",
+            "  - !привязка",
+            "Пусто: []",
+        })
+        public List<String> MENU_WORDS = List.of();
+
+        @ConfigComment("Свой антиспам этого бота: сколько сообщений и нажатий за окно. 0 — общий flood выше.")
+        public int FLOOD_ACTIONS = 0;
+
+        @ConfigComment("Длина окна своего антиспама. 0s — общий flood.")
+        public Duration FLOOD_WINDOW = Duration.ZERO;
+
+        @ConfigComment({
+            "Только Telegram: привязать аккаунт можно, только подписавшись на канал (@имя или id). Пусто — не нужно.",
+            "Бот должен быть администратором этого канала. Не вышло проверить — привязку пускает и пишет в лог.",
+        })
+        public String REQUIRE_CHANNEL = "";
+
