@@ -72,6 +72,8 @@ public final class UserAuthenticatedEvent extends UserAuthEvent {
         /** Authenticated via an active persisted session from the same IP. */
         SESSION,
         /** Authenticated forcibly by an administrator ({@code /auth forcelogin}). */
-        ADMIN
+        ADMIN,
+        /** Let in without a password by an addon through {@link SessionDecisionEvent#bypass()}. */
+        BYPASS
     }
 }

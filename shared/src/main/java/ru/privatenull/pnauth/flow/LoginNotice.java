@@ -50,7 +50,7 @@ public final class LoginNotice implements AutoCloseable {
     static boolean reported(UserAuthenticatedEvent.Cause cause) {
         return switch (cause) {
             case PASSWORD, TOTP, PREMIUM, SESSION -> true;
-            case REGISTER, ADMIN -> false;
+            case REGISTER, ADMIN, BYPASS -> false;
         };
     }
 

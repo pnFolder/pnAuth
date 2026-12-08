@@ -12,6 +12,7 @@ import ru.privatenull.pnauth.security.password.PasswordPolicy;
 import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.api.AuthStatus;
 import ru.privatenull.pnauth.api.AuthUser;
+import ru.privatenull.pnauth.event.SessionDecisionEvent;
 import ru.privatenull.pnauth.event.UserAuthenticatedEvent;
 import ru.privatenull.pnauth.event.UserJoinedEvent;
 import ru.privatenull.pnauth.event.UserLoggedOutEvent;
@@ -93,8 +94,15 @@ public class SessionService {
             boolean trusted = record != null && record.premium() && state.files.methods.PREMIUM.ENABLED
                 && state.premiumVerifiable;
             boolean byIp = !trusted && record != null && canRestoreByIp(record, ip);
+            // Аддон (права, список доверенных) может запретить сессию или впустить без пароля.
+            SessionDecisionEvent decision = new SessionDecisionEvent(uniqueId, username, ip, byIp);
+            if (record != null) {
+                state.events.callEvent(decision);
+            }
+            byIp = byIp && decision.sessionAllowed();
+            boolean bypass = record != null && decision.bypassRequested();
             // Настройки клиент присылает позже входа: сначала обычный вход, пароль снимет проверка клиента.
-            boolean frozen = record != null && (trusted || byIp) && state.protection.frozen(record.uniqueId());
+            boolean frozen = record != null && (trusted || byIp || bypass) && state.protection.frozen(record.uniqueId());
             boolean trustedPremium = trusted && !frozen;
             if (trusted) {
                 PremiumTrial.clear(state.repository, record.username());
@@ -103,14 +111,15 @@ public class SessionService {
                 }
             }
             boolean sameIp = byIp && !frozen;
-            boolean checkClient = sameIp && state.files.methods.SESSION.CLIENT.active();
-            boolean restored = trustedPremium || (sameIp && !checkClient);
+            boolean bypassed = bypass && !frozen;
+            boolean checkClient = sameIp && !bypassed && state.files.methods.SESSION.CLIENT.active();
+            boolean restored = trustedPremium || (sameIp && !checkClient) || bypassed;
             AuthStatus status;
             if (record == null) {
                 status = AuthStatus.UNREGISTERED;
             } else if (!restored) {
                 status = AuthStatus.UNAUTHENTICATED;
-            } else if (state.files.methods.TOTP.ENABLED && record.totpSecret() != null && !record.totpSecret().isBlank()) {
+            } else if (!bypassed && state.files.methods.TOTP.ENABLED && record.totpSecret() != null && !record.totpSecret().isBlank()) {
                 status = AuthStatus.TOTP_PENDING;
             } else {
                 status = AuthStatus.AUTHENTICATED;
@@ -120,7 +129,7 @@ public class SessionService {
             }
             UserAuthenticatedEvent.Cause cause = trustedPremium
                     ? UserAuthenticatedEvent.Cause.PREMIUM
-                    : UserAuthenticatedEvent.Cause.SESSION;
+                    : bypassed ? UserAuthenticatedEvent.Cause.BYPASS : UserAuthenticatedEvent.Cause.SESSION;
             if (install(uniqueId, generation, new Session(generation, record, status, ip), username, cause)) {
                 if (checkClient) {
                     awaitClient(uniqueId, generation, state.clock.millis()

@@ -20,6 +20,7 @@ public final class AuditTexts {
         METHOD_SESSION = Message.of("previous session");
         METHOD_REGISTER = Message.of("registration");
         METHOD_ADMIN = Message.of("by an admin");
+        METHOD_BYPASS = Message.of("trusted addon");
         SESSION_USAGE = Message.of("  <color:#FFB347>✦</color>  <color:#FFFFFF>/pnauth sessionreset <player></color>");
         SESSION_DONE = Message.of("  <color:#9EFC65>✔</color>  <color:#A7F3D0>{player}</color><color:#FFFFFF> must enter the "
             + "password on the next join; if online, they are logged out now.</color>");
@@ -48,6 +49,7 @@ public final class AuditTexts {
     public Message METHOD_SESSION = Message.of("прошлая сессия");
     public Message METHOD_REGISTER = Message.of("регистрация");
     public Message METHOD_ADMIN = Message.of("админом");
+    public Message METHOD_BYPASS = Message.of("доверенный аддон");
     public Message SESSION_USAGE = Message.of("  <color:#FFB347>✦</color>  <color:#FFFFFF>/pnauth sessionreset <игрок></color>");
     public Message SESSION_DONE = Message.of("  <color:#9EFC65>✔</color>  <color:#A7F3D0>{player}</color><color:#FFFFFF> при следующем "
         + "входе введёт пароль; если игрок в сети, его выводит из аккаунта сейчас.</color>");
@@ -69,6 +71,7 @@ public final class AuditTexts {
             case "SESSION" -> METHOD_SESSION.text();
             case "REGISTER" -> METHOD_REGISTER.text();
             case "ADMIN" -> METHOD_ADMIN.text();
+            case "BYPASS" -> METHOD_BYPASS.text();
             default -> METHOD_PASSWORD.text();
         };
     }

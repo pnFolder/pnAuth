@@ -486,6 +486,81 @@ class AuthServiceTest {
         assertEquals(AuthStatus.AUTHENTICATED, sessionService.status(uniqueId));
     }
 
+    /** Служба с включёнными сессиями и аддоном, который отвечает на SessionDecisionEvent. */
+    private AuthService serviceWithAddon(java.util.function.Consumer<ru.privatenull.pnauth.event.SessionDecisionEvent> addon) {
+        var events = authEvents();
+        events.subscribe(ru.privatenull.pnauth.event.SessionDecisionEvent.class, addon);
+        return new AuthService(
+            repository,
+            TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000),
+            new TotpService(repository, new byte[32]),
+            restoreSessionSettings(),
+            Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC),
+            events,
+            new DefaultAuthExtensionRegistry()
+        );
+    }
+
+    @Test
+    void addonCanDenyTheIpSession() {
+        AuthService denying = serviceWithAddon(event -> event.denySession());
+        UUID uniqueId = UUID.randomUUID();
+        denying.onJoin(uniqueId, "UserA", "1.1.1.1").join();
+        denying.register(uniqueId, "UserA", "pass", "pass").join();
+
+        denying.onJoin(uniqueId, "UserA", "1.1.1.1").join();
+        assertEquals(AuthStatus.UNAUTHENTICATED, denying.status(uniqueId), "сессия запрещена: нужен пароль");
+        denying.close();
+    }
+
+    @Test
+    void addonCanLetAPlayerInWithoutPassword() {
+        AuthService trusting = serviceWithAddon(event -> {
+            if ("Bot".equals(event.username())) {
+                event.bypass();
+            }
+        });
+        UUID bot = UUID.randomUUID();
+        trusting.onJoin(bot, "Bot", "9.9.9.9").join();
+        trusting.register(bot, "Bot", "pass", "pass").join();
+        trusting.onQuit(bot);
+
+        trusting.onJoin(bot, "Bot", "203.0.113.50").join();
+        assertEquals(AuthStatus.AUTHENTICATED, trusting.status(bot), "другой IP, но аддон впустил");
+
+        UUID other = UUID.randomUUID();
+        trusting.onJoin(other, "Other", "9.9.9.9").join();
+        trusting.register(other, "Other", "pass", "pass").join();
+        trusting.onQuit(other);
+        trusting.onJoin(other, "Other", "203.0.113.50").join();
+        assertEquals(AuthStatus.UNAUTHENTICATED, trusting.status(other), "остальным аддон не мешает");
+        trusting.close();
+    }
+
+    @Test
+    void bypassDoesNotOpenAFrozenAccount(@TempDir Path dir) {
+        var events = authEvents();
+        events.subscribe(ru.privatenull.pnauth.event.SessionDecisionEvent.class, event -> event.bypass());
+        // Заморозка лежит в общем хранилище, а у тестовой InMemoryRepository его нет: нужна настоящая база.
+        try (var db = new JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("b.db"), "", "");
+             AuthService trusting = new AuthService(db, TestSecurity.of(4, 32, 3, Duration.ofMinutes(1), 10_000),
+                 new TotpService(db, new byte[32]), restoreSessionSettings(),
+                 Clock.fixed(Instant.ofEpochMilli(1_000), ZoneOffset.UTC), events, new DefaultAuthExtensionRegistry())) {
+            UUID id = UUID.randomUUID();
+            trusting.onJoin(id, "Frozen", "9.9.9.9").join();
+            trusting.register(id, "Frozen", "pass", "pass").join();
+            trusting.onQuit(id);
+
+            trusting.onJoin(id, "Frozen", "203.0.113.50").join();
+            assertEquals(AuthStatus.AUTHENTICATED, trusting.status(id), "без заморозки аддон впускает");
+            trusting.onQuit(id);
+
+            trusting.protection().freeze(id);
+            trusting.onJoin(id, "Frozen", "203.0.113.50").join();
+            assertEquals(AuthStatus.UNAUTHENTICATED, trusting.status(id), "замороженный аккаунт аддон не открывает");
+        }
+    }
+
     @Test
     void blocksRegistrationWhenIpLimitExceeded() {
         AuthService limitedService = new AuthService(
