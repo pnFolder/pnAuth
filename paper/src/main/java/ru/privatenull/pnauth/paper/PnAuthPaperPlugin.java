@@ -62,7 +62,7 @@ public class PnAuthPaperPlugin extends JavaPlugin {
         }
         Plugin packetEvents = getServer().getPluginManager().getPlugin("packetevents");
         if (packetEvents == null) {
-            throw new IllegalStateException("PacketEvents is not loaded; enable auto-install or install it manually");
+            throw new IllegalStateException("PacketEvents is not loaded; update or reinstall PacketEvents");
         }
         if (!packetEvents.isEnabled()) {
             throw new IllegalStateException("PacketEvents must be enabled before pnAuth");

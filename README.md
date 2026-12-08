@@ -992,7 +992,7 @@ block:                # что нельзя до входа
 
 ## Limbo
 
-Встроенный PicoLimbo отключён по умолчанию. При включении `limbo.enabled: true` добавьте его `server-name` в `servers.auth`; pnAuth распознает Limbo по совпадению имени автоматически. Поле `type` у маршрутов не требуется. Имена в `servers.backend` должны отличаться от `limbo.server-name`. Бинарный файл загружается только из заданного URL и проверяется SHA-256.
+Встроенный PicoLimbo включён по умолчанию (`limbo.enabled: true`, `server-name: auth`) — ставить `velocity.toml`/`config.yml` BungeeCord руками для входа не нужно, сервер уже есть в `servers.auth` из коробки. Остаётся указать свой настоящий `servers.backend` — куда игрок попадает после входа, его pnAuth угадать не может. Выключить можно `limbo.enabled: false`, тогда `server-name` нужно завести на прокси самим. Поле `type` у маршрутов не требуется. Имена в `servers.backend` должны отличаться от `limbo.server-name`. Бинарный файл загружается только из заданного URL и проверяется SHA-256.
 
 ### Мир и forwarding
 

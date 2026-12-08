@@ -88,7 +88,7 @@ final class ClusterStartup {
                 Config.NETWORK.CLUSTER.nodeId(),
                 authService,
                 clusterTransport,
-                dataFolder.resolve("cluster-outbox"),
+                DataFolder.hidden(dataFolder, "cluster-outbox"),
                 background.get(),
                 logger.with("component", "cluster")
             );

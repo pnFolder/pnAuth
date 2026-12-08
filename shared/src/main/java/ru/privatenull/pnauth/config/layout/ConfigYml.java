@@ -19,27 +19,69 @@ public class ConfigYml {
     @ConfigComment("Версия настроек. Не меняйте.")
     public int CONFIG_VERSION = 1;
 
+    @ConfigComment({
+        "Язык, на котором создаются тексты:",
+        "ru — русский.",
+        "en — английский.",
+    })
     public String LOCALE = "ru";
 
+    @ConfigComment({
+        "Как записаны тексты:",
+        "MINI_MESSAGE — теги вида <red>.",
+        "LEGACY — коды вида &c.",
+        "JSON — компоненты Minecraft.",
+        "PLAIN — без оформления.",
+    })
     public MessageFormat TEXT_FORMAT = MessageFormat.MINI_MESSAGE;
 
+    @ConfigComment({
+        "Где хранятся аккаунты.",
+    })
     public DatabaseFile DATABASE = new DatabaseFile();
 
+    @ConfigComment({
+        "Несколько прокси и Hub.",
+    })
     public NetworkFile NETWORK = new NetworkFile();
 
+    @ConfigComment({
+        "Куда игрок попадает до входа и после.",
+    })
     public ServersFile SERVERS = new ServersFile();
 
+    @ConfigComment({
+        "Встроенный сервер входа (Limbo). Включается строкой enabled.",
+    })
     public LimboFile LIMBO = new LimboFile();
 
+    @ConfigComment({
+        "Как показывать значения в текстах.",
+    })
     public MainFile.Formats FORMATS = new MainFile().FORMATS;
 
+    @ConfigComment({
+        "Команды /auth и /status.",
+    })
     public Commands COMMANDS = new Commands();
 
     public static final class Commands {
+        @ConfigComment("/auth: помощь и админ-команды.")
         public CommandsFile.Command AUTH = new CommandsFile().AUTH;
+        @ConfigComment("/status: вошёл ли игрок, есть ли 2FA и привязки.")
         public CommandsFile.Command STATUS = new CommandsFile().STATUS;
     }
 
+    @ConfigComment({
+        "Ярлыки: слева своя команда, справа команда, которую она выполнит; аргументы передаются дальше.",
+        "Пример:",
+        "shortcuts:",
+        "  vk: link vk",
+        "  survival: server survival",
+        "Здесь /vk привяжет VK, а /survival отправит на сервер survival.",
+        "Чужая команда (как survival) работает только после входа, от имени игрока и с его правами.",
+        "Ярлык с именем занятой команды пропускается. Пусто: {}",
+    })
     public Map<String, String> SHORTCUTS = new CommandsFile().SHORTCUTS;
 
     public Messages MESSAGES = new Messages();

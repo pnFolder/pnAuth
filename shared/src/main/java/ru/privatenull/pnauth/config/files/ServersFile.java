@@ -31,8 +31,13 @@ public class ServersFile {
     public List<Target> BACKEND = List.of(new Target("hub", 200));
 
     @ConfigComment({
-        "Как выбрать сервер из списка: LEAST_PLAYERS, LOWEST_LOAD_PERCENT, FIRST_AVAILABLE, ROUND_ROBIN, RANDOM или FILLING.",
-        "online учитывают FILLING и LOWEST_LOAD_PERCENT.",
+        "Как выбрать сервер из списка. Типы:",
+        "LEAST_PLAYERS — где меньше всего игроков.",
+        "LOWEST_LOAD_PERCENT — где меньше занято в процентах от online.",
+        "FIRST_AVAILABLE — первый по списку, который есть на прокси (online не учитывает).",
+        "ROUND_ROBIN — по очереди.",
+        "RANDOM — случайный.",
+        "FILLING — заполняет первый до online, потом следующий; заполнены все — последний.",
     })
     public String BALANCER = "LEAST_PLAYERS";
 

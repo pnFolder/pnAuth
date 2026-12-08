@@ -124,7 +124,14 @@ public class SecurityFile {
         @ConfigComment("Сколько букв нужно минимум. 0 — не требовать.")
         public int MIN_LETTERS = 0;
 
-        @ConfigComment("Слова, которых не должно быть в пароле, например название сервера. Короче 3 букв не учитываются.")
+        @ConfigComment({
+            "Слова, которых не должно быть в пароле, например название сервера. Короче 3 букв не учитываются.",
+            "Пример:",
+            "forbidden-words:",
+            "  - myserver",
+            "  - minecraft",
+            "Пусто: []",
+        })
         public List<String> FORBIDDEN_WORDS = List.of();
 
         @ConfigComment({
@@ -242,7 +249,14 @@ public class SecurityFile {
         @ConfigComment("Считать в max-registered только аккаунты, заходившие за столько дней. 0 — все.")
         public int RECENT_DAYS = 0;
 
-        @ConfigComment("IP и подсети (10.0.0.0/8) без этих лимитов.")
+        @ConfigComment({
+            "IP и подсети (10.0.0.0/8) без этих лимитов.",
+            "Пример:",
+            "ignore-ips:",
+            "  - 127.0.0.1",
+            "  - 10.0.0.0/8",
+            "Пусто: []",
+        })
         public List<String> IGNORE_IPS = List.of("127.0.0.1");
 
         @ConfigComment("При отказе показать игроку его ники с этого IP, чтобы он вошёл в свой аккаунт.")
@@ -308,13 +322,13 @@ public class SecurityFile {
 
         @ConfigComment("Чем больше, тем медленнее перебор и вход.")
         public int BCRYPT_COST = 12;
+
         @ConfigComment({
             "BCRYPT: подобрать стоимость под это железо. За сколько миллисекунд должен считаться один хеш, 50–5000.",
             "0 — не подбирать, брать bcrypt-cost. Замер идёт при запуске и пишется в лог; выбранная стоимость",
             "лежит между 10 и 20, а у старых хешей другой стоимости пароль пересчитается при следующем входе.",
         })
         public int BCRYPT_TARGET_MS = 0;
-
 
         @ConfigComment("Настройки ARGON2.")
         public Argon2 ARGON2 = new Argon2();

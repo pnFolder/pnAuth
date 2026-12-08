@@ -213,12 +213,13 @@ public final class AuthMessages {
         Object value = resolve(key);
         if (value instanceof List<?> list) {
             List<String> rendered = new ArrayList<>(list.size());
-            for (Object item : list) {
-                if (String.valueOf(item).startsWith("[ghast]")
-                    || !(ActionTextForm.parse(String.valueOf(item)) instanceof MessageAction)) {
+            for (Object raw : list) {
+                String item = HelpLine.expand(String.valueOf(raw));
+                if (item.startsWith("[ghast]")
+                    || !(ActionTextForm.parse(item) instanceof MessageAction)) {
                     continue;
                 }
-                rendered.add(renderer.render(untagged(String.valueOf(item))));
+                rendered.add(renderer.render(untagged(item)));
             }
             return List.copyOf(rendered);
         }

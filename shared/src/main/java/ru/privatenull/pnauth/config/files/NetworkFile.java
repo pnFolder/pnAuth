@@ -48,8 +48,13 @@ public class NetworkFile {
         public Duration TIMEOUT = Duration.ofSeconds(10);
 
         @ConfigComment({
-            "Свои заголовки для HTTP-прокси. Логин и пароль сюда не нужны — пишите их в address.",
-            "Пример: Proxy-Authorization: 'Bearer токен'.",
+            "Свои заголовки для HTTP-прокси: слева имя заголовка, справа значение.",
+            "Логин и пароль сюда не нужны — пишите их в address.",
+            "Пример:",
+            "headers:",
+            "  Proxy-Authorization: 'Bearer ваш-токен'",
+            "  X-Client-Id: 'pnauth'",
+            "Пусто: {}",
         })
         public Map<String, String> HEADERS = new LinkedHashMap<>();
     }

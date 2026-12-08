@@ -256,6 +256,9 @@ class AuthMessagesTest {
                     ? messages.lines(key)
                     : List.of(messages.text(key, placeholders));
                 for (String rendered : lines) {
+                    if ("help".equals(key) && rendered.isEmpty()) {
+                        continue; // пустая строка-отступ перед заголовком
+                    }
                     Component component = MessageComponents.deserialize(rendered, MessageFormat.MINI_MESSAGE);
                     String plain = MessageComponents.serializePlain(component);
                     assertFalse(plain.isBlank(), locale + ":" + key + " rendered blank");

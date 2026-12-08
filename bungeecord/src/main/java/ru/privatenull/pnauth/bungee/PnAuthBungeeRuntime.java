@@ -143,7 +143,7 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
             }
             dependencyReady = PacketEvents.getAPI() != null && PacketEvents.getAPI().isLoaded();
             if (!dependencyReady) {
-                throw new IllegalStateException("PacketEvents is not loaded; enable auto-install or install it manually");
+                throw new IllegalStateException("PacketEvents is not loaded; update or reinstall PacketEvents");
             }
             return true;
         } catch (Exception exception) {

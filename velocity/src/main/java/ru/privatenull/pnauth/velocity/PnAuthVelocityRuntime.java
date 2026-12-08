@@ -171,7 +171,7 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
                 return;
             }
             if (PacketEvents.getAPI() == null || !PacketEvents.getAPI().isLoaded()) {
-                throw new IllegalStateException("PacketEvents is not loaded; enable auto-install or install it manually");
+                throw new IllegalStateException("PacketEvents is not loaded; update or reinstall PacketEvents");
             }
 
             AuthConfig config = acceptedConfig != null ? acceptedConfig : configuration.load();

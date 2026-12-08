@@ -138,13 +138,28 @@ public class CommandsFile {
     }
 
     public static class Command {
+        @ConfigComment("false — команды нет на сервере.")
         public boolean ENABLED = true;
 
+        @ConfigComment({
+            "Другие имена команды, без слеша.",
+            "Пример:",
+            "aliases:",
+            "  - signin",
+            "  - enter",
+            "Пусто: []",
+        })
         public List<String> ALIASES = List.of();
 
+        @ConfigComment("Пауза между вызовами одним игроком. 0s — без паузы.")
         public Duration COOLDOWN = Duration.ZERO;
 
-        @ConfigComment("Кто может: TRUE — все, FALSE — никто, PERMISSION — только с правом pnauth.command.<имя команды>.")
+        @ConfigComment({
+            "Кто может вызвать команду:",
+            "TRUE — все.",
+            "FALSE — никто.",
+            "PERMISSION — только с правом pnauth.command.<имя команды>.",
+        })
         public Access ACCESS = Access.TRUE;
 
         public Command() {

@@ -120,7 +120,7 @@ class AuthConfigTest extends ConfigTestSupport {
             assertFalse(files.anyMatch(path -> path.getFileName().toString().endsWith(".tmp")));
         }
 
-        Files.writeString(configFile, "# моя заметка\nlocale: en\ntext-format: PLAIN\n");
+        Files.writeString(configFile, "## моя заметка\nlocale: en\ntext-format: PLAIN\n");
         AuthConfig updated = manager.load();
 
         assertEquals("en", updated.locale());

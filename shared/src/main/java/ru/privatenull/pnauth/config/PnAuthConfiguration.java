@@ -241,7 +241,7 @@ public class PnAuthConfiguration {
         ConfigOptions options = ConfigOptions.builder()
             .naming(ConfigNamingStrategy.KEBAB_CASE)
             .missingValues(MissingValuePolicy.ADD)
-            .comments(CommentPolicy.ADD_MISSING)
+            .comments(CommentPolicy.UPDATE)
             .build();
         part.document = scope.yaml(part.path, part.type, part.defaults, options, value -> {
             try {

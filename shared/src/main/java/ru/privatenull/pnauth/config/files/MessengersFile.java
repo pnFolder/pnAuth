@@ -50,7 +50,7 @@ public class MessengersFile {
     public MiniApp TELEGRAM_MINI_APP = new MiniApp();
 
     @ConfigComment({
-        "Картинки над сообщениями Telegram-бота. Свои — в папке banners/ (png или jpg 1280×640 с тем же именем):",
+        "Картинки над сообщениями Telegram-бота. Свои — в папке .data/banners/ (png или jpg 1280×640 с тем же именем):",
         "welcome, link, linked, account, login, denied, password, warning, admin. Замена применяется сразу.",
     })
     public Banners BANNERS = new Banners();
@@ -138,7 +138,14 @@ public class MessengersFile {
         @ConfigComment("Показывать картинки.")
         public boolean ENABLED = true;
 
-        @ConfigComment("Какие картинки не показывать, например [admin, password].")
+        @ConfigComment({
+            "Какие картинки не показывать.",
+            "Пример:",
+            "off:",
+            "  - admin",
+            "  - password",
+            "Пусто: []",
+        })
         public List<String> OFF = List.of();
     }
 
@@ -152,13 +159,30 @@ public class MessengersFile {
         @ConfigComment({
             "Серверы, куда пускают только с привязкой. Не пишите сюда серверы из config.yml → servers,",
             "только те, куда игроков отправляют другие плагины.",
+            "Пример:",
+            "required-on-servers:",
+            "  - trade",
+            "  - donate",
+            "Пусто: []",
         })
         public List<String> REQUIRED_ON_SERVERS = List.of();
 
-        @ConfigComment("Какие привязки пускают туда: [telegram, vk, discord]. Пусто — любая.")
+        @ConfigComment({
+            "Какие привязки пускают туда: telegram, vk, discord. Пусто — любая.",
+            "Пример:",
+            "required-methods:",
+            "  - telegram",
+            "  - vk",
+            "Пусто: []",
+        })
         public List<String> REQUIRED_METHODS = List.of();
 
-        @ConfigComment("Кто пускается туда без привязки: PERMISSION — только с правом pnauth.bypass.require-link, FALSE — никто, TRUE — все.")
+        @ConfigComment({
+            "Кто пускается туда без привязки:",
+            "TRUE — все.",
+            "FALSE — никто.",
+            "PERMISSION — только с правом pnauth.bypass.require-link.",
+        })
         public Access BYPASS_ACCESS = Access.PERMISSION;
 
         @ConfigComment({
@@ -167,7 +191,12 @@ public class MessengersFile {
         })
         public Unlink UNLINK = new Unlink();
 
-        @ConfigComment("Кто может отвязать в игре: TRUE — все, FALSE — никто, PERMISSION — с правом pnauth.unlink.<telegram|vk|discord>.")
+        @ConfigComment({
+            "Кто может отвязать в игре:",
+            "TRUE — все.",
+            "FALSE — никто.",
+            "PERMISSION — только с правом pnauth.unlink.<telegram|vk|discord>.",
+        })
         public Access UNLINK_ACCESS = Access.TRUE;
 
         @ConfigComment("Фигура слева от карточек привязки, как при входе (какая — interface.steps.figure). false — без неё.")
@@ -215,13 +244,28 @@ public class MessengersFile {
     }
 
     public static class Unlink {
-        @ConfigComment("Telegram: game, bot, оба или пусто.")
+        @ConfigComment({
+            "Где можно отвязать Telegram:",
+            "game — в игре.",
+            "bot — в боте.",
+            "Можно оба или пусто (нигде).",
+        })
         public List<String> TELEGRAM = List.of("game", "bot");
 
-        @ConfigComment("VK: game, bot, оба или пусто.")
+        @ConfigComment({
+            "Где можно отвязать VK:",
+            "game — в игре.",
+            "bot — в боте.",
+            "Можно оба или пусто (нигде).",
+        })
         public List<String> VK = List.of("game", "bot");
 
-        @ConfigComment("Discord: game, bot, оба или пусто.")
+        @ConfigComment({
+            "Где можно отвязать Discord:",
+            "game — в игре.",
+            "bot — в боте.",
+            "Можно оба или пусто (нигде).",
+        })
         public List<String> DISCORD = List.of("game", "bot");
 
         /** Пустой список в настройке — нигде; {@code null} — мессенджер нам не знаком. */
@@ -236,13 +280,34 @@ public class MessengersFile {
     }
 
     public static class Admins {
-        @ConfigComment("ID владельцев.")
+        @ConfigComment({
+            "ID владельцев.",
+            "Пример:",
+            "owners:",
+            "  - '123456789'",
+            "  - '987654321'",
+            "Пусто: []",
+        })
         public List<String> OWNERS = List.of();
 
-        @ConfigComment("ID старших администраторов.")
+        @ConfigComment({
+            "ID старших администраторов.",
+            "Пример:",
+            "super-admins:",
+            "  - '123456789'",
+            "  - '987654321'",
+            "Пусто: []",
+        })
         public List<String> SUPER_ADMINS = List.of();
 
-        @ConfigComment("ID администраторов.")
+        @ConfigComment({
+            "ID администраторов.",
+            "Пример:",
+            "admins:",
+            "  - '123456789'",
+            "  - '987654321'",
+            "Пусто: []",
+        })
         public List<String> ADMINS = List.of();
     }
 

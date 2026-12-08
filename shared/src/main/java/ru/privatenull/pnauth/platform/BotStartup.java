@@ -53,19 +53,19 @@ public final class BotStartup {
         return own != null ? own : defaults;
     }
 
-    /** Картинки сообщений ботов: свои из banners/ или встроенные. */
+    /** Картинки сообщений ботов: свои из .data/banners/ или встроенные. */
     private static Banners banners(Path dataFolder, AuthConfig config,
                                                                           PnLogger logger) {
         MessengersFile.Banners settings = Config.MESSENGERS.BANNERS;
         Banners banners = new Banners(
-            dataFolder.resolve("banners"), settings == null || settings.ENABLED, settings == null ? null : settings.OFF);
+            DataFolder.hidden(dataFolder, "banners"), settings == null || settings.ENABLED, settings == null ? null : settings.OFF);
         try {
             List<String> unknown = banners.prepare();
             if (!unknown.isEmpty()) {
                 logger.warning("messengers/telegram.yml → banners.off: нет таких картинок: " + String.join(", ", unknown));
             }
         } catch (IOException failure) {
-            logger.warning("Не удалось создать папку banners/, берутся встроенные картинки: " + failure.getMessage());
+            logger.warning("Не удалось создать папку .data/banners/, берутся встроенные картинки: " + failure.getMessage());
         }
         return banners;
     }

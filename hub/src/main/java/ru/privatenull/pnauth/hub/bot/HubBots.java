@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.hub.bot;
 
+import ru.privatenull.pnauth.platform.DataFolder;
 import ru.privatenull.pnauth.config.files.LoginMethodsFile;
 import ru.privatenull.pnauth.config.Config;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
@@ -108,7 +109,7 @@ public final class HubBots implements AutoCloseable {
         messages.formats(config.formats());
         auth.installMessages(messages);
         this.coordinator = new AuthClusterCoordinator("hub", auth, transport(server.events()),
-            folder.resolve("cluster-outbox"), executor, logger);
+            DataFolder.hidden(folder, "cluster-outbox"), executor, logger);
         this.commands = new AuthCommandService(auth, messages, AuthPlatformBridge.NONE,
             new AuthMigrationService(repository, auth::migrationWork), config.files(), config.security())
             .commands(Config.COMMANDS);
@@ -175,8 +176,8 @@ public final class HubBots implements AutoCloseable {
             case "alert" -> bots.forEach(bot -> bot.securityAlert(playerId, ip,
                 Integer.parseInt(values.getOrDefault("count", "1"))));
             case "place" -> bots.forEach(bot -> bot.newPlace(playerId, ip));
-            case "admin" -> bots.forEach(bot -> bot.adminAlert(values.getOrDefault("kind", ""), values.getOrDefault("detail", "")));
             case "login" -> bots.forEach(bot -> bot.loggedIn(playerId, ip, values.getOrDefault("method", "PASSWORD")));
+            case "admin" -> bots.forEach(bot -> bot.adminAlert(values.getOrDefault("kind", ""), values.getOrDefault("detail", "")));
             default -> {
             }
         }

@@ -244,7 +244,16 @@ public class MainFile {
         @ConfigComment("Полоса сверху с названием мессенджера и временем.")
         public boolean BOSSBAR = true;
 
-        @ConfigComment("Цвет: PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE.")
+        @ConfigComment({
+            "Цвет полосы:",
+            "PINK — розовый.",
+            "BLUE — синий.",
+            "RED — красный.",
+            "GREEN — зелёный.",
+            "YELLOW — жёлтый.",
+            "PURPLE — фиолетовый.",
+            "WHITE — белый.",
+        })
         public String COLOR = "PURPLE";
 
         @ConfigComment("Деления: PROGRESS, NOTCHED_6, NOTCHED_10, NOTCHED_12, NOTCHED_20.")
@@ -270,7 +279,16 @@ public class MainFile {
         @ConfigComment("Показывать полосу.")
         public boolean ENABLED = true;
 
-        @ConfigComment("Цвет: PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE.")
+        @ConfigComment({
+            "Цвет полосы:",
+            "PINK — розовый.",
+            "BLUE — синий.",
+            "RED — красный.",
+            "GREEN — зелёный.",
+            "YELLOW — жёлтый.",
+            "PURPLE — фиолетовый.",
+            "WHITE — белый.",
+        })
         public String COLOR = "BLUE";
 
         @ConfigComment("Деления: PROGRESS, NOTCHED_6, NOTCHED_10, NOTCHED_12, NOTCHED_20.")
@@ -315,7 +333,16 @@ public class MainFile {
         @ConfigComment("Показывать полосу.")
         public boolean ENABLED = false;
 
-        @ConfigComment("Цвет: PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE.")
+        @ConfigComment({
+            "Цвет полосы:",
+            "PINK — розовый.",
+            "BLUE — синий.",
+            "RED — красный.",
+            "GREEN — зелёный.",
+            "YELLOW — жёлтый.",
+            "PURPLE — фиолетовый.",
+            "WHITE — белый.",
+        })
         public String COLOR = "GREEN";
 
         @ConfigComment("Деления: PROGRESS, NOTCHED_6, NOTCHED_10, NOTCHED_12, NOTCHED_20.")
@@ -347,7 +374,13 @@ public class MainFile {
         @ConfigComment("Даты: в /pnauth info, в списке копий базы, у ботов.")
         public DateFormat DATE = new DateFormat();
 
-        @ConfigComment("Длительности ({duration}): SHORT — 5м 9с, MEDIUM — 5 мин 9 сек, FULL — 5 минут 9 секунд, CLOCK — 05:09.")
+        @ConfigComment({
+            "Как писать длительности ({duration}):",
+            "SHORT — 5м 9с.",
+            "MEDIUM — 5 мин 9 сек.",
+            "FULL — 5 минут 9 секунд.",
+            "CLOCK — 05:09.",
+        })
         public String DURATION = "MEDIUM";
 
         @ConfigComment("Списки ников: «Steve, Alex и Bob».")

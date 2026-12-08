@@ -92,17 +92,24 @@ public class LoginMethodsFile {
 
         @ConfigComment("Включить вход без пароля по IP.")
         public boolean ENABLED = false;
+
         @ConfigComment("Игрок сам включает и выключает вход без пароля: /auth session on|off.")
         public boolean PLAYER_CHOICE = true;
 
         @ConfigComment("Вход без пароля у тех, кто ещё не выбирал сам. false — каждому нужно включить /auth session on.")
         public boolean DEFAULT_ON = true;
 
-
         @ConfigComment("Сколько действует после входа.")
         public Duration LIFETIME = Duration.ofMinutes(60);
 
-        @ConfigComment("IP и подсети, где всегда нужен пароль. 127.0.0.0/8 — прокси без передачи IP, там у всех один адрес.")
+        @ConfigComment({
+            "IP и подсети, где всегда нужен пароль. 127.0.0.0/8 — прокси без передачи IP, там у всех один адрес.",
+            "Пример:",
+            "ignore-ips:",
+            "  - 203.0.113.7",
+            "  - 10.0.0.0/8",
+            "Пусто: []",
+        })
         public List<String> IGNORE_IPS = List.of("127.0.0.0/8");
 
         @ConfigComment({
@@ -270,7 +277,16 @@ public class LoginMethodsFile {
         @ConfigComment("Полоса над хотбаром с оставшимся временем: не уезжает вверх, как чат.")
         public boolean BOSSBAR = true;
 
-        @ConfigComment("Цвет полосы: PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE.")
+        @ConfigComment({
+            "Цвет полосы:",
+            "PINK — розовый.",
+            "BLUE — синий.",
+            "RED — красный.",
+            "GREEN — зелёный.",
+            "YELLOW — жёлтый.",
+            "PURPLE — фиолетовый.",
+            "WHITE — белый.",
+        })
         public String BAR_COLOR = "GREEN";
 
         @ConfigComment("Цвет полосы, когда игрок уже подключает защиту.")
@@ -279,7 +295,13 @@ public class LoginMethodsFile {
         @ConfigComment("Деления: PROGRESS, NOTCHED_6, NOTCHED_10, NOTCHED_12, NOTCHED_20.")
         public String BAR_OVERLAY = "PROGRESS";
 
-        @ConfigComment("Что предлагать: telegram, discord, vk, totp (код из приложения). Только то, что на сервере включено.")
+        @ConfigComment({
+            "Что предлагать (только то, что включено на сервере):",
+            "telegram — привязать Telegram.",
+            "discord — привязать Discord.",
+            "vk — привязать VK.",
+            "totp — код из приложения.",
+        })
         public List<String> METHODS = List.of("telegram", "discord", "vk", "totp");
     }
 
@@ -403,7 +425,14 @@ public class LoginMethodsFile {
         @ConfigComment("Сколько раз можно сменить задание или выйти без ответа, не получив ошибку.")
         public int FREE_REROLLS = 3;
 
-        @ConfigComment("IP, которые не блокируются никогда.")
+        @ConfigComment({
+            "IP, которые не блокируются никогда.",
+            "Пример:",
+            "ignore-ips:",
+            "  - 203.0.113.7",
+            "  - 10.0.0.0/8",
+            "Пусто: []",
+        })
         public List<String> IGNORE_IPS = List.of();
     }
 

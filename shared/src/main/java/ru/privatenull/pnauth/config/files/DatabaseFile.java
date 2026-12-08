@@ -18,7 +18,15 @@ import java.time.Duration;
     "Время: 30s, 5m, 2h, 7d; ещё ms, w (недели), mo (месяцы), y (годы). Можно складывать: 1h30m.",
 })
 public class DatabaseFile {
-    @ConfigComment("SQLITE, H2, MYSQL, MARIADB, POSTGRESQL или JDBC.")
+    @ConfigComment({
+        "Где хранить аккаунты:",
+        "SQLITE — файл в папке pnAuth, настраивать ничего не нужно.",
+        "H2 — тоже файл в папке pnAuth.",
+        "MYSQL — сервер MySQL, настройки в connection.",
+        "MARIADB — сервер MariaDB, настройки в connection.",
+        "POSTGRESQL — сервер PostgreSQL, настройки в connection.",
+        "JDBC — своя база по полному адресу из url.",
+    })
     public String TYPE = "SQLITE";
 
     @ConfigComment("Файл базы для SQLITE и H2, внутри папки pnAuth.")
