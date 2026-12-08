@@ -31,7 +31,12 @@ public final class Downloads {
 
     /** Ничего не качает, если файл уже есть и его сумма совпадает. */
     public static void file(String url, String sha256, Path target) throws IOException {
-        if (Files.isRegularFile(target) && sha256(target).equalsIgnoreCase(sha256)) {
+        file(url, "SHA-256", sha256, target);
+    }
+
+    /** То же с любой суммой JCE: Modrinth, например, отдаёт только SHA-1 и SHA-512. */
+    public static void file(String url, String algorithm, String expected, Path target) throws IOException {
+        if (Files.isRegularFile(target) && digest(target, algorithm).equalsIgnoreCase(expected)) {
             return;
         }
         Files.createDirectories(target.toAbsolutePath().getParent());
@@ -40,7 +45,7 @@ public final class Downloads {
             try (InputStream body = open(url)) {
                 Files.copy(body, temporary, StandardCopyOption.REPLACE_EXISTING);
             }
-            if (!sha256(temporary).equalsIgnoreCase(sha256)) {
+            if (!digest(temporary, algorithm).equalsIgnoreCase(expected)) {
                 throw new IOException("Контрольная сумма не совпала: " + url);
             }
             Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
@@ -76,9 +81,9 @@ public final class Downloads {
         }
     }
 
-    private static String sha256(Path file) throws IOException {
+    private static String digest(Path file, String algorithm) throws IOException {
         try (InputStream input = Files.newInputStream(file)) {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            MessageDigest digest = MessageDigest.getInstance(algorithm);
             byte[] buffer = new byte[65_536];
             for (int read = input.read(buffer); read != -1; read = input.read(buffer)) {
                 digest.update(buffer, 0, read);

@@ -30,6 +30,7 @@ import java.util.Properties;
 /** Обычный Paper с урезанными настройками и плоским миром. Только после принятия EULA владельцем. */
 public final class PaperLimboProvider implements LimboServerProvider {
     private static final String API = "https://fill.papermc.io/v3/projects/paper";
+    private static final System.Logger LOG = System.getLogger("pnAuth");
 
     @Override
     public String id() {
@@ -60,6 +61,7 @@ public final class PaperLimboProvider implements LimboServerProvider {
                     : settings.forwarding();
                 writeFiles(folder, process.version(), host, port, settings.WORLD, forwarding);
                 installLobbyAgent(folder);
+                installWorldEdit(folder, version, process);
                 int memory = process.MEMORY_MB == 0 ? 1024 : process.MEMORY_MB;
                 List<String> flags = new ArrayList<>(List.of("-Xmx" + memory + "M",
                     "-Dcom.mojang.eula.agree=true", "-DPaper.IgnoreJavaVersion=true"));
@@ -126,6 +128,21 @@ public final class PaperLimboProvider implements LimboServerProvider {
                 throw new IOException("В jar pnAuth не зашит embedded/paper-agent.jar — пересоберите проект");
             }
             Files.copy(in, plugins.resolve("pnAuthLobbyAgent.jar"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    /** Без схематики WorldEdit не нужен. Сбой докачки не мешает запуску: лобби просто будет без схематики. */
+    private static void installWorldEdit(Path folder, String version, LimboFile process) {
+        if (!process.AUTO_WORLDEDIT || process.WORLD.schematic().isEmpty()) {
+            return;
+        }
+        try {
+            if (WorldEditInstaller.install(folder.resolve("plugins"), version).isEmpty()) {
+                LOG.log(System.Logger.Level.WARNING, "WorldEdit под Paper " + version
+                    + " на Modrinth не найден: положите его в plugins/ сами");
+            }
+        } catch (IOException failure) {
+            LOG.log(System.Logger.Level.WARNING, "Не удалось докачать WorldEdit: " + failure.getMessage());
         }
     }
 

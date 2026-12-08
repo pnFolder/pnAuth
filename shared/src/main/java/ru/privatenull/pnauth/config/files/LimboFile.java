@@ -74,6 +74,12 @@ public class LimboFile {
     public boolean WEATHER = false;
 
     @ConfigComment({
+        "Только paper: докачать WorldEdit в plugins/ сервера, если задана схематика (world.schematic).",
+        "Берётся с Modrinth под версию Paper, файл проверяется по SHA-512. false — положите WorldEdit сами.",
+    })
+    public boolean AUTO_WORLDEDIT = true;
+
+    @ConfigComment({
         "nanolimbo и paper: откуда взять Java.",
         "automatic — pnAuth сам скачает подходящую (Eclipse Temurin); current — Java прокси; или путь к java.",
     })
