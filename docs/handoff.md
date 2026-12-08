@@ -170,8 +170,27 @@
   осталось, кроме тела `AgentHelper.findSchematicFile` (не прочитан построчно, но по сигнатуре явно просто
   ищет файл схематики в папке по расширению).
 
-### Честно не сделано (после обновления 5, план на реализацию)
-Начата только фаза анализа `agent.jar_`. Реализация (Paper embedded-server с конфигом/командой/GUI/тестами,
-свой аналог Paper-плагина, весь gap-список из `baronessauth-compare.md`) — **не начата**, это
-многосессионный объём кода. Приоритет по решению пользователя: сначала Paper+схематика и свой "агент",
-потом остальной gap-список.
+### Обновление 6: ветки на GitHub, перенос паролей BaronessAuth реализован
+Пользователь разрешил коммитить/пушить по ходу работы. Ветки:
+- `docs/baronessauth-parity-research` (от `refactor/pnauth-structure`) — все docs-файлы разбора;
+- `feature/baronessauth-parity` (от docs-ветки) — код; первый коммит в ней — **перенос паролей BaronessAuth**:
+  - настоящая схема таблиц (`BARONESSAUTH_PROFILES`, `BARONESSAUTH_LOGINS` и т.д.) найдена не по коду, а
+    прямым разбором файла `BaronessAuth.mv.db` (H2) строками — в докачанных файлах пользователя оказалась
+    непустая база с реальными `CREATE TABLE`;
+  - `AuthMigrationService.Source.BARONESSAUTH` — запрос с подзапросами к `BARONESSAUTH_LOGINS` за первым/
+    последним входом и последним IP (адрес хранится как `INTEGER`, собирается в точечную запись);
+  - `BaronessAuthPasswords` — разбор формата `[тег][данные]` по `docs/baronessauth-hash-algorithms.md`:
+    bcrypt (MCF-строка для V1/V2/GENERIC, бинарный BouncyCastle-формат для V3-V5 — пересобирается в MCF
+    через свою реализацию bcrypt-base64, без сторонних библиотек), MD5/SHA256 без соли, SHA256/512 с солью,
+    Argon2, и цепочка `LEGACY_COMPOSITE` — для неё завели новый `HashAlgorithm.LEGACY_CHAIN` и
+    `LegacyChainStep`, проверка в `PasswordHasher.verifyLegacyChain`.
+  - **честное ограничение**: цепочка воспроизводит только примитивы на стандартном JCE (MD5, SHA-1,
+    SHA-2, SHA-3) — шаги MD2/MD4/SHA-0/Tiger/BLAKE2b/Whirlpool/CRC (им нужна либо BouncyCastle, либо своя
+    реализация, которых пока нет в проекте) не воспроизводятся; такой аккаунт переносится без пароля
+    (ник занят, пароль задаёт администратор) — тот же паттерн, что уже применяется к JPremium/LibreLogin.
+  - тест `BaronessAuthImportTest` (bcrypt/SHA256/соль+SHA256/цепочка) и весь набор `:shared:test` — зелёные.
+
+### Честно не сделано дальше
+Paper embedded-server (конфиг/команда/GUI/тесты), свой аналог Paper-агента, весь остальной gap-список из
+`baronessauth-compare.md` — **не начаты**, это многосессионный объём кода. Приоритет по решению
+пользователя: дальше Paper+схематика и свой "агент", потом остальной gap-список.
