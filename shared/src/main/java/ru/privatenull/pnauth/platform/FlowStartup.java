@@ -16,6 +16,7 @@ import ru.privatenull.pnauth.flow.AuthJournal;
 import ru.privatenull.pnauth.flow.LinkRequirements;
 import ru.privatenull.pnauth.flow.LoginHistory;
 import ru.privatenull.pnauth.flow.MultiAccountAlerts;
+import ru.privatenull.pnauth.flow.LoginLog;
 import ru.privatenull.pnauth.flow.LoginNotice;
 import ru.privatenull.pnauth.flow.NewPlaceNotice;
 import ru.privatenull.pnauth.flow.OnlinePresence;
@@ -113,6 +114,7 @@ final class FlowStartup {
         alertBots.forEach(bot -> bot.securityAcknowledge(id -> LoginHistory
             .acknowledge(authService.sharedData(), id, System.currentTimeMillis())));
         boolean botsInHub = Config.NETWORK.CLUSTER.mode() == ClusterMode.HUB;
+        resources.own(new LoginLog(authService.events(), authService.addonStorage(LoginLog.NAMESPACE)));
         resources.own(new LoginNotice(authService.events(),
             () -> Config.MESSENGERS.PROTECTION.LOGIN_NOTICE,
             id -> authService.verification().bindings(id).thenApply(all -> all.stream().anyMatch(binding ->

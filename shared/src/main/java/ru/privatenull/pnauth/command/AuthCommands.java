@@ -56,7 +56,10 @@ public class AuthCommands implements AutoCloseable {
             "config",
             "backup",
             "presence",
-            "release"
+            "release",
+            "history",
+            "sessionreset",
+            "forcelink"
         );
         List<CommandRegistration> registered = new ArrayList<>();
         try {

@@ -25,6 +25,15 @@ permissions:
   pnauth.admin.commands.forcepremium:
     description: Allows /auth forcepremium.
     default: op
+  pnauth.admin.commands.history:
+    description: Allows /auth history.
+    default: op
+  pnauth.admin.commands.sessionreset:
+    description: Allows /auth sessionreset.
+    default: op
+  pnauth.admin.commands.forcelink:
+    description: Allows /auth forcelink.
+    default: op
   pnauth.admin.commands.broadcast:
     description: Allows /auth broadcast.
     default: op

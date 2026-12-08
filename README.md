@@ -114,7 +114,10 @@ pnAuth регистрирует плагин и модуль один раз. П
 | `/auth broadcast <сообщение>` | `pnauth.admin.commands.broadcast` |
 | `/auth migrate <источник> <JDBC URL> [user] [password]` | `pnauth.admin.commands.migrate` |
 | `/pnauth info <игрок>` | `pnauth.admin.commands.info` |
-| `/pnauth ip <IP или игрок>` | `pnauth.admin.commands.ip` |
+| `/pnauth ip <IP или игрок> [страница]` | `pnauth.admin.commands.ip` |
+| `/pnauth history <игрок> [страница]` | `pnauth.admin.commands.history` — последние 50 успешных входов: время, способ, IP |
+| `/pnauth sessionreset <игрок>` | `pnauth.admin.commands.sessionreset` — сбросить сессию: игрок в сети выходит из аккаунта, без сети следующий вход по паролю |
+| `/pnauth forcelink <игрок> <telegram|vk|discord> <id чата> [имя]` | `pnauth.admin.commands.forcelink` — привязать мессенджер без кода (бот должен работать на этом прокси) |
 | `/pnauth backup [list \| restore <файл>]` | `pnauth.admin.commands.backup` |
 | `/pnauth alerts` | `pnauth.admin.commands.alerts` |
 | `/pnauth limbo [restart]` | `pnauth.admin.commands.limbo` |

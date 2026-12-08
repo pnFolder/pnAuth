@@ -18,7 +18,8 @@ final class AdminCommands {
     private static final Set<String> NAMES = Set.of(
         "unregister", "unreg", "changepassword", "changepass", "forcelogin", "forceregister", "forcereg", "forcepremium",
         "premium", "register", "broadcast", "migrate", "info", "ip", "alerts", "figures", "unlink", "unlock", "freeze",
-        "unfreeze", "limbo", "config", "backup", "backups", "scout", "presence", "release");
+        "unfreeze", "limbo", "config", "backup", "backups", "scout", "presence", "release", "history", "sessionreset",
+        "forcelink");
 
     private final CommandSupport support;
     private final AuthApi api;
@@ -26,8 +27,11 @@ final class AdminCommands {
     private final AccountAdminCommands accountCommands;
     private final ServerAdminCommands serverCommands;
     private final PresenceCommand presenceCommand = new PresenceCommand();
+    private final AuditCommands auditCommands;
 
-    AdminCommands(CommandSupport support, AccountAdminCommands accountCommands, ServerAdminCommands serverCommands) {
+    AdminCommands(CommandSupport support, AccountAdminCommands accountCommands, ServerAdminCommands serverCommands,
+                  AuditCommands auditCommands) {
+        this.auditCommands = auditCommands;
         this.support = support;
         this.api = support.api;
         this.messages = support.messages;
@@ -68,7 +72,12 @@ final class AdminCommands {
         }
         return switch (command) {
             case "info" -> args.size() == 1 ? accountCommands.info(args.get(0)) : usage(Config.TEXTS.ADMIN.ADMIN.COMMANDS.INFO);
-            case "ip" -> args.size() == 1 ? accountCommands.ip(args.get(0)) : usage(Config.TEXTS.ADMIN.ADMIN.COMMANDS.IP);
+            case "ip" -> args.size() == 1 || args.size() == 2
+                ? accountCommands.ip(args.get(0), args.size() == 2 ? AuditCommands.page(args.get(1)) : 1)
+                : usage(Config.TEXTS.ADMIN.ADMIN.COMMANDS.IP);
+            case "history" -> auditCommands.history(args);
+            case "sessionreset" -> auditCommands.sessionReset(args);
+            case "forcelink" -> auditCommands.forceLink(args);
             case "unlink" -> accountCommands.adminUnlink(args);
             case "unlock" -> accountCommands.unlock(args);
             case "alerts" -> accountCommands.alerts(request);

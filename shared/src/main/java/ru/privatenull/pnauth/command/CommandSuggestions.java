@@ -10,7 +10,8 @@ import ru.privatenull.pnauth.storage.AuthBackupService;
 final class CommandSuggestions {
     private static final List<String> ADMIN_SUBCOMMANDS = List.of(
         "info", "ip", "alerts", "security", "figures", "unlink", "unlock", "freeze", "unfreeze", "limbo", "config",
-        "backup", "reload", "unregister", "changepassword", "forcelogin", "forceregister", "forcepremium", "broadcast", "migrate", "scout", "presence", "release");
+        "backup", "reload", "unregister", "changepassword", "forcelogin", "forceregister", "forcepremium", "broadcast", "migrate", "scout", "presence", "release",
+        "history", "sessionreset", "forcelink");
 
     private final LinkCommand links;
     private final ServerAdminCommands server;
@@ -37,6 +38,11 @@ final class CommandSuggestions {
                 options.addAll(links.bots().keySet());
             }
             return options.stream().filter(entry -> entry.startsWith(prefix)).toList();
+        }
+        if (("auth".equals(normalized) || "pnauth".equals(normalized)) && arguments.size() == 3
+            && "forcelink".equals(normalize(arguments.get(0)))) {
+            String prefix = normalize(arguments.get(2));
+            return links.bots().keySet().stream().filter(id -> id.startsWith(prefix)).toList();
         }
         if (("auth".equals(normalized) || "pnauth".equals(normalized)) && arguments.size() == 2
             && "figures".equals(normalize(arguments.get(0)))) {

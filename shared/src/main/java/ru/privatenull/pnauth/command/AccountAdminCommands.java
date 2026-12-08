@@ -165,7 +165,7 @@ final class AccountAdminCommands {
     }
 
     /** /pnauth ip <IP | игрок>: все аккаунты, которые регистрировались или входили с этого IP. */
-    CompletionStage<List<String>> ip(String target) {
+    CompletionStage<List<String>> ip(String target, int page) {
         var repo = accounts.directory();
         if (repo == null) {
             return completed(Config.TEXTS.ADMIN.ADMIN.BACKUP.DISABLED.text());
@@ -188,7 +188,8 @@ final class AccountAdminCommands {
             }
             List<String> lines = new ArrayList<>();
             lines.add(Config.TEXTS.ADMIN.ADMIN.IP.HEADER.text(Map.of("ip", ip, "count", Integer.toString(accounts.size()))));
-            for (AuthRecord record : accounts) {
+            int pages = AuditCommands.pages(accounts.size());
+            for (AuthRecord record : AuditCommands.slice(accounts, page)) {
                 boolean registered = ip.equals(record.registeredIp());
                 boolean logged = ip.equals(record.lastIp());
                 Message where = registered && logged ? Config.TEXTS.ADMIN.ADMIN.IP.BOTH
@@ -201,6 +202,7 @@ final class AccountAdminCommands {
                         ? date(record.lastLoginAt())
                         : Config.TEXTS.ADMIN.ADMIN.INFO.NEVER.text())));
             }
+            AuditCommands.footer(lines, Config.TEXTS.ADMIN.ADMIN.AUDIT, Math.min(page, pages), pages, "/pnauth ip " + ip);
             return lines;
         }, accounts.executor()).exceptionally(error -> {
             support.logFailure("ip", error);
