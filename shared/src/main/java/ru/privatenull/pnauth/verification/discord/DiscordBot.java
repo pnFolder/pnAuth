@@ -37,11 +37,18 @@ public final class DiscordBot extends ChatBot {
     public static final String CHATS_NAMESPACE = "pnauth-ds-chat";
     /** Намерение DIRECT_MESSAGES: личные сообщения боту. */
     private static final int INTENTS = 1 << 12;
+    /** Сообщения на сервере и их текст: нужны только для привязки через канал (MESSAGE_CONTENT включается в панели разработчика). */
+    private static final int CHANNEL_INTENTS = (1 << 9) | (1 << 15);
 
     private final ObjectMapper json = new ObjectMapper();
     private final HttpClient client;
     private final String api;
     private final String token;
+    private final String linkChannel;
+    private final List<String> linkRoles;
+    private final boolean deleteCode;
+    private final String helpUrl;
+    private final String noRoleText;
     /** Номер подключения: таймеры и слушатели старого подключения по нему понимают, что пора остановиться. */
     private final AtomicInteger generation = new AtomicInteger();
     private volatile String botId = "";
@@ -66,7 +73,12 @@ public final class DiscordBot extends ChatBot {
             api, chats, players, messages, logger, executor);
         this.api = config.apiUrl.replaceAll("/+$", "");
         this.token = config.token;
-        this.client = HttpSettings.active().client(HttpSettings.DISCORD, executor).build();
+        this.linkChannel = config.linkChannel == null ? "" : config.linkChannel.trim();
+        this.linkRoles = config.linkRoles == null ? List.of() : List.copyOf(config.linkRoles);
+        this.deleteCode = config.deleteCodeMessage;
+        this.helpUrl = config.helpUrl == null ? "" : config.helpUrl.trim();
+        this.noRoleText = config.texts.linkNoRole.joined();
+        this.client =HttpSettings.active().client(HttpSettings.DISCORD, executor).build();
     }
 
     public static boolean usable(DiscordConfig config) {
@@ -119,10 +131,16 @@ public final class DiscordBot extends ChatBot {
             for (List<Button> row : rows.subList(0, Math.min(5, rows.size()))) {
                 ArrayNode line = components.addObject().put("type", 1).putArray("components");
                 for (Button button : row.subList(0, Math.min(5, row.size()))) {
+                    String label = button.text().length() > 80 ? button.text().substring(0, 80) : button.text();
+                    // Кнопка помощи ведёт по ссылке из настроек (стиль 5), если она задана.
+                    if ("h".equals(button.data()) && !helpUrl.isEmpty()) {
+                        line.addObject().put("type", 2).put("style", 5).put("label", label).put("url", helpUrl);
+                        continue;
+                    }
                     line.addObject()
                         .put("type", 2)
                         .put("style", style(button.data()))
-                        .put("label", button.text().length() > 80 ? button.text().substring(0, 80) : button.text())
+                        .put("label", label)
                         .put("custom_id", button.data());
                 }
             }
@@ -250,7 +268,7 @@ public final class DiscordBot extends ChatBot {
             case 10 -> {
                 long interval = frame.path("d").path("heartbeat_interval").asLong(41_250);
                 ObjectNode identify = json.createObjectNode().put("op", 2);
-                ObjectNode data = identify.putObject("d").put("token", token).put("intents", INTENTS);
+                ObjectNode data = identify.putObject("d").put("token", token).put("intents", linkChannel.isBlank() ? INTENTS : INTENTS | CHANNEL_INTENTS);
                 data.putObject("properties").put("os", "java").put("browser", "pnAuth").put("device", "pnAuth");
                 push(webSocket, identify);
                 heartbeat(current, interval);
@@ -275,7 +293,11 @@ public final class DiscordBot extends ChatBot {
                     return;
                 }
                 JsonNode author = data.path("author");
-                if (data.hasNonNull("guild_id") || author.path("bot").asBoolean(false) || author.path("id").asText().equals(botId)) {
+                if (data.hasNonNull("guild_id")) {
+                    linkFromChannel(data);
+                    return;
+                }
+                if (author.path("bot").asBoolean(false) || author.path("id").asText().equals(botId)) {
                     return;
                 }
                 onText(data.path("channel_id").asText(), "@" + author.path("username").asText("discord"),
@@ -297,6 +319,30 @@ public final class DiscordBot extends ChatBot {
             default -> {
             }
         }
+    }
+
+    /**
+     * Код привязки, присланный в канал привязки на сервере: личные сообщения боту для этого не нужны.
+     * Сообщение с кодом удаляется (если разрешено), дальше всё идёт как с личным сообщением: бот открывает личный
+     * канал с игроком и отвечает там.
+     */
+    private void linkFromChannel(JsonNode message) {
+        DiscordChannelLink.Result result = DiscordChannelLink.read(message, linkChannel, linkRoles, botId);
+        if (result.verdict() == DiscordChannelLink.Verdict.IGNORE) {
+            return;
+        }
+        String channel = message.path("channel_id").asText();
+        if (deleteCode) {
+            rest("DELETE", "/channels/" + channel + "/messages/" + message.path("id").asText(), null)
+                .exceptionally(error -> null);
+        }
+        if (result.verdict() == DiscordChannelLink.Verdict.NO_ROLE) {
+            send(channel, "<@" + result.userId() + "> " + noRoleText, List.of()).exceptionally(this::failed);
+            return;
+        }
+        rest("POST", "/users/@me/channels", json.createObjectNode().put("recipient_id", result.userId()))
+            .thenAccept(dm -> onText(dm.path("id").asText(), "@" + result.username(), result.code()))
+            .exceptionally(this::failed);
     }
 
     private final class Listener implements WebSocket.Listener {

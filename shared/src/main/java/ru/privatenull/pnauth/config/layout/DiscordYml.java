@@ -17,7 +17,7 @@ import ru.privatenull.pnauth.verification.discord.DiscordConfig;
     "Связано: common.yml.",
 })
 public class DiscordYml {
-    public MessengersFile.Bot BOT = new MessengersFile().DISCORD;
+    public MessengersFile.Discord BOT = new MessengersFile().DISCORD;
 
     public BotTexts MESSAGES = DiscordConfig.defaultTexts("ru").messages;
 

@@ -35,7 +35,7 @@ public class MessengersFile {
         "Discord: discord.com/developers → Bot → Reset Token. Пригласите бота на свой Discord-сервер:",
         "писать боту в личку могут только те, кто с ним на одном сервере.",
     })
-    public Bot DISCORD = new Bot("https://discord.com/api/v10");
+    public Discord DISCORD = new Discord();
 
     @ConfigComment({
         "Карточка аккаунта с кнопками прямо внутри сообщения Telegram (HTML-виджет). Домен не нужен.",
@@ -280,6 +280,14 @@ public class MessengersFile {
         @ConfigComment("Сколько ждать подтверждения входа в боте.")
         public Duration LOGIN_TIMEOUT = Duration.ofMinutes(2);
 
+        public Duration LOGIN_TIMEOUT = Duration.ofMinutes(2);
+
+        @ConfigComment({
+            "Принимать новые привязки. false — новые привязки закрыты (код не принимается), уже привязанные работают.",
+            "Подтверждение входов и меню от этого не страдают.",
+        })
+        public boolean LINKS_OPEN = true;
+
         @ConfigComment({
             "Администраторы бота: ID пользователей (узнать: /id боту). Снять их из бота нельзя; остальных они выдают сами.",
             "admins — найти игрока и кикнуть; super-admins — ещё пароль, отвязка и выдача admins; owners — ещё super-admins.",
@@ -328,3 +336,32 @@ public class MessengersFile {
         })
         public String REQUIRE_CHANNEL = "";
 
+
+    public static class Discord extends Bot {
+        @ConfigComment({
+            "Привязка через канал сервера, без личных сообщений боту: id канала (режим разработчика → ПКМ по каналу →",
+            "Копировать ID). Игрок пишет в канал код из /link, бот отвечает ему в личку. Пусто — только личные сообщения.",
+            "Нужны права бота на чтение канала и включённый Message Content Intent в панели разработчика.",
+        })
+        public String LINK_CHANNEL = "";
+
+        @ConfigComment({
+            "Привязывать через канал могут только игроки с одной из этих ролей (id ролей). Пусто — любые.",
+            "Пример:",
+            "link-roles:",
+            "  - '123456789012345678'",
+            "Пусто: []",
+        })
+        public List<String> LINK_ROLES = List.of();
+
+        @ConfigComment("Удалять сообщение с кодом в канале привязки. Нужно право «Управлять сообщениями».")
+        public boolean DELETE_CODE_MESSAGE = true;
+
+        @ConfigComment("Ссылка для кнопки «Помощь» в сообщениях бота: открывается в браузере. Пусто — обычная кнопка бота.")
+        public String HELP_URL = "";
+
+        public Discord() {
+            super("https://discord.com/api/v10");
+        }
+    }
+}

@@ -38,6 +38,10 @@ final class BotRules {
      */
     static void gate(ChatBot bot, String chat, Runnable action) {
         MessengersFile.Bot settings = Config.MESSENGERS.bot(bot.id());
+        if (settings != null && !settings.LINKS_OPEN) {
+            bot.reply(chat, bot.texts.linksClosed.joined(), Map.of()).exceptionally(bot::failed);
+            return;
+        }
         String channel = settings == null || settings.REQUIRE_CHANNEL == null ? "" : settings.REQUIRE_CHANNEL.trim();
         if (channel.isEmpty() || !(bot instanceof ChannelGate gate)) {
             action.run();

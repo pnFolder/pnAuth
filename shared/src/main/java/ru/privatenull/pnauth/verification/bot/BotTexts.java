@@ -23,7 +23,9 @@ public class BotTexts {
     public ConfigLines nothingToConfirm = ConfigLines.of("🌙 <b>Подтверждать нечего</b>\n<blockquote>Запрос уже закрыт или устарел.</blockquote>");
     public ConfigLines loginRequest = ConfigLines.of("🔐 <b>Вход в аккаунт {player}</b>\n\n<blockquote>🌐 IP: <code>{ip}</code>\n📍 {place}</blockquote>\nЕсли это не вы, нажмите «Не я» и смените пароль.");
     /** {methods} — способ входа, {place} — город и страна, если известны (иначе строка пропадает). */
-    public ConfigLines subscribeRequired = ConfigLines.of("📣 <b>Сначала подпишитесь</b>\n<blockquote>Канал: {channel}\nПотом пришлите код ещё раз.</blockquote>");
+    public ConfigLines linksClosed = ConfigLines.of("🔒 <b>Новые привязки закрыты</b>\n<blockquote>Сейчас привязать аккаунт нельзя. Попробуйте позже или спросите администратора.</blockquote>");
+    public ConfigLines linkNoRole = ConfigLines.of("⛔ Привязать аккаунт через этот канал могут только игроки с нужной ролью.");
+    public ConfigLines subscribeRequired =ConfigLines.of("📣 <b>Сначала подпишитесь</b>\n<blockquote>Канал: {channel}\nПотом пришлите код ещё раз.</blockquote>");
     public ConfigLines loginDone =ConfigLines.of("🔓 <b>Вход выполнен</b>\n<blockquote>👤 {player}\n🔑 Способ: {methods}\n🌐 IP: <code>{ip}</code>\n📍 {place}</blockquote>\nЕсли это не вы, смените пароль.");
     public String methodPassword = "пароль";
     public String methodTotp = "пароль и код 2FA";
@@ -148,6 +150,8 @@ public class BotTexts {
         t.loginRequest = t.loginRequest.map(markup::convert);
         t.loginDone = t.loginDone.map(markup::convert);
         t.subscribeRequired = t.subscribeRequired.map(markup::convert);
+        t.linksClosed = t.linksClosed.map(markup::convert);
+        t.linkNoRole = t.linkNoRole.map(markup::convert);
         t.loginApproved = t.loginApproved.map(markup::convert);
         t.loginDenied = t.loginDenied.map(markup::convert);
         t.loginExpired = t.loginExpired.map(markup::convert);
@@ -175,6 +179,8 @@ public class BotTexts {
         t.tooMany = ConfigLines.of("📦 <b>No room left</b>\n<blockquote>This {service} already has {max} accounts.\nUnlink one in the menu.</blockquote>");
         t.loginRequest = ConfigLines.of("🔐 <b>Login to {player}</b>\n\n<blockquote>🌐 IP: <code>{ip}</code>\n📍 {place}</blockquote>\nIf it is not you, press “Not me” and change the password.");
         t.loginDone = ConfigLines.of("🔓 <b>Logged in</b>\n<blockquote>👤 {player}\n🔑 Method: {methods}\n🌐 IP: <code>{ip}</code>\n📍 {place}</blockquote>\nIf it is not you, change the password.");
+        t.linksClosed = ConfigLines.of("🔒 <b>New links are closed</b>\n<blockquote>Linking an account is not possible right now. Try later or ask an administrator.</blockquote>");
+        t.linkNoRole = ConfigLines.of("⛔ Only players with the required role can link an account through this channel.");
         t.subscribeRequired = ConfigLines.of("📣 <b>Subscribe first</b>\n<blockquote>Channel: {channel}\nThen send the code again.</blockquote>");
         t.methodPassword = "password";
         t.methodTotp = "password and 2FA code";

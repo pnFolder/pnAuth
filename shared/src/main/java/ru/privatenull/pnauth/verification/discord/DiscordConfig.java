@@ -7,6 +7,7 @@ import ru.privatenull.pnauth.verification.bot.BotTextsFile;
 import ru.privatenull.pnauth.verification.bot.ChatBot;
 import ru.privatenull.pnauth.verification.bot.Markup;
 import java.time.Duration;
+import java.util.List;
 
 /** Настройки бота из {@code messengers/common.yml → discord} вместе с текстами из {@code messengers/discord.yml}. */
 public class DiscordConfig {
@@ -16,6 +17,13 @@ public class DiscordConfig {
     public int maxAccountsPerChat = 10;
     public int linkCodeMinutes = 5;
     public int loginTimeoutSeconds = 120;
+    /** Канал на сервере, куда игрок присылает код; пусто — только личные сообщения. */
+    public String linkChannel = "";
+    /** Роли (id), любой из которых нужна для привязки через канал; пусто — любому. */
+    public List<String> linkRoles = List.of();
+    public boolean deleteCodeMessage = true;
+    /** Куда ведёт кнопка «Помощь»; пусто — обычная кнопка бота. */
+    public String helpUrl = "";
     public BotTexts texts = BotTexts.forLocale("ru", Markup.MARKDOWN);
     public BotButtons buttons = new BotButtons();
 
@@ -38,6 +46,12 @@ public class DiscordConfig {
         config.maxAccountsPerChat = value.MAX_ACCOUNTS;
         config.linkCodeMinutes = minutes(value.CODE_LIFETIME);
         config.loginTimeoutSeconds = seconds(value.LOGIN_TIMEOUT);
+        if (value instanceof MessengersFile.Discord discord) {
+            config.linkChannel = discord.LINK_CHANNEL;
+            config.linkRoles = discord.LINK_ROLES == null ? List.of() : discord.LINK_ROLES;
+            config.deleteCodeMessage = discord.DELETE_CODE_MESSAGE;
+            config.helpUrl = discord.HELP_URL;
+        }
         BotTextsFile file = texts != null ? texts : new BotTextsFile();
         config.texts = file.messages != null ? file.messages : BotTexts.forLocale("ru", Markup.MARKDOWN);
         config.buttons = file.buttons != null ? file.buttons : new BotButtons();
