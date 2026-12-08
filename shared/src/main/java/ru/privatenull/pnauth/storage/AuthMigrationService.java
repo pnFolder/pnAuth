@@ -286,6 +286,30 @@ public class AuthMigrationService implements AutoCloseable {
                 );
             }
         },
+        /**
+         * Профиль без даты регистрации: берётся дата первого входа (если входов не было — момент переноса).
+         * IP хранится как {@code INTEGER} (адрес в виде одного числа, big-endian байты адреса) — переводится
+         * в точечную запись.
+         */
+        BARONESSAUTH(
+            "SELECT p.\"ID\", p.\"UUID\", p.\"NAME\", p.\"PASSWORD\", p.\"PREMIUM\", "
+                + "(SELECT MIN(l.\"date\") FROM \"BARONESSAUTH_LOGINS\" l WHERE l.\"PROFILE_ID\" = p.\"ID\") AS FIRST_LOGIN, "
+                + "(SELECT MAX(l.\"date\") FROM \"BARONESSAUTH_LOGINS\" l WHERE l.\"PROFILE_ID\" = p.\"ID\") AS LAST_LOGIN, "
+                + "(SELECT l.\"ADDRESS\" FROM \"BARONESSAUTH_LOGINS\" l WHERE l.\"PROFILE_ID\" = p.\"ID\" "
+                + "ORDER BY l.\"date\" DESC LIMIT 1) AS LAST_ADDRESS "
+                + "FROM \"BARONESSAUTH_PROFILES\" p") {
+            @Override
+            public AuthRecord read(ResultSet result) throws SQLException {
+                String name = required(result.getString("NAME"), "нет ника");
+                UUID id = UUID.fromString(required(result.getString("UUID"), "нет UUID"));
+                PasswordHash password = BaronessAuthPasswords.read(result.getBytes("PASSWORD"));
+                Object address = result.getObject("LAST_ADDRESS");
+                String ip = address == null ? null : ipv4(((Number) address).intValue());
+                long registeredAt = timestamp(result, "FIRST_LOGIN");
+                long lastLoginAt = timestamp(result, "LAST_LOGIN");
+                return imported(id, name, password, result.getBoolean("PREMIUM"), ip, ip, registeredAt, lastLoginAt);
+            }
+        },
         /** Лицензия не переносится: по этой базе нельзя надёжно понять, что игрок входит по ней. */
         LIBRELOGIN("SELECT * FROM librepremium_data") {
             @Override
@@ -329,6 +353,11 @@ public class AuthMigrationService implements AutoCloseable {
             } catch (SQLException absent) {
                 return null;
             }
+        }
+
+        /** Адрес, собранный в одно число побайтово (big-endian), в точечную запись. */
+        private static String ipv4(int address) {
+            return ((address >>> 24) & 0xFF) + "." + ((address >>> 16) & 0xFF) + "." + ((address >>> 8) & 0xFF) + "." + (address & 0xFF);
         }
 
         private static AuthRecord imported(UUID id, String name, PasswordHash password, boolean premium,

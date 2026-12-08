@@ -6,6 +6,8 @@ import de.mkammerer.argon2.Argon2Factory;
 import ru.privatenull.pnauth.config.files.SecurityFile;
 import ru.privatenull.pnauth.storage.PasswordHash;
 
+import java.util.List;
+
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import java.nio.charset.StandardCharsets;
@@ -78,12 +80,14 @@ public final class PasswordHasher {
                 case ARGON2 -> inTurn(() -> verifyArgon2(password, expected.hash()));
                 case PBKDF2 -> inTurn(() -> matchesPbkdf2(password, expected));
                 case SHA256 -> matchesHex(sha256(password), expected.hash());
+                case MD5 -> matchesHex(md5(password), expected.hash());
                 case SHA256_AUTHME -> verifyAuthMeSha(password, expected.hash());
                 case SHA512_SALTED -> verifySaltedSha512(password, expected.hash());
                 case SHA256_PASSWORD_SALT -> verifyJoined(expected.hash(), salt -> sha256(password + salt));
                 case SHA256_SALT_PASSWORD -> verifyJoined(expected.hash(), salt -> sha256(salt + password));
                 case SHA512_PASSWORD_SALT -> verifyJoined(expected.hash(), salt -> sha512(password + salt));
                 case SHA512_SALT_PASSWORD -> verifyJoined(expected.hash(), salt -> sha512(salt + password));
+                case LEGACY_CHAIN -> verifyLegacyChain(password, expected);
                 case REMOTE, NONE -> false;
             };
         } catch (RuntimeException exception) {
@@ -199,17 +203,56 @@ public final class PasswordHasher {
         return parts.length == 2 && matchesHex(digest.apply(parts[0]), parts[1]);
     }
 
-    private static byte[] sha512(String value) {
-        try {
-            return MessageDigest.getInstance("SHA-512").digest(value.getBytes(StandardCharsets.UTF_8));
-        } catch (GeneralSecurityException exception) {
-            throw new IllegalStateException(exception);
+    /**
+     * Повторяет цепочку из {@link PasswordHash#legacyChain}: аккумулятор начинается с введённого пароля,
+     * каждый шаг либо ничего не делает, либо дописывает соль, либо пропускает накопленное через дайджест
+     * (hex предыдущего шага), в конце сравнивается с ожидаемым хешем.
+     */
+    private static boolean verifyLegacyChain(String password, PasswordHash expected) {
+        int split = expected.hash().indexOf(';');
+        if (split < 0) {
+            return false;
         }
+        String stepsPart = expected.hash().substring(0, split);
+        String expectedHash = expected.hash().substring(split + 1);
+        String accumulator = password;
+        if (!stepsPart.isEmpty()) {
+            for (String ordinal : stepsPart.split(",")) {
+                LegacyChainStep step = LegacyChainStep.values()[Integer.parseInt(ordinal)];
+                accumulator = switch (step) {
+                    case NONE -> accumulator;
+                    case SALT -> accumulator + expected.salt();
+                    case MD5 -> hex(md5(accumulator));
+                    case SHA1 -> hex(digest("SHA-1", accumulator));
+                    case SHA224 -> hex(digest("SHA-224", accumulator));
+                    case SHA256 -> hex(sha256(accumulator));
+                    case SHA384 -> hex(digest("SHA-384", accumulator));
+                    case SHA512 -> hex(sha512(accumulator));
+                    case SHA3_224 -> hex(digest("SHA3-224", accumulator));
+                    case SHA3_256 -> hex(digest("SHA3-256", accumulator));
+                    case SHA3_384 -> hex(digest("SHA3-384", accumulator));
+                    case SHA3_512 -> hex(digest("SHA3-512", accumulator));
+                };
+            }
+        }
+        return accumulator.equalsIgnoreCase(expectedHash);
+    }
+
+    private static byte[] sha512(String value) {
+        return digest("SHA-512", value);
     }
 
     private static byte[] sha256(String value) {
+        return digest("SHA-256", value);
+    }
+
+    private static byte[] md5(String value) {
+        return digest("MD5", value);
+    }
+
+    private static byte[] digest(String algorithm, String value) {
         try {
-            return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+            return MessageDigest.getInstance(algorithm).digest(value.getBytes(StandardCharsets.UTF_8));
         } catch (GeneralSecurityException exception) {
             throw new IllegalStateException(exception);
         }
