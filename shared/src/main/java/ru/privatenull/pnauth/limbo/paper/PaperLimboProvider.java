@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.limbo.paper;
 
+import ru.privatenull.pnauth.platform.DataFolder;
 import ru.privatenull.pnauth.config.files.LimboFile;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.yaml.snakeyaml.DumperOptions;
@@ -44,7 +45,7 @@ public final class PaperLimboProvider implements LimboServerProvider {
                 + "(https://aka.ms/MinecraftEULA): поставьте accept-eula: true в config.yml → limbo");
         }
         Path pnAuth = context.dataDirectory().toAbsolutePath();
-        return new ProcessLimboServer(id(), pnAuth.resolve("limbo/paper-" + process.version()),
+        return new ProcessLimboServer(id(), DataFolder.hidden(pnAuth, "limbo").resolve("paper-" + process.version()),
             settings.HOST, settings.PORT, (folder, host, port) -> {
                 String version = "latest".equals(process.version()) ? latest() : process.version();
                 JsonNode build = Downloads.json(API + "/versions/" + version + "/builds/latest")
@@ -58,12 +59,14 @@ public final class PaperLimboProvider implements LimboServerProvider {
                     ? ForwardingDetector.detect(pnAuth.getParent().getParent())
                     : settings.forwarding();
                 writeFiles(folder, process.version(), host, port, settings.WORLD, forwarding);
+                installLobbyAgent(folder);
                 int memory = process.MEMORY_MB == 0 ? 1024 : process.MEMORY_MB;
                 List<String> flags = new ArrayList<>(List.of("-Xmx" + memory + "M",
                     "-Dcom.mojang.eula.agree=true", "-DPaper.IgnoreJavaVersion=true"));
+                flags.addAll(lobbyAgentFlags(pnAuth, process.WORLD, process.WEATHER));
                 flags.addAll(process.jvmFlags());
                 return new ProcessLimboServer.Launch(
-                    JavaRuntimes.resolve(process.java(), javaFor(process.version(), version), pnAuth.resolve("limbo/java")),
+                    JavaRuntimes.resolve(process.java(), javaFor(process.version(), version), DataFolder.hidden(pnAuth, "limbo").resolve("java")),
                     flags, jar, List.of("nogui"), console(process, settings.WORLD));
             });
     }
@@ -108,6 +111,39 @@ public final class PaperLimboProvider implements LimboServerProvider {
         }
         commands.add("gamerule doMobSpawning false");
         return commands;
+    }
+
+    /**
+     * Кладёт свой маленький Bukkit-плагин (пустой мир, схематика через WorldEdit, изоляция игроков) в
+     * {@code plugins/} поднятого Paper. Сам jar собран модулем {@code paper-agent} и зашит в ресурсы
+     * этого модуля задачей {@code bundleLobbyAgent}.
+     */
+    private static void installLobbyAgent(Path folder) throws IOException {
+        Path plugins = folder.resolve("plugins");
+        Files.createDirectories(plugins);
+        try (var in = PaperLimboProvider.class.getClassLoader().getResourceAsStream("embedded/paper-agent.jar")) {
+            if (in == null) {
+                throw new IOException("В jar pnAuth не зашит embedded/paper-agent.jar — пересоберите проект");
+            }
+            Files.copy(in, plugins.resolve("pnAuthLobbyAgent.jar"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    /**
+     * Схематика ставится через WorldEdit, который сам агент не скачивает: если он не положен в
+     * {@code plugins/} отдельно, агент просто не вставит схематику (и залогирует это), но мир и изоляция
+     * игроков всё равно настроятся.
+     */
+    private static List<String> lobbyAgentFlags(Path pnAuth, LimboFile.World world, boolean weather) {
+        List<String> flags = new ArrayList<>(List.of(
+            "-Dpnauth.lobby.owner-pid=" + ProcessHandle.current().pid(),
+            "-Dpnauth.lobby.time=" + world.time(),
+            "-Dpnauth.lobby.weather=" + weather
+        ));
+        if (!world.schematic().isEmpty()) {
+            flags.add("-Dpnauth.lobby.schematic=" + pnAuth.resolve(world.schematic()).toAbsolutePath());
+        }
+        return flags;
     }
 
     private static void writeFiles(Path folder, String choice, String host, int port, LimboFile.World world,

@@ -7,4 +7,4 @@ pluginManagement {
 
 rootProject.name = 'pnAuth'
 
-include 'shared', 'plugin', 'hub'
+include 'shared', 'plugin', 'hub', 'paper-agent'
