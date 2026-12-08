@@ -25,6 +25,9 @@ permissions:
   pnauth.admin.commands.forcepremium:
     description: Allows /auth forcepremium.
     default: op
+  pnauth.admin.commands.prefs:
+    description: Allows /auth session and /auth notices for other players.
+    default: op
   pnauth.admin.commands.history:
     description: Allows /auth history.
     default: op

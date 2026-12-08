@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.service.session;
 
+import ru.privatenull.pnauth.service.preference.PlayerPrefs;
 import ru.privatenull.pnauth.service.premium.PremiumTrial;
 import ru.privatenull.pnauth.message.Message;
 import ru.privatenull.pnauth.config.Config;
@@ -336,7 +337,17 @@ public class SessionService {
             return false;
         }
         long age = state.clock.millis() - lastLoginAt;
-        return age >= 0 && age <= state.files.methods.SESSION.LIFETIME.toMillis();
+        return age >= 0 && age <= state.files.methods.SESSION.LIFETIME.toMillis() && wantsSession(record);
+    }
+
+    /** Игрок (или админ за него) не выключил вход по сессии; нет записи — решает {@code session.default-on}. */
+    private boolean wantsSession(AuthRecord record) {
+        boolean byDefault = state.files.methods.SESSION.DEFAULT_ON;
+        try {
+            return PlayerPrefs.enabled(state.shared(), record.uniqueId(), PlayerPrefs.SESSION, byDefault, state.clock.millis());
+        } catch (RuntimeException unavailable) {
+            return byDefault;
+        }
     }
 
     /** Ставит сессию, только если игрок не переподключился, пока грузился аккаунт. */

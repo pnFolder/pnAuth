@@ -118,6 +118,12 @@ public class MessengersFile {
         })
         public boolean LOGIN_NOTICE = false;
 
+        @ConfigComment({
+            "Сообщения бота о новом месте и о входе у тех, кто ещё не выбирал сам. Игрок меняет: /auth notices on|off.",
+            "Предупреждения о подборе пароля это не отключает.",
+        })
+        public boolean NOTICES_DEFAULT_ON = true;
+
         @ConfigComment("На сколько запоминать место: с этого IP вход не нужно подтверждать. 0s — не предлагать.")
         public Duration REMEMBER_PLACE = Duration.ofDays(30);
 

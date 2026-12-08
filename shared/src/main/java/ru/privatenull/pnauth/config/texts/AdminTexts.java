@@ -89,6 +89,8 @@ public final class AdminTexts {
                 + "<color:#C2CBD3>register</color>",
             "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth forcepremium '><hover:show_text:' "
             AUDIT.english();
+            PREFS.english();
+            AUDIT.english();
                 + "<color:#FFC27A><bold>/pnauth forcepremium</bold></color><newline><newline> "
                 + "<color:#C2CBD3>premium login</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient> "
                 + " <color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
@@ -117,6 +119,8 @@ public final class AdminTexts {
                 + "to all</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
                 + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
                 + "broadcast</underlined></color> <color:#69747E><text></color></hover></click>  "
+        public AuditTexts AUDIT = new AuditTexts();
+        public PrefsTexts PREFS = new PrefsTexts();
                 + "<color:#C2CBD3>announce to all</color>",
         public AuditTexts AUDIT = new AuditTexts();
             "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth reload'><hover:show_text:' "

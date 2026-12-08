@@ -27,6 +27,7 @@ import ru.privatenull.pnauth.hub.client.HubPresenceStore;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.service.AuthService;
+import ru.privatenull.pnauth.service.preference.PlayerPrefs;
 import ru.privatenull.pnauth.storage.JdbcAuthRepository;
 import ru.privatenull.pnauth.verification.DefaultVerificationService;
 import ru.privatenull.pnauth.verification.bot.ChatBot;
@@ -115,11 +116,24 @@ final class FlowStartup {
             .acknowledge(authService.sharedData(), id, System.currentTimeMillis())));
         boolean botsInHub = Config.NETWORK.CLUSTER.mode() == ClusterMode.HUB;
         resources.own(new LoginLog(authService.events(), authService.addonStorage(LoginLog.NAMESPACE)));
+        // Личный переключатель /auth notices; не прочиталось — берём значение по умолчанию из настроек.
+        java.util.function.Predicate<java.util.UUID> wantsNotices = id -> {
+            boolean byDefault = Config.MESSENGERS.PROTECTION.NOTICES_DEFAULT_ON;
+            try {
+                return PlayerPrefs.enabled(authService.sharedData(), id, PlayerPrefs.NOTICES, byDefault,
+                    System.currentTimeMillis());
+            } catch (RuntimeException unavailable) {
+                return byDefault;
+            }
+        };
         resources.own(new LoginNotice(authService.events(),
             () -> Config.MESSENGERS.PROTECTION.LOGIN_NOTICE,
             id -> authService.verification().bindings(id).thenApply(all -> all.stream().anyMatch(binding ->
                 !"false".equals(binding.metadata().get(DefaultVerificationService.CONFIRM_LOGIN)))),
             notice -> {
+                if (!wantsNotices.test(notice.player())) {
+                    return;
+                }
                 alertBots.forEach(bot -> bot.loggedIn(notice.player(), notice.ip(), notice.method()));
                 if (botsInHub) {
                     HubBotLink.tell(authService, notice.player(),
@@ -131,6 +145,9 @@ final class FlowStartup {
                 !"false".equals(binding.metadata().get(
                     DefaultVerificationService.CONFIRM_LOGIN)))),
             (id, ip) -> {
+                if (!wantsNotices.test(id)) {
+                    return;
+                }
                 alertBots.forEach(bot -> bot.newPlace(id, ip));
                 if (botsInHub) {
                     HubBotLink.tell(authService, id, Map.of("op", "place", "ip", ip));

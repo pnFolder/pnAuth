@@ -116,7 +116,8 @@ public class AuthCommandService implements AutoCloseable {
         this.admin = new AdminCommands(support, accountAdmin, serverAdmin, new AuditCommands(support, accounts, links));
         PnAuthYamlConfig yaml = files != null ? files : PnAuthYamlConfig.plain();
         this.offer = new SecurityOffer(api, messages, links, yaml, SecurityOffer.realTime(), System::currentTimeMillis);
-        this.players = new PlayerCommands(support, yaml, links, new SecurityCommand(support, accounts), offer);
+        this.players = new PlayerCommands(support, yaml, links, new SecurityCommand(support, accounts), offer,
+            new PrefsCommand(support, accounts));
         this.suggestions = new CommandSuggestions(links, serverAdmin);
     }
 

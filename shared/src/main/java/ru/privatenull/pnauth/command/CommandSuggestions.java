@@ -11,7 +11,7 @@ final class CommandSuggestions {
     private static final List<String> ADMIN_SUBCOMMANDS = List.of(
         "info", "ip", "alerts", "security", "figures", "unlink", "unlock", "freeze", "unfreeze", "limbo", "config",
         "backup", "reload", "unregister", "changepassword", "forcelogin", "forceregister", "forcepremium", "broadcast", "migrate", "scout", "presence", "release",
-        "history", "sessionreset", "forcelink");
+        "history", "sessionreset", "forcelink", "session", "notices");
 
     private final LinkCommand links;
     private final ServerAdminCommands server;

@@ -115,6 +115,7 @@ pnAuth регистрирует плагин и модуль один раз. П
 | `/auth migrate <источник> <JDBC URL> [user] [password]` | `pnauth.admin.commands.migrate` |
 | `/pnauth info <игрок>` | `pnauth.admin.commands.info` |
 | `/pnauth ip <IP или игрок> [страница]` | `pnauth.admin.commands.ip` |
+| `/auth session [on|off]`, `/auth notices [on|off]` | любой вошедший игрок: свой вход без пароля по IP и свои сообщения бота о новом месте и входе. Другим игрокам — `/auth session <ник> on|off` с правом `pnauth.admin.commands.prefs`. Настройки: `session.player-choice`, `session.default-on`, `protection.notices-default-on` |
 | `/pnauth history <игрок> [страница]` | `pnauth.admin.commands.history` — последние 50 успешных входов: время, способ, IP |
 | `/pnauth sessionreset <игрок>` | `pnauth.admin.commands.sessionreset` — сбросить сессию: игрок в сети выходит из аккаунта, без сети следующий вход по паролю |
 | `/pnauth forcelink <игрок> <telegram|vk|discord> <id чата> [имя]` | `pnauth.admin.commands.forcelink` — привязать мессенджер без кода (бот должен работать на этом прокси) |

@@ -1,6 +1,7 @@
 package ru.privatenull.pnauth.command;
 
 import ru.privatenull.pnauth.config.Config;
+import ru.privatenull.pnauth.service.preference.PlayerPrefs;
 import ru.privatenull.pnauth.message.Message;
 import ru.privatenull.pnauth.config.PnAuthYamlConfig;
 import static ru.privatenull.pnauth.command.CommandSupport.normalize;
@@ -33,8 +34,11 @@ final class PlayerCommands {
     private final SecurityOffer offer;
     private volatile Predicate<UUID> passwordGate = id -> true;
 
+    private final PrefsCommand prefsCommand;
+
     PlayerCommands(CommandSupport support, PnAuthYamlConfig files, LinkCommand links, SecurityCommand securityCommand,
-                   SecurityOffer offer) {
+                   SecurityOffer offer, PrefsCommand prefsCommand) {
+        this.prefsCommand = prefsCommand;
         this.offer = offer;
         this.support = support;
         this.api = support.api;
@@ -157,6 +161,12 @@ final class PlayerCommands {
             }
             case "security" -> {
                 return securityCommand.run(request, args);
+            }
+            case "session" -> {
+                return prefsCommand.run(request, PlayerPrefs.SESSION, args);
+            }
+            case "notices" -> {
+                return prefsCommand.run(request, PlayerPrefs.NOTICES, args);
             }
             case "status" -> {
                 if (!args.isEmpty()) {
