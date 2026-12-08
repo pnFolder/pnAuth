@@ -189,6 +189,32 @@
     реализация, которых пока нет в проекте) не воспроизводятся; такой аккаунт переносится без пароля
     (ник занят, пароль задаёт администратор) — тот же паттерн, что уже применяется к JPremium/LibreLogin.
   - тест `BaronessAuthImportTest` (bcrypt/SHA256/соль+SHA256/цепочка) и весь набор `:shared:test` — зелёные.
+- второй коммит в `feature/baronessauth-parity` — **свой lobby-агент для embedded Paper**:
+  - по пути выяснилось, что embedded Paper (скачивание PaperMC, flat-world, forwarding, EULA) **уже был
+    полностью реализован** в `PaperLimboProvider` до этой сессии — оставалось только добавить схематику
+    и изоляцию игроков, то есть то, что в BaronessAuth делал `agent.jar_`;
+  - новый Gradle-модуль `paper-agent` (подключён в `settings.gradle`) — маленький Bukkit-плагин
+    (`LobbyAgentPlugin`/`LobbyListener`/`SchematicPaste`/`LobbyAgentConfig`): пустой чанк-генератор,
+    вставка схематики через обычный WorldEdit API (`ClipboardFormats`/`ClipboardHolder`/`EditSession`),
+    полная изоляция игроков (отмена урона/смерти/блоков/команд/дропа, скрытие друг от друга), самоотключение
+    при гибели процесса-владельца через `ProcessHandle.onExit()`. Настройки — через системные свойства
+    JVM (`-Dpnauth.lobby.*`), которые выставляет сам `PaperLimboProvider` при старте процесса — без
+    отдельного файла конфигурации у агента, как и требует правило пользователя;
+  - `shared/build.gradle` собирает `paper-agent.jar` и зашивает его в ресурсы `shared` (`bundleLobbyAgent`
+    → `embedded/paper-agent.jar`); `PaperLimboProvider.installLobbyAgent` копирует его в `plugins/`
+    поднятого Paper при каждом запуске;
+  - **честное ограничение**: сам агент не умеет скачивать WorldEdit — если схематика задана в
+    `world.schematic` (поле уже существовало в `LimboFile`, это тот же путь, что и для PicoLimbo), WorldEdit
+    должен уже стоять в `plugins/` (пока только руками); без схематики лобби и изоляция игроков работают
+    и без него. Авто-установка WorldEdit — отдельная задача на будущее.
+  - весь проект собирается (`:shared:test`, `:plugin:shadowJar`) без ошибок.
+
+### Честно не сделано дальше (после этого коммита)
+Команда/GUI со статусом embedded-серверов (запущен/порт/время запуска/кнопки старт-стоп-restart) — не
+сделаны, это следующий шаг. Несколько одновременных embedded Limbo с разными именами — тоже не сделано
+(сейчас одна секция `limbo` на один сервер, как и было). Весь остальной gap-список из
+`baronessauth-compare.md` (режим «лицензия», уведомления с GeoIP, Discord-привязка, автоподбор bcrypt cost
+и т.д.) — не начат.
 
 ### Честно не сделано дальше
 Paper embedded-server (конфиг/команда/GUI/тесты), свой аналог Paper-агента, весь остальной gap-список из
