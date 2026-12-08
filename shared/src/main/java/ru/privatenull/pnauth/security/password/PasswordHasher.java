@@ -63,7 +63,7 @@ public final class PasswordHasher {
 
     public static PasswordHash hash(String password, SecurityFile settings) {
         return inTurn(() -> switch (settings.HASHING.algorithm()) {
-            case BCRYPT -> hashBcrypt(password, settings.HASHING.BCRYPT_COST);
+            case BCRYPT -> hashBcrypt(password, BcryptCost.effective(settings.HASHING));
             case ARGON2 -> hashArgon2(password, settings);
             case PBKDF2 -> hashPbkdf2(password, settings.HASHING.PBKDF2_ITERATIONS);
             default -> throw new IllegalStateException("Новые пароли этим алгоритмом не создаются");
@@ -110,7 +110,7 @@ public final class PasswordHasher {
         }
         return switch (settings.HASHING.algorithm()) {
             case PBKDF2 -> hash.iterations() != settings.HASHING.PBKDF2_ITERATIONS;
-            case BCRYPT -> hash.iterations() != settings.HASHING.BCRYPT_COST;
+            case BCRYPT -> hash.iterations() != BcryptCost.effective(settings.HASHING);
             case ARGON2 -> hash.iterations() != settings.HASHING.ARGON2.ITERATIONS || !hash.hash().startsWith("$argon2id$");
             default -> true;
         };

@@ -33,6 +33,8 @@ import ru.privatenull.pnauth.flow.ScreenPacing;
 import ru.privatenull.pnauth.message.DisplayFormats;
 import ru.privatenull.pnauth.message.GhastStyle;
 import ru.privatenull.pnauth.message.StepsStyle;
+import ru.privatenull.pnauth.security.password.BcryptCost;
+import ru.privatenull.pnauth.security.password.HashAlgorithm;
 import ru.privatenull.pnauth.security.password.PasswordHasher;
 
 public record AuthConfig(
@@ -111,6 +113,9 @@ public record AuthConfig(
         BotLeader.configure(time(network.BOT_LEASE), network.BOT_NODE);
         ScreenPacing.motion(time(ui.FADE_TIME), time(ui.ANIMATION_TIME));
         PasswordHasher.parallelism(hashing.MAX_PARALLEL);
+        if (hashing.algorithm() == HashAlgorithm.BCRYPT) {
+            BcryptCost.calibrate(hashing);
+        }
         return new AuthConfig(
             locale(main.LOCALE),
             security,
