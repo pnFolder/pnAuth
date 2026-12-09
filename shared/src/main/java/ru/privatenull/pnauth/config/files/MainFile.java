@@ -302,6 +302,17 @@ public class MainFile {
 
         @ConfigComment("Цвет, пока показывается ошибка.")
         public String ERROR_COLOR = "RED";
+
+        @ConfigComment({
+            "Вид полосы:",
+            "compact — задание и таймер: «Придумайте пароль. [90 сек.]», подсказки сменяются.",
+            "classic — дорожка всех этапов и часы.",
+            "Посмотреть строки: /pnauth bar.",
+        })
+        public String STYLE = "compact";
+
+        @ConfigComment("Как часто сменять подсказку на полосе и на экране (вид compact). 0s — не сменять.")
+        public Duration ROTATE_EVERY = Duration.ofSeconds(3);
     }
 
     public static class Dialogs {

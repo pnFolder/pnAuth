@@ -37,6 +37,9 @@ import ru.privatenull.pnauth.velocity.request.VelocityPreLoginRequest;
 import ru.privatenull.pnauth.velocity.request.VelocityServerRequest;
 
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import net.kyori.adventure.text.Component;
+import ru.privatenull.pnauth.platform.StartupFailure;
 import com.velocitypowered.api.event.command.PlayerAvailableCommandsEvent;
 import ru.privatenull.pnauth.command.UiCommand;
 import ru.privatenull.pnauth.transport.packetevents.PacketEventsCaptchaChat;
@@ -143,6 +146,40 @@ public class VelocityAuthListener implements AutoCloseable {
                 showAuthPrompt(player, playerId, protocol);
             }
         });
+    }
+
+    /**
+     * Заново ведёт игрока, который был на прокси во время /auth reload: новая служба входа о нём не знает,
+     * без этого пропали бы боссбар и этапы, а пароль не принимался бы.
+     *
+     * @param wasAuthenticated игрок уже вошёл до перезагрузки — второй раз пароль не спрашиваем
+     */
+    public void resume(Player player, boolean wasAuthenticated) {
+        UUID playerId = player.getUniqueId();
+        auth.onJoin(playerId, player.getUsername(), player.getRemoteAddress().getAddress().getHostAddress())
+            .thenCompose(status -> wasAuthenticated && !auth.isAuthenticated(playerId)
+                ? auth.forceLogin(player.getUsername()).thenApply(result -> status)
+                : CompletableFuture.completedFuture(status))
+            .whenComplete((status, error) -> {
+                if (error != null) {
+                    // Не смогли восстановить вход — не оставляем игрока без проверки.
+                    player.disconnect(Component.text(StartupFailure.PLAYER_MESSAGE));
+                    return;
+                }
+                if (!flow.isAuthServer(currentServerName(player))) {
+                    return;
+                }
+                if (auth.isAuthenticated(playerId)) {
+                    String backend = flow.selectBackendServer(null);
+                    if (backend != null) {
+                        proxy.getServer(backend).ifPresent(server -> player.createConnectionRequest(server).fireAndForget());
+                    }
+                    return;
+                }
+                int protocol = player.getProtocolVersion().getProtocol();
+                deadlines.start(playerId, protocol);
+                showAuthPrompt(player, playerId, protocol);
+            });
     }
 
     private void showAuthPrompt(Player player, UUID playerId, int protocol) {

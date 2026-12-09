@@ -1,6 +1,7 @@
 package ru.privatenull.pnauth.platform;
 
 import ru.privatenull.pnauth.config.Config;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -14,11 +15,13 @@ import org.pnfolder.pnlibrary.api.network.NetworkProxy;
 import org.pnfolder.pnlibrary.api.network.NetworkServer;
 import ru.privatenull.pnauth.config.AuthConfig;
 import ru.privatenull.pnauth.config.files.LimboFile;
+import ru.privatenull.pnauth.limbo.LimboDownloads;
 import ru.privatenull.pnauth.limbo.LimboServer;
 import ru.privatenull.pnauth.limbo.LimboServerContext;
 import ru.privatenull.pnauth.limbo.LimboServerProvider;
 import ru.privatenull.pnauth.limbo.LimboServerRegistry;
 import ru.privatenull.pnauth.limbo.LimboServers;
+import ru.privatenull.pnauth.limbo.paper.PaperLimboProvider;
 
 /** Встроенные Limbo: запуск основного и дополнительных и маршруты к ним на прокси. */
 final class LimboStartup {
@@ -43,6 +46,7 @@ final class LimboStartup {
         // С какими настройками эти серверы запущены: сравниваем, чтобы при /auth reload перезапустить только изменённый.
         Map<String, LimboFile> retainedSettings = retainedLimbo instanceof LimboServers group
             ? group.settings() : Map.of();
+        LimboDownloads.clear();
         Map<String, LimboServer> servers = new LinkedHashMap<>();
         String current = null;
         try {
@@ -55,6 +59,18 @@ final class LimboStartup {
                 LimboFile previous = retainedSettings.get(name);
                 // Тот же сервер уже работает и его настройки не менялись — оставляем как есть (игроков не трогаем).
                 boolean reused = created != null && previous != null && previous.sameAs(settings);
+                // Поменялись только правила лобби: агент перечитывает файл сам, сервер и игроков не трогаем.
+                if (created != null && !reused && previous != null && previous.sameApartFromRules(settings)
+                    && "paper".equalsIgnoreCase(settings.PROVIDER)) {
+                    try {
+                        PaperLimboProvider.refreshRules(
+                            new LimboServerContext(dataFolder, settings, background.get(), main ? "" : name));
+                        logger.info("Правила лобби '" + name + "' обновлены без перезапуска.");
+                        reused = true;
+                    } catch (IOException failed) {
+                        logger.warning("Не удалось обновить правила лобби '" + name + "', перезапускаю: " + failed.getMessage());
+                    }
+                }
                 if (created != null && !reused) {
                     // Настройки изменились при reload — перезапускаем только этот Limbo, не весь прокси.
                     logger.info("Embedded Limbo '" + name + "' settings changed on reload — restarting just this server.");
@@ -75,7 +91,17 @@ final class LimboStartup {
                     created = limboRegistry.create(settings.PROVIDER,
                         new LimboServerContext(dataFolder, settings, background.get(), main ? "" : name));
                     resources.own(created);
-                    created.start();
+                    try {
+                        created.start();
+                    } catch (Exception failed) {
+                        var download = LimboDownloads.find(failed);
+                        if (download.isEmpty()) {
+                            throw failed;
+                        }
+                        // Нет файла — не повод ронять прокси: подскажем, что делать, в конце запуска.
+                        LimboDownloads.failed(download.get());
+                        continue;
+                    }
                 }
                 servers.put(name, created);
 
@@ -106,6 +132,6 @@ final class LimboStartup {
             throw new IllegalStateException("Встроенный Limbo '" + current + "' (" + provider + ") не запустился: "
                 + exception.getMessage(), exception);
         }
-        return new LimboServers(servers, wanted);
+        return servers.isEmpty() ? null : new LimboServers(servers, wanted);
     }
 }

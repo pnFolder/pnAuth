@@ -18,6 +18,7 @@ class CaptchaStepTest {
     @Test
     void captchaIsTheFirstStepOfTheBarAndTheCard() {
         AuthMessages messages = AuthMessages.load("ru", MessageFormat.MINI_MESSAGE);
+        messages.formats(messages.formats().withStepsStyle(messages.formats().steps().withBarStyle("classic")));
         UUID player = UUID.randomUUID();
         messages.steps().captcha(AuthStatus.UNAUTHENTICATED, "Steve", player, Config.TEXTS.LOGIN.STEPS.CAPTCHA.TASK_MATH);
 

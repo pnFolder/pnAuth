@@ -192,7 +192,8 @@ public record AuthConfig(
         MainFile.StepBar bar = or(steps.BOSSBAR, MainFile.StepBar::new);
         return new StepsStyle(steps.ENABLED, steps.FIGURE, steps.CHAT_GAP,
             time(steps.REPEAT_EVERY), time(steps.AFTER_ERROR), time(steps.HURRY_AT),
-            new StepsStyle.Bar(bar.ENABLED, bar.COLOR, bar.OVERLAY, bar.DYNAMIC_COLOR, bar.FILL, bar.ERROR_COLOR),
+            new StepsStyle.Bar(bar.ENABLED, bar.COLOR, bar.OVERLAY, bar.DYNAMIC_COLOR, bar.FILL, bar.ERROR_COLOR,
+                bar.STYLE, time(bar.ROTATE_EVERY)),
             steps.SCREEN_TITLE, null);
     }
 

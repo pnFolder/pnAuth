@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.cluster.transport;
 
+import ru.privatenull.pnauth.libs.Libraries;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -254,6 +255,7 @@ public class DatabaseClusterTransport implements ClusterTransport {
     }
 
     private Connection open() {
+        Libraries.ensureJdbc(jdbcUrl);
         try {
             return DriverManager.getConnection(jdbcUrl, username, password);
         } catch (SQLException error) {

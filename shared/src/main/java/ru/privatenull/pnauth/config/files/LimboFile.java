@@ -68,6 +68,20 @@ public class LimboFile {
     })
     public boolean CUSTOM_TOML = false;
 
+    @ConfigComment({
+        "Только paper: что разрешено игрокам в лобби. По умолчанию — полная изоляция: ничего нельзя, никого не видно.",
+        "Пример: чтобы включить чат и команду /rules, поставьте rules.chat: true и rules.commands: [rules].",
+    })
+    public Rules RULES = new Rules();
+
+    @ConfigComment({
+        "Только paper: папка с файлами для сервера лобби, путь относительно папки pnAuth, например lobby-files.",
+        "При каждом запуске её содержимое копируется поверх папки сервера с тем же устройством: plugins/Свой.jar,",
+        "plugins/Свой/config.yml, server.properties, свой мир. Так ставятся любые плагины и карты и их настройки.",
+        "Пусто — ничего не копировать.",
+    })
+    public String OVERLAY = "";
+
     @ConfigComment("Только paper: версия 1.8.8, 1.12.2, 1.16.5 или latest.")
     public String VERSION = "latest";
 
@@ -156,6 +170,7 @@ public class LimboFile {
             extra.WORLD = extra.WORLD == null ? new World() : extra.WORLD;
             extra.WORLD.SPAWN = extra.WORLD.SPAWN == null ? new Spawn() : extra.WORLD.SPAWN;
             extra.FORWARDING = extra.FORWARDING == null ? new Forwarding() : extra.FORWARDING;
+            extra.RULES = extra.RULES == null ? new Rules() : extra.RULES;
             extra.check();
             if (!extra.ENABLED) {
                 continue;
@@ -200,6 +215,10 @@ public class LimboFile {
         if (MEMORY_MB != 0 && MEMORY_MB < 64) {
             throw new IllegalArgumentException("memory-mb: нужно 0 или не меньше 64, а не " + MEMORY_MB);
         }
+        if (RULES == null) {
+            RULES = new Rules();
+        }
+        RULES.check();
         WORLD.check();
         forwarding();
         checkExtras();
@@ -227,6 +246,11 @@ public class LimboFile {
     /** Все поля совпадают: иначе для новых настроек Limbo нужен перезапуск. */
     public boolean sameAs(LimboFile other) {
         return other != null && FieldCompare.same(this, other);
+    }
+
+    /** Все поля, кроме правил лобби: если совпали, правила применяются без перезапуска Limbo. */
+    public boolean sameApartFromRules(LimboFile other) {
+        return other != null && FieldCompare.sameExcept(this, other, "RULES");
     }
 
     public static class World {
@@ -379,6 +403,60 @@ public class LimboFile {
                     key + ": нужно одно из " + allowed.stream().sorted().toList() + ", а не '" + value + "'");
             }
             return normalized;
+        }
+    }
+
+    public static class Rules {
+        @ConfigComment("Разрешить писать в чат.")
+        public boolean CHAT = false;
+
+        @ConfigComment({
+            "Команды, которые можно вводить в лобби (без /). Остальные запрещены.",
+            "Пример:",
+            "commands:",
+            "  - rules",
+            "Пусто: []",
+        })
+        public List<String> COMMANDS = List.of();
+
+        @ConfigComment("Разрешить ломать и ставить блоки.")
+        public boolean BUILD = false;
+
+        @ConfigComment("Разрешить пользоваться предметами и блоками (двери, рычаги, сундуки).")
+        public boolean INTERACT = false;
+
+        @ConfigComment("Разрешить выбрасывать предметы.")
+        public boolean DROP = false;
+
+        @ConfigComment("Разрешить получать урон. Выключено — игрок бессмертен.")
+        public boolean DAMAGE = false;
+
+        @ConfigComment("Разрешить появление мобов.")
+        public boolean MOBS = false;
+
+        @ConfigComment("Разрешить голод. Выключено — еда не убывает.")
+        public boolean HUNGER = false;
+
+        @ConfigComment("Игроки видят друг друга. Выключено — каждый один в лобби.")
+        public boolean SEE_EACH_OTHER = false;
+
+        @ConfigComment("Показывать сообщения о входе и выходе.")
+        public boolean JOIN_MESSAGES = false;
+
+        @ConfigComment("Режим игры при входе: survival, creative, adventure или spectator. Пусто — как настроит сервер.")
+        public String GAME_MODE = "";
+
+        public List<String> commands() {
+            return COMMANDS == null ? List.of() : COMMANDS.stream()
+                .filter(command -> command != null && !command.isBlank()).map(String::trim).toList();
+        }
+
+        void check() {
+            String mode = GAME_MODE == null ? "" : GAME_MODE.trim().toLowerCase(Locale.ROOT);
+            if (!mode.isEmpty() && !Set.of("survival", "creative", "adventure", "spectator").contains(mode)) {
+                throw new IllegalArgumentException(
+                    "rules.game-mode: нужно survival, creative, adventure, spectator или пусто, а не '" + GAME_MODE + "'");
+            }
         }
     }
 

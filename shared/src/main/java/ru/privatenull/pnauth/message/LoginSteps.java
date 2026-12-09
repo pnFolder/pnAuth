@@ -39,16 +39,18 @@ public final class LoginSteps {
     private final Map<UUID, Long> deadlines = new ConcurrentHashMap<>();
     /** Случайное число на вход: пока игрок входит, фигура рядом с карточкой не меняется. */
     private final Map<UUID, Long> logins = new ConcurrentHashMap<>();
+    private final StepHud hud;
     /** Ошибка, которую сейчас показываем в боссбаре и на экране. */
     private final Map<UUID, Trouble> troubles = new ConcurrentHashMap<>();
     private volatile Consumer<UUID> listener = id -> {
     };
     private volatile boolean repeatPassword = true;
 
-    private record Trouble(LoginProblem problem, Map<String, String> values, long until) {
+    record Trouble(LoginProblem problem, Map<String, String> values, long until) {
     }
 
     LoginSteps(AuthMessages messages) {
+        this.hud = new StepHud(this, messages);
         this.messages = messages;
     }
 
@@ -77,7 +79,7 @@ public final class LoginSteps {
         deadlines.put(playerId, System.nanoTime() + left.toNanos());
     }
 
-    private StepsStyle style() {
+    StepsStyle style() {
         return messages.formats().steps();
     }
 
@@ -98,13 +100,13 @@ public final class LoginSteps {
     /** Идёт ли сейчас показ ошибки: боссбар в это время красится в error-color. */
     public boolean failing(UUID playerId) { return trouble(playerId) != null; }
 
-    private Trouble trouble(UUID playerId) {
+    Trouble trouble(UUID playerId) {
         Trouble trouble = troubles.get(playerId);
         return trouble != null && System.nanoTime() < trouble.until() - 300_000_000L ? trouble : null;
     }
 
     /** Шаблон из {@code steps.*} с подставленными {имя}: значения — парами. */
-    private String template(Message message, String... pairs) {
+    String template(Message message, String... pairs) {
         String result = messages.text(message);
         for (int i = 0; i + 1 < pairs.length; i += 2) {
             result = result.replace('{' + pairs[i] + '}', pairs[i + 1]);
@@ -113,7 +115,7 @@ public final class LoginSteps {
     }
 
     /** Где этап относительно текущего: так выбирается его строка в карточке и в боссбаре. */
-    private enum State { DONE, CURRENT, FAILED, LATER }
+    enum State { DONE, CURRENT, FAILED, LATER }
 
     private static Message cardLine(State state) {
         return switch (state) {
@@ -124,7 +126,7 @@ public final class LoginSteps {
         };
     }
 
-    private static Message barPart(State state) {
+    static Message barPart(State state) {
         return switch (state) {
             case DONE -> Config.TEXTS.LOGIN.STEPS.BAR.PARTS.DONE;
             case CURRENT, FAILED -> Config.TEXTS.LOGIN.STEPS.BAR.PARTS.CURRENT;
@@ -140,7 +142,7 @@ public final class LoginSteps {
         }
     }
 
-    private boolean hurry(UUID playerId) {
+    boolean hurry(UUID playerId) {
         Long deadline = deadlines.get(playerId);
         return deadline != null && deadline - System.nanoTime() <= style().hurryAt().toNanos() + 500_000_000L;
     }
@@ -197,6 +199,7 @@ public final class LoginSteps {
         captchaCards.remove(playerId);
         captchaMistakes.remove(playerId);
         logins.remove(playerId);
+        hud.forget(playerId);
         troubles.remove(playerId);
     }
 
@@ -208,12 +211,12 @@ public final class LoginSteps {
         }
     }
 
-    private static boolean staged(AuthStatus status) {
+    static boolean staged(AuthStatus status) {
         return status == AuthStatus.UNREGISTERED || status == AuthStatus.UNAUTHENTICATED
             || status == AuthStatus.TOTP_PENDING;
     }
 
-    private List<LoginStage> steps(AuthStatus status) {
+    List<LoginStage> steps(AuthStatus status) {
         List<LoginStage> result = new ArrayList<>();
         if (status == AuthStatus.UNREGISTERED) {
             result.add(LoginStage.REGISTER);
@@ -237,7 +240,7 @@ public final class LoginSteps {
         return status == AuthStatus.UNREGISTERED && repeatPassword && repeating.contains(playerId) ? 1 : 0;
     }
 
-    private String hint(LoginStage step, Map<String, String> values, boolean passwordInChat) {
+    String hint(LoginStage step, Map<String, String> values, boolean passwordInChat) {
         return messages.text(passwordInChat ? step.hint() : step.hintCommand(), values);
     }
 
@@ -320,7 +323,7 @@ public final class LoginSteps {
     }
 
     /** Этапы игрока вместе с капчей, если она была. */
-    private List<LoginStage> steps(AuthStatus status, UUID playerId) {
+    List<LoginStage> steps(AuthStatus status, UUID playerId) {
         List<LoginStage> result = steps(status);
         if (playerId != null && (solving.contains(playerId) || solved.contains(playerId))) {
             result.add(0, LoginStage.CAPTCHA);
@@ -329,7 +332,7 @@ public final class LoginSteps {
     }
 
     /** Номер этапа в списке {@link #steps(AuthStatus, UUID)}. */
-    private int position(AuthStatus status, UUID playerId) {
+    int position(AuthStatus status, UUID playerId) {
         if (playerId != null && solving.contains(playerId)) {
             return 0;
         }
@@ -529,66 +532,13 @@ public final class LoginSteps {
         return new GhastStyle(style.enabled(), shape, style.body(), style.empty(), style.faces());
     }
 
-    /**
-     * Надпись боссбара: {@code steps.bar.text} — любой свой текст. {steps} и {time} собираются из
-     * {@code steps.bar.parts}, но пользоваться ими не обязательно.
-     */
     public String bar(AuthStatus status, String player, UUID playerId, String clock) {
-        List<LoginStage> steps = steps(status, playerId);
-        int current = position(status, playerId);
-        StringBuilder line = new StringBuilder();
-        for (int i = 0; i < steps.size(); i++) {
-            if (i > 0) {
-                line.append(template(Config.TEXTS.LOGIN.STEPS.BAR.PARTS.SEPARATOR));
-            }
-            State state = i < current ? State.DONE : i == current ? State.CURRENT : State.LATER;
-            line.append(template(barPart(state),
-                "step", messages.text(steps.get(i).shortName()),
-                "number", Integer.toString(i + 1)));
-        }
-        String time = template(hurry(playerId) ? Config.TEXTS.LOGIN.STEPS.BAR.PARTS.TIME_HURRY : Config.TEXTS.LOGIN.STEPS.BAR.PARTS.TIME, "time", clock);
-        Trouble trouble = trouble(playerId);
-        if (trouble != null) {
-            return template(Config.TEXTS.LOGIN.STEPS.BAR.ERROR,
-                "error", messages.text(trouble.problem().text(), trouble.values()),
-                "advice", messages.text(trouble.problem().advice(), trouble.values()),
-                "time", time, "clock", clock, "player", player);
-        }
-        LoginStage stage = steps.get(current);
-        Map<String, String> values = messages.valuesFor(status, player);
-        return template(Config.TEXTS.LOGIN.STEPS.BAR.TEXT,
-            "steps", line.toString(),
-            "step", messages.text(stage.title(), values),
-            "hint", hint(stage, values, messages.passwordInChat()),
-            "time", time, "clock", clock,
-            "number", Integer.toString(current + 1),
-            "total", Integer.toString(steps.size()),
-            "player", player);
+        return hud.bar(status, player, playerId, clock);
     }
 
-    /** Крупная надпись: {@code [0]} — крупно, {@code [1]} — мелко. {@code null}, если экран сейчас не наш. */
-    public String[] title(AuthStatus status, String player, UUID playerId) {
-        if (!onScreen(playerId) || !style().screenTitle() || !staged(status)) {
-            return null;
-        }
-        Trouble trouble = trouble(playerId);
-        if (trouble != null) {
-            String error = messages.text(trouble.problem().text(), trouble.values());
-            String advice = messages.text(trouble.problem().advice(), trouble.values());
-            return new String[] {
-                template(Config.TEXTS.LOGIN.STEPS.SCREEN.ERROR_TITLE, "error", error, "advice", advice),
-                template(Config.TEXTS.LOGIN.STEPS.SCREEN.ERROR_SUBTITLE, "error", error, "advice", advice)
-            };
-        }
-        LoginStage step = steps(status, playerId).get(position(status, playerId));
-        Map<String, String> values = messages.valuesFor(status, player);
-        String name = messages.text(step.title(), values);
-        String hint = hint(step, values, messages.passwordInChat());
-        return new String[] {
-            template(Config.TEXTS.LOGIN.STEPS.SCREEN.TITLE, "step", name, "hint", hint),
-            template(Config.TEXTS.LOGIN.STEPS.SCREEN.SUBTITLE, "step", name, "hint", hint)
-        };
-    }
+    public String[] title(AuthStatus status, String player, UUID playerId) { return hud.title(status, player, playerId); }
+
+    public List<String> barPreview() { return hud.preview(); }
 
     private static String paint(String color, String text) {
         return "<color:" + color + ">" + text + "</color>";

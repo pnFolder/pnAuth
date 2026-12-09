@@ -3,15 +3,18 @@ package ru.privatenull.pnauth.command;
 import ru.privatenull.pnauth.message.Figures;
 import static ru.privatenull.pnauth.command.CommandSupport.normalize;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import ru.privatenull.pnauth.storage.AuthMigrationService;
 import ru.privatenull.pnauth.storage.AuthBackupService;
 
 /** Подсказки по Tab. */
 final class CommandSuggestions {
     private static final List<String> ADMIN_SUBCOMMANDS = List.of(
-        "info", "ip", "alerts", "security", "figures", "unlink", "unlock", "freeze", "unfreeze", "limbo", "config",
+        "info", "ip", "alerts", "security", "figures", "bar", "unlink", "unlock", "freeze", "unfreeze", "limbo", "config",
         "backup", "reload", "unregister", "changepassword", "forcelogin", "forceregister", "forcepremium", "broadcast", "migrate", "scout", "presence", "release",
-        "history", "sessionreset", "forcelink", "session", "notices");
+        "history", "sessionreset", "forcelink", "session", "notices", "downloads");
 
     private final LinkCommand links;
     private final ServerAdminCommands server;
@@ -19,6 +22,18 @@ final class CommandSuggestions {
     CommandSuggestions(LinkCommand links, ServerAdminCommands server) {
         this.links = links;
         this.server = server;
+    }
+
+    /** {@code migrate <плагин> <адрес> [логин] [пароль] [--check]}. */
+    private static List<String> migrateOptions(List<String> arguments) {
+        String prefix = normalize(arguments.get(arguments.size() - 1));
+        List<String> options = switch (arguments.size()) {
+            case 2 -> Arrays.stream(AuthMigrationService.Source.values())
+                .map(source -> source.name().toLowerCase(Locale.ROOT)).toList();
+            case 3 -> List.of("jdbc:h2:file:", "jdbc:sqlite:", "jdbc:mysql://", "jdbc:mariadb://", "jdbc:postgresql://");
+            default -> List.of("--check");
+        };
+        return options.stream().filter(option -> option.startsWith(prefix)).toList();
     }
 
     List<String> suggest(String command, List<String> arguments) {
@@ -67,6 +82,10 @@ final class CommandSuggestions {
             } catch (RuntimeException failure) {
                 return List.of();
             }
+        }
+        if (("auth".equals(normalized) || "pnauth".equals(normalized)) && arguments.size() >= 2
+            && "migrate".equals(normalize(arguments.get(0)))) {
+            return migrateOptions(arguments);
         }
         if ("auth".equals(normalized) || "pnauth".equals(normalized)) {
             String prefix = arguments.isEmpty() ? "" : normalize(arguments.get(arguments.size() - 1));

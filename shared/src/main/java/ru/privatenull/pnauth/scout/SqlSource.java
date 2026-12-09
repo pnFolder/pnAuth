@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.scout;
 
+import ru.privatenull.pnauth.libs.Libraries;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
@@ -88,6 +89,7 @@ record SqlSource(String url, String user, String password) implements ScoutSourc
     }
 
     private Connection open() throws SQLException {
+        Libraries.ensureJdbc(url);
         return user == null || user.isBlank() ? DriverManager.getConnection(url)
             : DriverManager.getConnection(url, user, password == null ? "" : password);
     }

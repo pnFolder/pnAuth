@@ -9,6 +9,24 @@ public final class FieldCompare {
     private FieldCompare() {
     }
 
+    /** Как {@link #same}, но поля верхнего уровня с этими именами не сравниваются. */
+    public static boolean sameExcept(Object first, Object second, String... skipped) {
+        java.util.Set<String> skip = java.util.Set.of(skipped);
+        for (Field field : first.getClass().getFields()) {
+            if (Modifier.isStatic(field.getModifiers()) || skip.contains(field.getName())) {
+                continue;
+            }
+            try {
+                if (!same(field.get(first), field.get(second))) {
+                    return false;
+                }
+            } catch (IllegalAccessException error) {
+                throw new IllegalStateException(error);
+            }
+        }
+        return true;
+    }
+
     public static boolean same(Object first, Object second) {
         if (first instanceof java.util.Map<?, ?> left && second instanceof java.util.Map<?, ?> right) {
             if (!left.keySet().equals(right.keySet())) {

@@ -36,11 +36,21 @@ public record StepsStyle(
     /**
      * Полоса сверху: {@code config.yml → interface.steps.bossbar}. Надписи — {@code steps.bar.*} в texts/login.yml.
      *
-     * @param fill true — полоса растёт по мере того, как идёт время, false — убывает
+     * @param fill        true — полоса растёт по мере того, как идёт время, false — убывает
+     * @param style       compact — задание и таймер, classic — дорожка этапов
+     * @param rotateEvery как часто сменять подсказку; ноль — не сменять
      */
     public record Bar(boolean enabled, String color, String overlay, boolean dynamicColor, boolean fill,
-                      String errorColor) {
-        public static final Bar DEFAULT = new Bar(true, "BLUE", "PROGRESS", true, true, "RED");
+                      String errorColor, String style, Duration rotateEvery) {
+        public static final Bar DEFAULT = new Bar(true, "BLUE", "PROGRESS", true, true, "RED",
+            "compact", Duration.ofSeconds(3));
+
+        public Bar {
+            style = "classic".equalsIgnoreCase(style == null ? "" : style.trim()) ? "classic" : "compact";
+            rotateEvery = rotateEvery == null || rotateEvery.isNegative() ? Duration.ZERO : rotateEvery;
+        }
+
+        public boolean compact() { return "compact".equals(style); }
     }
 
     /** По умолчанию в коде: без отступа, чтобы карточка была ровно в свои десять строк. */
@@ -55,6 +65,13 @@ public record StepsStyle(
         hurryAt = hurryAt == null ? Duration.ZERO : hurryAt;
         bossBar = bossBar == null ? Bar.DEFAULT : bossBar;
         waiting = waiting == null ? Waiting.DEFAULT : waiting;
+    }
+
+    /** Тот же вход с другим видом боссбара: {@code compact} или {@code classic}. */
+    public StepsStyle withBarStyle(String style) {
+        Bar bar = new Bar(bossBar.enabled(), bossBar.color(), bossBar.overlay(), bossBar.dynamicColor(), bossBar.fill(),
+            bossBar.errorColor(), style, bossBar.rotateEvery());
+        return new StepsStyle(enabled, figure, chatGap, repeatEvery, afterError, hurryAt, bar, screenTitle, waiting);
     }
 
     public StepsStyle withWaiting(Waiting value) {

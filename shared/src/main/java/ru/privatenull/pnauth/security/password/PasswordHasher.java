@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.security.password;
 
+import ru.privatenull.pnauth.libs.Libraries;
 import at.favre.lib.crypto.bcrypt.BCrypt;
 import de.mkammerer.argon2.Argon2;
 import de.mkammerer.argon2.Argon2Factory;
@@ -152,6 +153,8 @@ public final class PasswordHasher {
     }
 
     private static PasswordHash hashArgon2(String password, SecurityFile settings) {
+        Libraries.ensure(Libraries.Lib.JNA);
+        Libraries.ensure(Libraries.Lib.ARGON2);
         Argon2 argon2 = Argon2Factory.create(Argon2Factory.Argon2Types.ARGON2id);
         char[] chars = password.toCharArray();
         try {
@@ -168,6 +171,8 @@ public final class PasswordHasher {
     }
 
     private static boolean verifyArgon2(String password, String hash) {
+        Libraries.ensure(Libraries.Lib.JNA);
+        Libraries.ensure(Libraries.Lib.ARGON2);
         Argon2 argon2 = Argon2Factory.create(
                 (hash != null && hash.startsWith("$argon2i$"))
                         ? Argon2Factory.Argon2Types.ARGON2i
@@ -233,7 +238,11 @@ public final class PasswordHasher {
                     case SHA3_384 -> hex(digest("SHA3-384", accumulator));
                     case SHA3_512 -> hex(digest("SHA3-512", accumulator));
                     case MD2, MD4, TIGER, BLAKE2B_160, BLAKE2B_256, BLAKE2B_384, BLAKE2B_512, WHIRLPOOL ->
-                        LegacyDigests.hex(step, accumulator);
+                    {
+                        // BouncyCastle скачивается один раз, когда впервые встретился такой хеш.
+                        Libraries.ensure(Libraries.Lib.BOUNCYCASTLE);
+                        yield LegacyDigests.hex(step, accumulator);
+                    }
                 };
             }
         }

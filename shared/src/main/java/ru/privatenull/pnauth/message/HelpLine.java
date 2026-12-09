@@ -29,7 +29,7 @@ final class HelpLine {
         }
         String command = usage.substring(0, start);
         String arguments = usage.substring(start).trim();
-        boolean english = "en".equalsIgnoreCase(Config.MAIN.LOCALE);
+        boolean english = false;
         String footer = "<gradient:#FFB347:#FF772A>" + (english ? "LMB" : "ЛКМ") + "</gradient>  <color:#FFFFFF>"
             + (english ? "Insert into chat" : "Вставить в чат") + "</color>";
         return "  <color:#FFB347>▸</color> <click:suggest_command:'" + command + (arguments.startsWith("<") ? " " : "")

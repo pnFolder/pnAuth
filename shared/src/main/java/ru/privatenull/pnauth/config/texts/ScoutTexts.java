@@ -30,9 +30,13 @@ public final class ScoutTexts {
                 + "--check]</color></click> <color:#C2CBD3>dry run, nothing written</color>",
             "  <click:suggest_command:'/auth scout import'><color:#FFC27A>[import]</color></click> "
                 + "<color:#C2CBD3>import; a backup is made first</color>"));
-        CONSOLE_ONLY = Message.of("Console only: this command contains a password.");
-        NOTHING_YET = Message.of("Connect a database from the console first: auth scout <path or address>.");
-        TABLE = Message.of("Account table: {table}. Columns: {columns}");
+        CONSOLE_ONLY = Message.of(List.of(
+            "  <color:#FFB347>⚠</color>  <color:#FFF4E3>Console only</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>this command contains a password.</color>"));
+        NOTHING_YET = Message.of(List.of(
+            "  <color:#FFB347>⚠</color>  <color:#FFF4E3>Connect a database from the console first</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>auth scout <path or address>.</color>"));
+        TABLE = Message.of("  <color:#FFB347>✦</color>  <color:#FFFFFF>Account table: {table}. Columns: {columns}</color>");
         FIELD = Message.of("  {role} ← {column}  {percent}%  <click:suggest_command:'/auth scout set {role} "
             + "'><color:#FFC27A>[change]</color></click> <click:run_command:'/auth scout why "
             + "{role}'><color:#FFC27A>[why]</color></click>");
@@ -47,17 +51,29 @@ public final class ScoutTexts {
             + "<click:run_command:'/auth scout import --check'><color:#FFC27A>[Dry run]</color></click> "
             + "<click:suggest_command:'/auth scout import'><color:#FFC27A>[Import]</color></click>");
         WHY = Message.of("{role}: {why}");
-        TEST_OK = Message.of("The password matches, method: {recipe}. Next: auth scout import --check");
-        TEST_FAILED = Message.of("No known method matches this password. Check the password and salt fields.");
-        NOT_READY = Message.of("Import is locked: a name field, a successful test and confirmed fields are required.");
-        NO_FILE = Message.of("No such file or folder: {reason}");
-        NO_DATABASE_IN_FOLDER = Message.of("No database and no JSON, CSV or YAML files in the folder. If the plugin uses a database server, give its address.");
-        SEVERAL_DATABASES = Message.of("Several databases, name one file: {reason}");
-        NOT_RECOGNIZED = Message.of("Unknown format. SQL, MongoDB, JSON, CSV and YAML work; export anything else to JSON or CSV.");
-        WRONG_PASSWORD = Message.of("The database rejected the user or password.");
-        UNREACHABLE = Message.of("Cannot reach the database server: check host, port and access from this machine.");
-        UNKNOWN_DATABASE = Message.of("The server answers, but there is no such database.");
-        NO_DRIVER = Message.of("There is no driver for this address.");
+        TEST_OK = Message.of(List.of(
+            "  <color:#9EFC65>✔</color>  <color:#EFFFF2>The password matches, method</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>{recipe}. Next: auth scout import --check</color>"));
+        TEST_FAILED = Message.of(List.of(
+            "  <color:#FF8A8A>✖</color>  <color:#FFE3E3>No known method matches this password</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>Check the password and salt fields.</color>"));
+        NOT_READY = Message.of(List.of(
+            "  <color:#FFB347>⚠</color>  <color:#FFF4E3>Import is locked</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>a name field, a successful test and confirmed fields are required.</color>"));
+        NO_FILE = Message.of("  <color:#FF8A8A>✖</color>  <color:#FFE3E3>No such file or folder: {reason}</color>");
+        NO_DATABASE_IN_FOLDER = Message.of(List.of(
+            "  <color:#FF8A8A>✖</color>  <color:#FFE3E3>No database and no JSON, CSV or YAML files in the folder</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>If the plugin uses a database server, give its address.</color>"));
+        SEVERAL_DATABASES = Message.of("  <color:#FFB347>⚠</color>  <color:#FFF4E3>Several databases, name one file: {reason}</color>");
+        NOT_RECOGNIZED = Message.of(List.of(
+            "  <color:#FF8A8A>✖</color>  <color:#FFE3E3>Unknown format</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>SQL, MongoDB, JSON, CSV and YAML work; export anything else to JSON or CSV.</color>"));
+        WRONG_PASSWORD = Message.of("  <color:#FF8A8A>✖</color>  <color:#FFE3E3>The database rejected the user or password</color>");
+        UNREACHABLE = Message.of(List.of(
+            "  <color:#FF8A8A>✖</color>  <color:#FFE3E3>Cannot reach the database server</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>check host, port and access from this machine.</color>"));
+        UNKNOWN_DATABASE = Message.of("  <color:#FF8A8A>✖</color>  <color:#FFE3E3>The server answers, but there is no such database</color>");
+        NO_DRIVER = Message.of("  <color:#FF8A8A>✖</color>  <color:#FFE3E3>There is no driver for this address</color>");
         ERROR = Message.of("Scout: {reason}");
     }
 
@@ -83,9 +99,15 @@ public final class ScoutTexts {
             + "--check]</color></click> <color:#C2CBD3>пробный прогон без записи</color>",
         "  <click:suggest_command:'/auth scout import'><color:#FFC27A>[import]</color></click> "
             + "<color:#C2CBD3>перенести; сначала делается копия базы</color>"));
-    public Message CONSOLE_ONLY = Message.of("Эту команду — только из консоли: в ней пароль.");
-    public Message NOTHING_YET = Message.of("Сначала подключите базу из консоли: auth scout <путь или адрес>.");
-    public Message TABLE = Message.of("Таблица аккаунтов: {table}. Столбцы: {columns}");
+    public Message CONSOLE_ONLY = Message.of(List.of(
+            "  <color:#FFB347>⚠</color>  <color:#FFF4E3>Эту команду — только из консоли</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>в ней пароль.</color>"));
+    public Message NOTHING_YET = Message.of(List.of(
+            "  <color:#FFB347>⚠</color>  <color:#FFF4E3>Сначала подключите базу из консоли</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>auth scout <путь или адрес>.</color>"));
+    public Message TABLE = Message.of(List.of(
+            "  <color:#FFB347>✦</color>  <color:#FFFFFF>Таблица аккаунтов</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>{table}. Столбцы: {columns}</color>"));
     public Message FIELD = Message.of("  {role} ← {column}  {percent}%  <click:suggest_command:'/auth scout set {role} "
         + "'><color:#FFC27A>[изменить]</color></click> <click:run_command:'/auth scout why "
         + "{role}'><color:#FFC27A>[почему]</color></click>");
@@ -102,17 +124,28 @@ public final class ScoutTexts {
         + "прогон]</color></click> <click:suggest_command:'/auth scout "
         + "import'><color:#FFC27A>[Перенести]</color></click>");
     public Message WHY = Message.of("{role}: {why}");
-    public Message TEST_OK = Message.of("Пароль подошёл, способ: {recipe}. Дальше: auth scout import --check");
-    public Message TEST_FAILED = Message.of("Пароль не подошёл ни одним известным способом. Проверьте поля password и salt.");
-    public Message NOT_READY = Message.of("Перенос закрыт: нужны поле name, удачный test и подтверждённые поля.");
-    public Message NO_FILE = Message.of("Нет такого файла или папки: {reason}");
-    public Message NO_DATABASE_IN_FOLDER = Message.of("В папке нет ни базы, ни файлов JSON, CSV, YAML. Если плагин хранит игроков на сервере баз, дайте его "
-        + "адрес.");
-    public Message SEVERAL_DATABASES = Message.of("Баз несколько, укажите один файл: {reason}");
-    public Message NOT_RECOGNIZED = Message.of("Не узнаю формат. Подходят SQL, MongoDB, JSON, CSV и YAML; другое выгрузите в JSON или CSV.");
-    public Message WRONG_PASSWORD = Message.of("База не приняла логин или пароль.");
-    public Message UNREACHABLE = Message.of("До сервера базы не достучаться: проверьте хост, порт и доступ с этой машины.");
-    public Message UNKNOWN_DATABASE = Message.of("Сервер отвечает, но базы с таким именем нет.");
-    public Message NO_DRIVER = Message.of("Для такого адреса нет драйвера.");
+    public Message TEST_OK = Message.of(List.of(
+            "  <color:#9EFC65>✔</color>  <color:#EFFFF2>Пароль подошёл, способ</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>{recipe}. Дальше: auth scout import --check</color>"));
+    public Message TEST_FAILED = Message.of(List.of(
+            "  <color:#FF8A8A>✖</color>  <color:#FFE3E3>Пароль не подошёл ни одним известным способом</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>Проверьте поля password и salt.</color>"));
+    public Message NOT_READY = Message.of(List.of(
+            "  <color:#FFB347>⚠</color>  <color:#FFF4E3>Перенос закрыт</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>нужны поле name, удачный test и подтверждённые поля.</color>"));
+    public Message NO_FILE = Message.of("  <color:#FF8A8A>✖</color>  <color:#FFE3E3>Нет такого файла или папки: {reason}</color>");
+    public Message NO_DATABASE_IN_FOLDER = Message.of(List.of(
+            "  <color:#FF8A8A>✖</color>  <color:#FFE3E3>В папке нет ни базы, ни файлов JSON, CSV, YAML</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>Если плагин хранит игроков на сервере баз, дайте его адрес.</color>"));
+    public Message SEVERAL_DATABASES = Message.of("  <color:#FFB347>⚠</color>  <color:#FFF4E3>Баз несколько, укажите один файл: {reason}</color>");
+    public Message NOT_RECOGNIZED = Message.of(List.of(
+            "  <color:#FF8A8A>✖</color>  <color:#FFE3E3>Не узнаю формат</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>Подходят SQL, MongoDB, JSON, CSV и YAML; другое выгрузите в JSON или CSV.</color>"));
+    public Message WRONG_PASSWORD = Message.of("  <color:#FF8A8A>✖</color>  <color:#FFE3E3>База не приняла логин или пароль</color>");
+    public Message UNREACHABLE = Message.of(List.of(
+            "  <color:#FF8A8A>✖</color>  <color:#FFE3E3>До сервера базы не достучаться</color>",
+            "     <color:#69747E>↳</color> <color:#C2CBD3>проверьте хост, порт и доступ с этой машины.</color>"));
+    public Message UNKNOWN_DATABASE = Message.of("  <color:#FF8A8A>✖</color>  <color:#FFE3E3>Сервер отвечает, но базы с таким именем нет</color>");
+    public Message NO_DRIVER = Message.of("  <color:#FF8A8A>✖</color>  <color:#FFE3E3>Для такого адреса нет драйвера</color>");
     public Message ERROR = Message.of("Следопыт: {reason}");
 }

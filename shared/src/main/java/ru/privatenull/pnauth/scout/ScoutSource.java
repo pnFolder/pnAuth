@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.scout;
 
+import ru.privatenull.pnauth.libs.Libraries;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,9 @@ interface ScoutSource {
         String url = address.url();
         if (url.startsWith("jdbc:")) {
             return new SqlSource(url, address.user(), address.password());
+        }
+        if (url.startsWith("mongodb")) {
+            Libraries.ensure(Libraries.Lib.MONGODB);
         }
         return url.startsWith("mongodb") ? new MongoSource(url) : new FileSource(java.nio.file.Path.of(url.substring("file:".length())));
     }

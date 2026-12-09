@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.limbo.picolimbo;
 
+import ru.privatenull.pnauth.libs.Libraries;
 import ru.privatenull.pnauth.platform.DataFolder;
 import ru.privatenull.pnauth.limbo.LimboServer;
 import ru.privatenull.pnauth.limbo.LimboServerContext;
@@ -18,6 +19,8 @@ public class PicoLimboProvider implements LimboServerProvider {
 
     @Override
     public LimboServer create(LimboServerContext context) {
+        // JNA нужен классам PicoLimbo уже при создании: качаем до них.
+        Libraries.ensure(Libraries.Lib.JNA);
         try {
             PicoLimboConfigStore store = new PicoLimboConfigStore();
             Path limboFolder = DataFolder.hidden(context.dataDirectory(), "limbo");

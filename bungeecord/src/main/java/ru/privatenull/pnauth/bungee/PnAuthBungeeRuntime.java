@@ -355,6 +355,9 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
                 ? List.<ProxiedPlayer>of() : proxyServer.getPlayers().stream()
                 .filter(player -> !bootstrap.authService.isAuthenticated(player.getUniqueId()))
                 .toList();
+            var entered = bootstrap == null ? List.<ProxiedPlayer>of() : proxyServer.getPlayers().stream()
+                .filter(player -> bootstrap.authService.isAuthenticated(player.getUniqueId()))
+                .toList();
             shutdownComponents(true);
             onEnable(retainedLimbo, candidate);
             if (!isActive()) {
@@ -363,6 +366,8 @@ public class PnAuthBungeeRuntime implements PnAuthHandle {
                     StartupFailure.PLAYER_MESSAGE)));
                 return fromConsole ? "" : "pnAuth не запустился, подробности в консоли.";
             }
+            waiting.forEach(player -> listener.resume(player, false));
+            entered.forEach(player -> listener.resume(player, true));
             return Config.TEXTS.ADMIN.CONFIG.RELOAD.SUCCESS.text();
         } catch (Exception error) {
             ConfigErrorNotice.showReloadError(

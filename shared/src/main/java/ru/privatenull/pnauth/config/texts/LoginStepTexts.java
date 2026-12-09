@@ -108,11 +108,21 @@ public final class LoginStepTexts {
             void english() {
                 TEXT = Message.of("{steps}<color:#4B5563>   ┃   </color>{time}");
                 PARTS.english();
+                COMPACT = Message.of("<gradient:#FFFFFF:#FFE0B5>{task}</gradient>  {time}");
+                COMPACT_TIME = Message.of("<color:#AAAAAA><italic>[{seconds}s]</italic></color>");
+                COMPACT_HURRY = Message.of("<color:#FF9B9B><italic>[{seconds}s]</italic></color>");
+                COMPACT_OR = Message.of("or {hint}");
+                COMPACT_ERROR = Message.of("<color:#FFD0D0>{error}</color>  {time}");
                 ERROR = Message.of("<bold><gradient:#FF5E7E:#FFB199>{error}</gradient></bold><color:#6B7682>   |   </color>{time}");
             }
 
             public Message TEXT = Message.of("{steps}<color:#4B5563>   ┃   </color>{time}");
             public StepsBarParts PARTS = new StepsBarParts();
+            public Message COMPACT = Message.of("<gradient:#FFFFFF:#FFE0B5>{task}</gradient>  {time}");
+            public Message COMPACT_TIME = Message.of("<color:#AAAAAA><italic>[{seconds} сек.]</italic></color>");
+            public Message COMPACT_HURRY = Message.of("<color:#FF9B9B><italic>[{seconds} сек.]</italic></color>");
+            public Message COMPACT_OR = Message.of("или {hint}");
+            public Message COMPACT_ERROR = Message.of("<color:#FFD0D0>{error}</color>  {time}");
             public Message ERROR = Message.of("<bold><gradient:#FF5E7E:#FFB199>{error}</gradient></bold><color:#6B7682>   |   </color>{time}");
 
             public static final class StepsBarParts {
@@ -171,12 +181,21 @@ public final class LoginStepTexts {
                 SUBTITLE = Message.of("<color:#AEB8C2>{hint}</color>");
                 ERROR_TITLE = Message.of("<bold><gradient:#FF5E7E:#FFB199>{error}</gradient></bold>");
                 ERROR_SUBTITLE = Message.of("<color:#FFD9A8>{advice}</color>");
+                SHORT_TITLE = Message.of("<gradient:#FFF1DC:#FFC27A>{short}</gradient>");
+                SHORT_SUBTITLE = Message.of("<color:#C2CBD3>{hint}</color>");
+                SHORT_ERROR_TITLE = Message.of("<color:#FF8A8A>{short}</color>");
+                SHORT_ERROR_SUBTITLE = Message.of("<color:#FFD0D0>{error}</color>");
             }
 
             public Message TITLE = Message.of("<gradient:#FFFFFF:#D6F3FF:#BDE3FF>{step}</gradient>");
             public Message SUBTITLE = Message.of("<color:#AEB8C2>{hint}</color>");
             public Message ERROR_TITLE = Message.of("<bold><gradient:#FF5E7E:#FFB199>{error}</gradient></bold>");
             public Message ERROR_SUBTITLE = Message.of("<color:#FFD9A8>{advice}</color>");
+            /** Вид compact: крупно одно слово, чтобы не обрезалось, мелко — что сделать. */
+            public Message SHORT_TITLE = Message.of("<gradient:#FFF1DC:#FFC27A>{short}</gradient>");
+            public Message SHORT_SUBTITLE = Message.of("<color:#C2CBD3>{hint}</color>");
+            public Message SHORT_ERROR_TITLE = Message.of("<color:#FF8A8A>{short}</color>");
+            public Message SHORT_ERROR_SUBTITLE = Message.of("<color:#FFD0D0>{error}</color>");
         }
 
         public static final class StepsCaptcha {

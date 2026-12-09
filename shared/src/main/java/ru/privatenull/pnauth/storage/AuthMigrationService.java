@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.storage;
 
+import ru.privatenull.pnauth.libs.Libraries;
 import ru.privatenull.pnauth.security.password.HashAlgorithm;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -167,10 +168,11 @@ public class AuthMigrationService implements AutoCloseable {
 
     private int run(String query, RowReader reader, String url, String username, String password, boolean dryRun) {
         Tally tally = new Tally(dryRun);
+        Libraries.ensureJdbc(url);
         try (Connection conn = (username == null || username.isBlank())
                 ? DriverManager.getConnection(url)
                 : DriverManager.getConnection(url, username, password != null ? password : "");
-             Statement statement = conn.createStatement();
+             Statement statement = ansiQuotes(conn.createStatement(), url);
              ResultSet result = statement.executeQuery(query)) {
             while (result.next()) {
                 tally.add(() -> reader.read(result));
@@ -179,6 +181,14 @@ public class AuthMigrationService implements AutoCloseable {
         } catch (SQLException exception) {
             throw new IllegalStateException("Could not migrate authentication database", exception);
         }
+    }
+
+    /** Запрос BaronessAuth берёт имена в двойные кавычки: MySQL и MariaDB понимают их только в этом режиме. */
+    private static Statement ansiQuotes(Statement statement, String url) throws SQLException {
+        if (url.startsWith("jdbc:mysql:") || url.startsWith("jdbc:mariadb:")) {
+            statement.execute("SET SESSION sql_mode = CONCAT(@@sql_mode, ',ANSI_QUOTES')");
+        }
+        return statement;
     }
 
     @Override

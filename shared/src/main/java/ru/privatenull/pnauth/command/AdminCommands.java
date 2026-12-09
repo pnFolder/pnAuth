@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.command;
 
+import ru.privatenull.pnauth.limbo.LimboDownloads;
 import ru.privatenull.pnauth.config.Config;
 import ru.privatenull.pnauth.flow.OnlinePresence;
 import ru.privatenull.pnauth.message.Message;
@@ -17,9 +18,9 @@ import ru.privatenull.pnauth.message.AuthMessages;
 final class AdminCommands {
     private static final Set<String> NAMES = Set.of(
         "unregister", "unreg", "changepassword", "changepass", "forcelogin", "forceregister", "forcereg", "forcepremium",
-        "premium", "register", "broadcast", "migrate", "info", "ip", "alerts", "figures", "unlink", "unlock", "freeze",
+        "premium", "register", "broadcast", "migrate", "info", "ip", "alerts", "figures", "bar", "unlink", "unlock", "freeze",
         "unfreeze", "limbo", "config", "backup", "backups", "scout", "presence", "release", "history", "sessionreset",
-        "forcelink");
+        "forcelink", "downloads");
 
     private final CommandSupport support;
     private final AuthApi api;
@@ -85,10 +86,13 @@ final class AdminCommands {
             case "backup", "backups" -> serverCommands.backup(args);
             case "config" -> serverCommands.configFiles();
             case "limbo" -> serverCommands.limbo(args);
+            case "downloads" -> completed(LimboDownloads.report());
             case "broadcast" -> serverCommands.broadcast(args);
             case "migrate" -> serverCommands.migrate(args);
             case "scout" -> serverCommands.scout(request, args);
             case "presence", "release" -> presenceCommand.run(command, args);
+            case "bar" -> completed(messages.steps().barPreview().stream()
+                .map(line -> messages.text(Message.of(line))).toList());
             case "figures" -> completed(messages.steps().figures(args.isEmpty() ? null : args.get(0)));
             case "unregister", "unreg" -> unregister(args);
             case "changepassword", "changepass" -> changePassword(args);

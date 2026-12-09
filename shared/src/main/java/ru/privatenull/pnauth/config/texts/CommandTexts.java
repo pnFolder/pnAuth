@@ -17,15 +17,44 @@ public final class CommandTexts {
                 + "<color:#A7F3D0>{duration}</color>.</color>");
         PLAYER_NOT_FOUND = Message.of("  <color:#FF8A8A>✖</color>  <color:#FFEDED>Player not found.</color>");
         HELP = Message.of(List.of(
-            "",
-            "  <gradient:#FFB347:#FF772A><bold>Account commands</bold></gradient>  <color:#69747E>click to "
+            "", "  <gradient:#FFB347:#FF772A><bold>Account commands</bold></gradient>  <color:#69747E>click to "
                 + "insert</color>",
-            "/register <password> <repeat> — create an account",
-            "/login <password> — sign in",
-            "/logout — end the session",
-            "/changepassword <old> <new> — change password",
-            "/totp <enable|verify|disable> — two-factor protection",
-            "/status — account status",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/register '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/register</bold></color><newline><newline> <color:#C2CBD3>create an "
+                + "account</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into "
+                + "chat</color>'><color:#FFC27A><underlined>/register</underlined></color> "
+                + "<color:#69747E><password> <repeat></color></hover></click>  <color:#C2CBD3>create an "
+                + "account</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/login '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/login</bold></color><newline><newline> <color:#C2CBD3>sign "
+                + "in</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  <color:#FFFFFF>Insert "
+                + "into chat</color>'><color:#FFC27A><underlined>/login</underlined></color> "
+                + "<color:#69747E><password></color></hover></click>  <color:#C2CBD3>sign in</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/logout'><hover:show_text:' "
+                + "<color:#FFC27A><bold>/logout</bold></color><newline><newline> <color:#C2CBD3>end the "
+                + "session</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into "
+                + "chat</color>'><color:#FFC27A><underlined>/logout</underlined></color></hover></click>  "
+                + "<color:#C2CBD3>end the session</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/changepassword '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/changepassword</bold></color><newline><newline> <color:#C2CBD3>change "
+                + "password</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into "
+                + "chat</color>'><color:#FFC27A><underlined>/changepassword</underlined></color> "
+                + "<color:#69747E><old> <new></color></hover></click>  <color:#C2CBD3>change password</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/totp '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/totp</bold></color><newline><newline> <color:#C2CBD3>two-factor "
+                + "protection</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/totp</underlined></color> "
+                + "<color:#69747E><enable|verify|disable></color></hover></click>  <color:#C2CBD3>two-factor "
+                + "protection</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/status'><hover:show_text:' "
+                + "<color:#FFC27A><bold>/status</bold></color><newline><newline> <color:#C2CBD3>account "
+                + "status</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into "
+                + "chat</color>'><color:#FFC27A><underlined>/status</underlined></color></hover></click>  "
+                + "<color:#C2CBD3>account status</color>",
             "  <color:#69747E>↳</color> <color:#C2CBD3>Click a command to insert it into chat</color>"));
         USAGE.english();
         RESULT.english();
@@ -43,15 +72,43 @@ public final class CommandTexts {
             + "<color:#A7F3D0>{duration}</color>.</color>");
     public Message PLAYER_NOT_FOUND = Message.of("  <color:#FF8A8A>✖</color>  <color:#FFEDED>Игрок не найден.</color>");
     public Message HELP = Message.of(List.of(
-        "",
-        "  <gradient:#FFB347:#FF772A><bold>Команды аккаунта</bold></gradient>  <color:#69747E>нажмите, "
+        "", "  <gradient:#FFB347:#FF772A><bold>Команды аккаунта</bold></gradient>  <color:#69747E>нажмите, "
             + "чтобы вставить</color>",
-        "/register <пароль> <повтор> — создать аккаунт",
-        "/login <пароль> — войти в аккаунт",
-        "/logout — выйти из сессии",
-        "/changepassword <старый> <новый> — сменить пароль",
-        "/totp <enable|verify|disable> — двухфакторная защита",
-        "/status — статус аккаунта",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/register '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/register</bold></color><newline><newline> <color:#C2CBD3>создать "
+            + "аккаунт</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в "
+            + "чат</color>'><color:#FFC27A><underlined>/register</underlined></color> <color:#69747E><пароль> "
+            + "<повтор></color></hover></click>  <color:#C2CBD3>создать аккаунт</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/login '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/login</bold></color><newline><newline> <color:#C2CBD3>войти в "
+            + "аккаунт</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/login</underlined></color> "
+            + "<color:#69747E><пароль></color></hover></click>  <color:#C2CBD3>войти в аккаунт</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/logout'><hover:show_text:' "
+            + "<color:#FFC27A><bold>/logout</bold></color><newline><newline> <color:#C2CBD3>выйти из "
+            + "сессии</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в "
+            + "чат</color>'><color:#FFC27A><underlined>/logout</underlined></color></hover></click>  "
+            + "<color:#C2CBD3>выйти из сессии</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/changepassword '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/changepassword</bold></color><newline><newline> <color:#C2CBD3>сменить "
+            + "пароль</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в "
+            + "чат</color>'><color:#FFC27A><underlined>/changepassword</underlined></color> "
+            + "<color:#69747E><старый> <новый></color></hover></click>  <color:#C2CBD3>сменить пароль</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/totp '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/totp</bold></color><newline><newline> <color:#C2CBD3>двухфакторная "
+            + "защита</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/totp</underlined></color> "
+            + "<color:#69747E><enable|verify|disable></color></hover></click>  <color:#C2CBD3>двухфакторная "
+            + "защита</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/status'><hover:show_text:' "
+            + "<color:#FFC27A><bold>/status</bold></color><newline><newline> <color:#C2CBD3>статус "
+            + "аккаунта</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в "
+            + "чат</color>'><color:#FFC27A><underlined>/status</underlined></color></hover></click>  "
+            + "<color:#C2CBD3>статус аккаунта</color>",
         "  <color:#69747E>↳</color> <color:#C2CBD3>Нажмите на команду, чтобы вставить её в чат</color>"));
     public Usage USAGE = new Usage();
     public Result RESULT = new Result();

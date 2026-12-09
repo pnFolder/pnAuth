@@ -1,5 +1,6 @@
 package ru.privatenull.pnauth.storage;
 
+import ru.privatenull.pnauth.libs.Libraries;
 import ru.privatenull.pnauth.security.password.HashAlgorithm;
 import ru.privatenull.pnauth.api.DialogPreference;
 
@@ -730,6 +731,7 @@ public class JdbcAuthRepository implements AuthRepository {
     }
 
     private Connection open() throws SQLException {
+        Libraries.ensureJdbc(url);
         if (username.isBlank()) {
             return DriverManager.getConnection(url);
         }
@@ -783,6 +785,7 @@ public class JdbcAuthRepository implements AuthRepository {
     }
 
     private static void loadDriver(String url) {
+        Libraries.ensureJdbc(url);
         String driver;
         if (url.startsWith("jdbc:sqlite:")) {
             driver = "org.sqlite.JDBC";

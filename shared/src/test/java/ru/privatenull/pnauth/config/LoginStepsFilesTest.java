@@ -24,6 +24,8 @@ class LoginStepsFilesTest extends ConfigTestSupport {
 
         AuthMessages messages = AuthMessagesYamlConfig.compose("ru", loaded.texts(), MessageFormat.MINI_MESSAGE);
         messages.formats(loaded.formats());
+        assertTrue(file.contains("style: compact") && file.contains("rotate-every: 3s"), file);
+        messages.formats(messages.formats().withStepsStyle(messages.formats().steps().withBarStyle("classic")));
         UUID player = UUID.randomUUID();
         String column = messages.steps().chat(AuthStatus.UNREGISTERED, "Steve", player);
         assertTrue(column.contains("Придумайте пароль") && column.contains("Steve"), column);

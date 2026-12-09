@@ -3,9 +3,11 @@ package ru.privatenull.pnauth.limbo.process;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ru.privatenull.pnauth.config.settings.HttpSettings;
+import ru.privatenull.pnauth.libs.DownloadProgress;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -24,7 +26,7 @@ public final class Downloads {
     }
 
     public static JsonNode json(String url) throws IOException {
-        try (InputStream body = open(url)) {
+        try (InputStream body = open(url).body()) {
             return new ObjectMapper().readTree(body);
         }
     }
@@ -42,8 +44,11 @@ public final class Downloads {
         Files.createDirectories(target.toAbsolutePath().getParent());
         Path temporary = target.resolveSibling(target.getFileName() + ".download");
         try {
-            try (InputStream body = open(url)) {
-                Files.copy(body, temporary, StandardCopyOption.REPLACE_EXISTING);
+            HttpResponse<InputStream> response = open(url);
+            try (InputStream body = response.body();
+                 OutputStream output = Files.newOutputStream(temporary)) {
+                DownloadProgress.copy("Загрузка " + target.getFileName(), body, output,
+                    response.headers().firstValueAsLong("Content-Length").orElse(-1L), Long.MAX_VALUE);
             }
             if (!digest(temporary, algorithm).equalsIgnoreCase(expected)) {
                 throw new IOException("Контрольная сумма не совпала: " + url);
@@ -54,7 +59,7 @@ public final class Downloads {
         }
     }
 
-    private static InputStream open(String url) throws IOException {
+    private static HttpResponse<InputStream> open(String url) throws IOException {
         URI uri = URI.create(url);
         if (!"https".equalsIgnoreCase(uri.getScheme())) {
             throw new IOException("Скачивание только по https: " + url);
@@ -74,7 +79,7 @@ public final class Downloads {
                 response.body().close();
                 throw new IOException("HTTP " + response.statusCode() + ": " + url);
             }
-            return response.body();
+            return response;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IOException("Скачивание прервано: " + url, interrupted);

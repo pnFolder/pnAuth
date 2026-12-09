@@ -111,21 +111,39 @@ tasks.named('shadowJar') {
         duplicatesStrategy = DuplicatesStrategy.INCLUDE
     }
     mergeServiceFiles()
+    // Размер jar: тяжёлые библиотеки не вшиваются, а скачиваются pnLibrary при первом обращении
+    // (каталог и версии: shared → ru.privatenull.pnauth.libs.Libraries; версии в shared/build.gradle должны совпадать).
+    dependencies {
+        exclude(dependency('org.xerial:sqlite-jdbc'))
+        exclude(dependency('com.mysql:mysql-connector-j'))
+        exclude(dependency('com.google.protobuf:protobuf-java'))
+        exclude(dependency('org.mariadb.jdbc:mariadb-java-client'))
+        exclude(dependency('com.h2database:h2'))
+        exclude(dependency('org.postgresql:postgresql'))
+        exclude(dependency('org.mongodb:.*'))
+        exclude(dependency('net.java.dev.jna:.*'))
+        // Тянутся только для входа MariaDB через Windows SSPI.
+        exclude(dependency('com.github.waffle:.*'))
+        exclude(dependency('com.github.ben-manes.caffeine:caffeine'))
+        exclude(dependency('org.slf4j:jcl-over-slf4j'))
+        exclude(dependency('org.bouncycastle:bcprov-jdk18on'))
+        exclude(dependency('de.mkammerer:.*'))
+        exclude(dependency('com.fasterxml.jackson.core:.*'))
+        exclude(dependency('com.fasterxml.jackson.dataformat:.*'))
+    }
     from({ project.configurations.adventureSerializerApi.collect { zipTree(it) } }) {
         include 'net/kyori/adventure/text/serializer/*.class'
     }
     relocate 'org.yaml.snakeyaml', 'ru.privatenull.pnauth.libs.snakeyaml'
-    relocate 'org.bouncycastle', 'ru.privatenull.pnauth.libs.bouncycastle'
     // Подписи BouncyCastle после переноса пакетов не сходятся, а загрузчик на них ругается.
     exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
-    relocate 'com.mongodb', 'ru.privatenull.pnauth.libs.mongodb'
-    relocate 'org.bson', 'ru.privatenull.pnauth.libs.bson'
-    relocate 'com.fasterxml.jackson', 'ru.privatenull.pnauth.libs.jackson'
     relocate 'org.pnfolder.pnlibrary.bootstrap', 'ru.privatenull.pnauth.libs.pnbootstrap'
     relocate 'org.pnfolder.pnlibrary.bukkit.bootstrap', 'ru.privatenull.pnauth.libs.pnbootstrap.bukkit'
     relocate 'org.pnfolder.pnlibrary.bungee.bootstrap', 'ru.privatenull.pnauth.libs.pnbootstrap.bungee'
     relocate 'org.pnfolder.pnlibrary.velocity.bootstrap', 'ru.privatenull.pnauth.libs.pnbootstrap.velocity'
     relocate 'org.pnfolder.pnlibrary.console', 'ru.privatenull.pnauth.libs.pnbootstrap.console'
+    // Картинки ботов качаются с GitHub, в jar их нет.
+    exclude 'banners/**'
     manifest {
         attributes(
                 'Implementation-Title': 'pnAuth',

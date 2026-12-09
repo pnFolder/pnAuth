@@ -33,6 +33,8 @@ public final class LimboServers implements LimboServer {
         return java.util.Collections.unmodifiableMap(entries);
     }
 
+    /** Связь с lobby-агентами; {@code null}, если на прокси её нет или нет ни одного Paper. */
+
     /** Имя на прокси → настройки, с которыми сервер запущен. */
     public Map<String, LimboFile> settings() {
         return java.util.Collections.unmodifiableMap(settings);

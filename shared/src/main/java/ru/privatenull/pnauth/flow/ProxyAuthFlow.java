@@ -24,6 +24,7 @@ import ru.privatenull.pnauth.flow.request.InitialServerRequest;
 import ru.privatenull.pnauth.flow.request.KickRequest;
 import ru.privatenull.pnauth.flow.request.PreLoginRequest;
 import ru.privatenull.pnauth.flow.request.ServerRequest;
+import ru.privatenull.pnauth.limbo.LimboDownloads;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.routing.ServerBalancerFactory;
 
@@ -209,6 +210,10 @@ public final class ProxyAuthFlow {
         String proxyConfigName,
         PluginMessages messages
     ) {
+        // Лобби не скачалось: одной понятной карточки достаточно, замечание о маршрутах только запутает.
+        if (LimboDownloads.showNotice(messages)) {
+            return;
+        }
         List<String> warnings = findServerTargetWarnings(config, serverRegistered, proxyConfigName);
         if (warnings.isEmpty()) {
             return;
@@ -325,6 +330,10 @@ public final class ProxyAuthFlow {
     }
 
     private String authServerMissingMessage() {
+        if (LimboDownloads.failure().isPresent()) {
+            return "<color:#FFC27A>Вход временно недоступен.</color><newline>"
+                + "<color:#C2CBD3>Мы уже чиним, зайдите чуть позже.</color>";
+        }
         return Config.TEXTS.LOGIN.ACCESS.AUTH_SERVER_MISSING.text(Map.of("server", String.join(", ", Config.SERVERS.authServers())));
     }
 

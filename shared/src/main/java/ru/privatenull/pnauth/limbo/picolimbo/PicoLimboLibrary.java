@@ -6,6 +6,8 @@ import com.sun.jna.Native;
 import com.sun.jna.Platform;
 import com.sun.jna.Pointer;
 import ru.privatenull.pnauth.config.settings.HttpSettings;
+import ru.privatenull.pnauth.libs.DownloadProgress;
+import ru.privatenull.pnauth.limbo.LimboDownloadException;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -31,6 +33,7 @@ final class PicoLimboLibrary {
     private static final int DOWNLOAD_CONNECT_TIMEOUT_MILLIS = 15_000;
     private static final int DOWNLOAD_READ_TIMEOUT_MILLIS = 30_000;
     private static final long MAX_DOWNLOAD_BYTES = 128L * 1024 * 1024;
+    private static final int ATTEMPTS = 3;
 
     private PicoLimboLibrary() {
     }
@@ -42,7 +45,7 @@ final class PicoLimboLibrary {
         boolean wrapperChanged = Files.notExists(wrapper)
             || (settings.AUTO_DOWNLOAD && !sha256(wrapper).equalsIgnoreCase(settings.DOWNLOAD_SHA256));
         if (wrapperChanged) {
-            downloadAndVerify(wrapper, settings.DOWNLOAD_BASE_URL + wrapperName, settings.DOWNLOAD_SHA256);
+            downloadWithRetries(wrapper, settings.DOWNLOAD_BASE_URL + wrapperName, settings.DOWNLOAD_SHA256);
         }
         Path nativeLibrary = dataDirectory.resolve(nativeFileName());
         if (wrapperChanged || Files.notExists(nativeLibrary)) {
@@ -53,6 +56,21 @@ final class PicoLimboLibrary {
             NativeApi.class,
             Map.of(Library.OPTION_STRING_ENCODING, StandardCharsets.UTF_8.name())
         );
+    }
+
+    private static void downloadWithRetries(Path target, String url, String expected) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                downloadAndVerify(target, url, expected);
+                return;
+            } catch (IOException | SecurityException failure) {
+                DownloadProgress.note("PicoLimbo: попытка " + attempt + " из " + ATTEMPTS + " не удалась ("
+                    + failure.getMessage() + ")");
+                if (attempt == ATTEMPTS || Thread.currentThread().isInterrupted()) {
+                    throw new LimboDownloadException(url, target, failure);
+                }
+            }
+        }
     }
 
     private static void downloadAndVerify(Path target, String url, String expected) throws IOException {
@@ -82,16 +100,7 @@ final class PicoLimboLibrary {
             }
             try (InputStream input = response.body();
                  OutputStream output = Files.newOutputStream(temporary)) {
-                byte[] buffer = new byte[8192];
-                long downloaded = 0L;
-                int read;
-                while ((read = input.read(buffer)) != -1) {
-                    downloaded += read;
-                    if (downloaded > MAX_DOWNLOAD_BYTES) {
-                        throw new IOException("PicoLimbo wrapper exceeds maximum download size");
-                    }
-                    output.write(buffer, 0, read);
-                }
+                DownloadProgress.copy("Загрузка PicoLimbo", input, output, declared, MAX_DOWNLOAD_BYTES);
             }
             String actual = sha256(temporary);
             if (!actual.equalsIgnoreCase(expected)) {

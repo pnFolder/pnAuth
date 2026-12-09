@@ -1,5 +1,9 @@
 package ru.privatenull.pnauth.bungee.listener;
 
+import java.util.concurrent.CompletableFuture;
+import ru.privatenull.pnauth.platform.StartupFailure;
+import net.md_5.bungee.api.chat.TextComponent;
+
 import ru.privatenull.pnauth.config.Config;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
@@ -167,6 +171,37 @@ public class BungeeAuthListener implements Listener, AutoCloseable {
         deadlines.cancel(playerId);
         onlineIps.untrack(playerId);
         flow.quit(playerId);
+    }
+
+    /**
+     * Заново ведёт игрока, который был на прокси во время /auth reload: новая служба входа о нём не знает.
+     *
+     * @param wasAuthenticated игрок уже вошёл до перезагрузки — второй раз пароль не спрашиваем
+     */
+    public void resume(ProxiedPlayer player, boolean wasAuthenticated) {
+        UUID playerId = player.getUniqueId();
+        auth.onJoin(playerId, player.getName(), BungeePreLoginRequest.extractIp(player.getAddress()))
+            .thenCompose(status -> wasAuthenticated && !auth.isAuthenticated(playerId)
+                ? auth.forceLogin(player.getName()).thenApply(result -> status)
+                : CompletableFuture.completedFuture(status))
+            .whenComplete((status, error) -> {
+                if (error != null) {
+                    player.disconnect(TextComponent.fromLegacyText(StartupFailure.PLAYER_MESSAGE));
+                    return;
+                }
+                if (player.getServer() == null || !flow.isAuthServer(player.getServer().getInfo().getName())) {
+                    return;
+                }
+                if (auth.isAuthenticated(playerId)) {
+                    String backend = flow.selectBackendServer(null);
+                    if (backend != null && proxy.getServerInfo(backend) != null) {
+                        player.connect(proxy.getServerInfo(backend));
+                    }
+                    return;
+                }
+                deadlines.start(playerId, player.getPendingConnection().getVersion());
+                scheduleDialog(player);
+            });
     }
 
     private void scheduleDialog(ProxiedPlayer player) {

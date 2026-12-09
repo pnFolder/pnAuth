@@ -1,6 +1,9 @@
 package ru.privatenull.pnauth.platform;
 
 import java.util.function.Function;
+import ru.privatenull.pnauth.libs.DownloadProgress;
+import ru.privatenull.pnauth.libs.Libraries;
+import ru.privatenull.pnauth.libs.LibraryPreload;
 import ru.privatenull.pnauth.config.files.DatabaseFile;
 import ru.privatenull.pnauth.config.Config;
 import org.pnfolder.pnlibrary.api.logging.PnLogger;
@@ -25,6 +28,7 @@ import ru.privatenull.pnauth.security.totp.TotpService;
 import ru.privatenull.pnauth.service.AuthService;
 import ru.privatenull.pnauth.storage.AuthMigrationService;
 import ru.privatenull.pnauth.storage.JdbcAuthRepository;
+import ru.privatenull.pnauth.storage.PasswordFormats;
 import ru.privatenull.pnauth.verification.bot.ChatBot;
 
 import java.io.IOException;
@@ -33,6 +37,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
@@ -244,17 +249,28 @@ public class PnAuthBootstrap implements AutoCloseable {
             StartupResources resources = new StartupResources();
             Supplier<ScheduledExecutorService> background = () -> new ModuleExecutor(environment.module().getTasks());
             try {
-                LimboServer limboServer = LimboStartup.start(config, dataFolder, proxyAdapter, retainedLimbo,
-                    limboProviders, background, resources, logger);
-
+                DownloadProgress.use(logger::info);
+                // Сначала все библиотеки, потом запуск: Limbo и боты не начинаются, пока загрузка не кончилась.
+                LibraryPreload libraries = new LibraryPreload(logger::info, logger::warning);
                 DatabaseFile.Address database = Config.DATABASE.address(dataFolder);
+                libraries.driver(database.url());
                 JdbcAuthRepository repository = new JdbcAuthRepository(
                     database.url(),
                     database.username(),
                     database.password()
                 );
-
                 resources.own(repository);
+                PasswordFormats formats = PasswordFormats.read(database.url(), database.username(), database.password());
+                Set<Libraries.Lib> required = LibraryPreload.required(
+                    config.security().HASHING.algorithm(), formats.stored(), formats.chains());
+                if (Config.LIMBO.enabledServers().values().stream()
+                    .anyMatch(limbo -> "pico".equalsIgnoreCase(limbo.PROVIDER))) {
+                    required.add(Libraries.Lib.JNA);
+                }
+                libraries.rest(required);
+
+                LimboServer limboServer = LimboStartup.start(config, dataFolder, proxyAdapter, retainedLimbo,
+                    limboProviders, background, resources, logger);
 
                 AuthService authService = new AuthService(
                     repository,

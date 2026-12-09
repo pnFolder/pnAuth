@@ -5,6 +5,7 @@ import org.pnfolder.pnlibrary.api.diagnostics.report.DiagnosticContainer;
 import org.pnfolder.pnlibrary.api.platform.PlatformType;
 import org.pnfolder.pnlibrary.api.plugin.ModuleContext;
 import org.pnfolder.pnlibrary.api.plugin.PluginRegistration;
+import ru.privatenull.pnauth.libs.Libraries;
 import org.pnfolder.pnlibrary.api.remote.RemotePolicySettings;
 import org.pnfolder.pnlibrary.api.remote.result.PolicyErrorAction;
 import org.pnfolder.pnlibrary.api.runtime.PnLibrary;
@@ -129,6 +130,12 @@ public class PnLibraryRuntime implements AutoCloseable {
                         .build()
                 )
             );
+            // Драйверы баз, JNA и BouncyCastle в jar не лежат: pnLibrary скачивает их, когда они впервые нужны.
+            var libraries = Objects.requireNonNull(module).getLibraries();
+            // Без загрузчика библиотек (проверки без настоящей pnLibrary) всё уже лежит в classpath.
+            Libraries.use(libraries == null ? null : libraries::load);
+            // Jackson нужен почти сразу (сообщения, конфиги), поэтому качается на старте, до первого использования.
+            Libraries.ensure(Libraries.Lib.JACKSON);
             MessageComponents.logging(context().getLogger().with("component", "messages"));
             this.maintenance = Objects.requireNonNull(module).getTasks().schedule(
                 TaskSpec.builder()
@@ -208,6 +215,7 @@ public class PnLibraryRuntime implements AutoCloseable {
     }
 
     private void closeRegistration() {
+        Libraries.use(null);
         PluginRegistration closing = registration;
         registration = null;
         if (closing != null && !closing.isClosed()) {

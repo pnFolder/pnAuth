@@ -56,4 +56,67 @@ class PaperLobbyOptionsTest {
         world.BOOK = java.util.Arrays.asList("первая", " ", null, "вторая");
         assertEquals(List.of("первая", "вторая"), world.book());
     }
+
+    @Test
+    void rulesGoToTheAgentAndAreStrictByDefault() {
+        var strict = (java.util.Map<?, ?>) PaperLimboProvider.agentConfig(Path.of("p"), new LimboFile()).get("rules");
+        assertEquals(false, strict.get("chat"));
+        assertEquals(false, strict.get("build"));
+        assertEquals(List.of(), strict.get("commands"));
+
+        LimboFile open = new LimboFile();
+        open.RULES.CHAT = true;
+        open.RULES.COMMANDS = List.of("rules", " ");
+        open.RULES.GAME_MODE = "Creative";
+        var rules = (java.util.Map<?, ?>) PaperLimboProvider.agentConfig(Path.of("p"), open).get("rules");
+        assertEquals(true, rules.get("chat"));
+        assertEquals(List.of("rules"), rules.get("commands"));
+        assertEquals("creative", rules.get("game-mode"));
+        open.RULES.GAME_MODE = "god";
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, open::check);
+    }
+
+    @Test
+    void overlayCopiesFilesOverTheServerButNeverTheAgent(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path pnAuth = dir.resolve("pnAuth");
+        Path server = dir.resolve("server");
+        java.nio.file.Files.createDirectories(pnAuth.resolve("lobby/plugins/Other"));
+        java.nio.file.Files.writeString(pnAuth.resolve("lobby/plugins/Other/config.yml"), "a: 1");
+        java.nio.file.Files.writeString(pnAuth.resolve("lobby/plugins/pnAuthLobbyAgent.jar"), "fake");
+        java.nio.file.Files.createDirectories(server);
+        LimboFile limbo = new LimboFile();
+        assertEquals(0, PaperLimboProvider.copyOverlay(server, pnAuth, limbo));
+        limbo.OVERLAY = "lobby";
+        assertEquals(1, PaperLimboProvider.copyOverlay(server, pnAuth, limbo));
+        assertTrue(java.nio.file.Files.exists(server.resolve("plugins/Other/config.yml")));
+        assertFalse(java.nio.file.Files.exists(server.resolve("plugins/pnAuthLobbyAgent.jar")));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void rulesReachTheAgentFileExactlyAsConfigured() {
+        LimboFile limbo = new LimboFile();
+        limbo.RULES.CHAT = true;
+        limbo.RULES.HUNGER = true;
+        limbo.RULES.GAME_MODE = "Adventure";
+        limbo.RULES.COMMANDS = List.of("/Rules", " ");
+        var rules = (java.util.Map<String, Object>) PaperLimboProvider.agentConfig(java.nio.file.Path.of("."), limbo).get("rules");
+        assertEquals(true, rules.get("chat"));
+        assertEquals(true, rules.get("hunger"));
+        assertEquals(false, rules.get("build"));
+        assertEquals("adventure", rules.get("game-mode"));
+        // Пустые записи отброшены; регистр и «/» агент приводит сам при чтении (LobbyRules.Builder).
+        assertEquals(List.of("/Rules"), rules.get("commands"));
+    }
+
+    @Test
+    void onlyRulesChangedMeansNoRestart() {
+        LimboFile before = new LimboFile();
+        LimboFile after = new LimboFile();
+        after.RULES.CHAT = true;
+        assertFalse(before.sameAs(after));
+        assertTrue(before.sameApartFromRules(after));
+        after.PORT = before.PORT + 1;
+        assertFalse(before.sameApartFromRules(after));
+    }
 }

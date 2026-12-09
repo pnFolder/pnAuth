@@ -10,56 +10,236 @@ public final class AdminTexts {
     public void english() {
         ADMIN.english();
         ADMIN_HELP = Message.of(List.of(
-            "",
-            "  <gradient:#FFB347:#FF772A><bold>Admin commands</bold></gradient>  <color:#69747E>click to "
+            "", "  <gradient:#FFB347:#FF772A><bold>Admin commands</bold></gradient>  <color:#69747E>click to "
                 + "insert</color>",
-            "/pnauth info <player> — account details",
-            "/pnauth ip <IP | player> — accounts from one IP",
-            "/pnauth unlink <player> — unlink a messenger of a player",
-            "/pnauth figures — all login figures",
-            "/pnauth alerts — multi-account alerts on/off",
-            "/pnauth unlock <player | IP> — lift blocks",
-            "/pnauth freeze <player> — close the login to an account",
-            "/pnauth unfreeze <player> — open it again",
-            "/pnauth limbo [restart] — embedded server",
-            "/pnauth config — settings files",
-            "/pnauth changepassword <player> <password> — new password",
-            "/pnauth forcelogin <player> — log in without password",
-            "/pnauth forceregister <player> <password> — register",
-            "/pnauth forcepremium <player> — premium login",
-            "/pnauth unregister <player> — delete account",
-            "/pnauth backup [list | restore] — backups",
-            "/pnauth migrate <plugin> <JDBC URL> — import from another plugin",
-            "/pnauth broadcast <text> — announce to all",
-            "/pnauth reload — reload settings"));
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth info '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth info</bold></color><newline><newline> <color:#C2CBD3>account "
+                + "details</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "info</underlined></color> <color:#69747E><player></color></hover></click>  "
+                + "<color:#C2CBD3>account details</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth ip '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth ip</bold></color><newline><newline> <color:#C2CBD3>accounts from "
+                + "one IP</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "ip</underlined></color> <color:#69747E><IP | player></color></hover></click>  "
+                + "<color:#C2CBD3>accounts from one IP</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth unlink '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth unlink</bold></color><newline><newline> <color:#C2CBD3>unlink a "
+                + "messenger of a player</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "unlink</underlined></color></hover></click>  <color:#C2CBD3>unlink a messenger of a "
+                + "player</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth figures'><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth figures</bold></color><newline><newline> <color:#C2CBD3>all login "
+                + "figures</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "figures</underlined></color></hover></click>  <color:#C2CBD3>all login figures</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth alerts'><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth alerts</bold></color><newline><newline> "
+                + "<color:#C2CBD3>multi-account alerts on/off</color><newline><newline> "
+                + "<gradient:#FFB347:#FF772A>LMB</gradient>  <color:#FFFFFF>Insert into "
+                + "chat</color>'><color:#FFC27A><underlined>/pnauth alerts</underlined></color></hover></click>  "
+                + "<color:#C2CBD3>multi-account alerts on/off</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth unlock '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth unlock</bold></color><newline><newline> <color:#C2CBD3>lift "
+                + "blocks</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "unlock</underlined></color> <color:#69747E><player | IP></color></hover></click>  "
+                + "<color:#C2CBD3>lift blocks</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth freeze '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth freeze</bold></color><newline><newline> <color:#C2CBD3>close the "
+                + "login to an account</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "freeze</underlined></color> <color:#69747E><player></color></hover></click>  "
+                + "<color:#C2CBD3>close the login to an account</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth unfreeze '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth unfreeze</bold></color><newline><newline> <color:#C2CBD3>open it "
+                + "again</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  <color:#FFFFFF>Insert "
+                + "into chat</color>'><color:#FFC27A><underlined>/pnauth unfreeze</underlined></color> "
+                + "<color:#69747E><player></color></hover></click>  <color:#C2CBD3>open it again</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth limbo'><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth limbo</bold></color><newline><newline> <color:#C2CBD3>embedded "
+                + "server</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "limbo</underlined></color> <color:#69747E>[restart]</color></hover></click>  "
+                + "<color:#C2CBD3>embedded server</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth config'><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth config</bold></color><newline><newline> <color:#C2CBD3>settings "
+                + "files</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  <color:#FFFFFF>Insert "
+                + "into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "config</underlined></color></hover></click>  <color:#C2CBD3>settings files</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth changepassword '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth changepassword</bold></color><newline><newline> <color:#C2CBD3>new "
+                + "password</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "changepassword</underlined></color> <color:#69747E><player> <password></color></hover></click>  "
+                + "<color:#C2CBD3>new password</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth forcelogin '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth forcelogin</bold></color><newline><newline> <color:#C2CBD3>log in "
+                + "without password</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "forcelogin</underlined></color> <color:#69747E><player></color></hover></click>  "
+                + "<color:#C2CBD3>log in without password</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth forceregister '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth forceregister</bold></color><newline><newline> "
+                + "<color:#C2CBD3>register</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "forceregister</underlined></color> <color:#69747E><player> <password></color></hover></click>  "
+                + "<color:#C2CBD3>register</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth forcepremium '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth forcepremium</bold></color><newline><newline> "
+                + "<color:#C2CBD3>premium login</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient> "
+                + " <color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "forcepremium</underlined></color> <color:#69747E><player></color></hover></click>  "
+                + "<color:#C2CBD3>premium login</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth unregister '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth unregister</bold></color><newline><newline> <color:#C2CBD3>delete "
+                + "account</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "unregister</underlined></color> <color:#69747E><player></color></hover></click>  "
+                + "<color:#C2CBD3>delete account</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth backup '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth backup</bold></color><newline><newline> "
+                + "<color:#C2CBD3>backups</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "backup</underlined></color> <color:#69747E>[list | restore]</color></hover></click>  "
+                + "<color:#C2CBD3>backups</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth migrate '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth migrate</bold></color><newline><newline> <color:#C2CBD3>import "
+                + "from another plugin</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "migrate</underlined></color> <color:#69747E><plugin> <JDBC URL></color></hover></click>  "
+                + "<color:#C2CBD3>import from another plugin</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth broadcast '><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth broadcast</bold></color><newline><newline> <color:#C2CBD3>announce "
+                + "to all</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "broadcast</underlined></color> <color:#69747E><text></color></hover></click>  "
+                + "<color:#C2CBD3>announce to all</color>",
+            "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth reload'><hover:show_text:' "
+                + "<color:#FFC27A><bold>/pnauth reload</bold></color><newline><newline> <color:#C2CBD3>reload "
+                + "settings</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
+                + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/pnauth "
+                + "reload</underlined></color></hover></click>  <color:#C2CBD3>reload settings</color>"));
         BROADCAST.english();
         CONFIG.english();
     }
 
     public Admin ADMIN = new Admin();
     public Message ADMIN_HELP = Message.of(List.of(
-        "",
-        "  <gradient:#FFB347:#FF772A><bold>Команды администратора</bold></gradient>  "
+        "", "  <gradient:#FFB347:#FF772A><bold>Команды администратора</bold></gradient>  "
             + "<color:#69747E>нажмите, чтобы вставить</color>",
-        "/pnauth info <игрок> — всё об аккаунте",
-        "/pnauth ip <IP | игрок> — аккаунты с одного IP",
-        "/pnauth unlink <игрок> — отвязать мессенджер игрока",
-        "/pnauth figures — все фигуры входа",
-        "/pnauth alerts — уведомления о мультиаккаунтах",
-        "/pnauth unlock <игрок | IP> — снять блокировки",
-        "/pnauth freeze <игрок> — закрыть вход в аккаунт",
-        "/pnauth unfreeze <игрок> — открыть снова",
-        "/pnauth limbo [restart] — встроенный сервер",
-        "/pnauth config — файлы настроек",
-        "/pnauth changepassword <игрок> <пароль> — новый пароль",
-        "/pnauth forcelogin <игрок> — пустить без пароля",
-        "/pnauth forceregister <игрок> <пароль> — зарегистрировать",
-        "/pnauth forcepremium <игрок> — вход по лицензии",
-        "/pnauth unregister <игрок> — удалить аккаунт",
-        "/pnauth backup [list | restore] — резервные копии",
-        "/pnauth migrate <плагин> <JDBC URL> — перенос из другого плагина",
-        "/pnauth broadcast <текст> — объявление всем",
-        "/pnauth reload — перечитать настройки"));
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth info '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth info</bold></color><newline><newline> <color:#C2CBD3>всё об "
+            + "аккаунте</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "info</underlined></color> <color:#69747E><игрок></color></hover></click>  <color:#C2CBD3>всё об "
+            + "аккаунте</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth ip '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth ip</bold></color><newline><newline> <color:#C2CBD3>аккаунты с "
+            + "одного IP</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "ip</underlined></color> <color:#69747E><IP | игрок></color></hover></click>  "
+            + "<color:#C2CBD3>аккаунты с одного IP</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth unlink '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth unlink</bold></color><newline><newline> <color:#C2CBD3>отвязать "
+            + "мессенджер игрока</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "unlink</underlined></color></hover></click>  <color:#C2CBD3>отвязать мессенджер игрока</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth figures'><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth figures</bold></color><newline><newline> <color:#C2CBD3>все фигуры "
+            + "входа</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "figures</underlined></color></hover></click>  <color:#C2CBD3>все фигуры входа</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth alerts'><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth alerts</bold></color><newline><newline> <color:#C2CBD3>уведомления "
+            + "о мультиаккаунтах</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "alerts</underlined></color></hover></click>  <color:#C2CBD3>уведомления о "
+            + "мультиаккаунтах</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth unlock '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth unlock</bold></color><newline><newline> <color:#C2CBD3>снять "
+            + "блокировки</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "unlock</underlined></color> <color:#69747E><игрок | IP></color></hover></click>  "
+            + "<color:#C2CBD3>снять блокировки</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth freeze '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth freeze</bold></color><newline><newline> <color:#C2CBD3>закрыть "
+            + "вход в аккаунт</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "freeze</underlined></color> <color:#69747E><игрок></color></hover></click>  "
+            + "<color:#C2CBD3>закрыть вход в аккаунт</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth unfreeze '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth unfreeze</bold></color><newline><newline> <color:#C2CBD3>открыть "
+            + "снова</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "unfreeze</underlined></color> <color:#69747E><игрок></color></hover></click>  "
+            + "<color:#C2CBD3>открыть снова</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth limbo'><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth limbo</bold></color><newline><newline> <color:#C2CBD3>встроенный "
+            + "сервер</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "limbo</underlined></color> <color:#69747E>[restart]</color></hover></click>  "
+            + "<color:#C2CBD3>встроенный сервер</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth config'><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth config</bold></color><newline><newline> <color:#C2CBD3>файлы "
+            + "настроек</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "config</underlined></color></hover></click>  <color:#C2CBD3>файлы настроек</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth changepassword '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth changepassword</bold></color><newline><newline> "
+            + "<color:#C2CBD3>новый пароль</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "changepassword</underlined></color> <color:#69747E><игрок> <пароль></color></hover></click>  "
+            + "<color:#C2CBD3>новый пароль</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth forcelogin '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth forcelogin</bold></color><newline><newline> <color:#C2CBD3>пустить "
+            + "без пароля</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "forcelogin</underlined></color> <color:#69747E><игрок></color></hover></click>  "
+            + "<color:#C2CBD3>пустить без пароля</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth forceregister '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth forceregister</bold></color><newline><newline> "
+            + "<color:#C2CBD3>зарегистрировать</color><newline><newline> "
+            + "<gradient:#FFB347:#FF772A>ЛКМ</gradient>  <color:#FFFFFF>Вставить в "
+            + "чат</color>'><color:#FFC27A><underlined>/pnauth forceregister</underlined></color> "
+            + "<color:#69747E><игрок> <пароль></color></hover></click>  <color:#C2CBD3>зарегистрировать</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth forcepremium '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth forcepremium</bold></color><newline><newline> <color:#C2CBD3>вход "
+            + "по лицензии</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "forcepremium</underlined></color> <color:#69747E><игрок></color></hover></click>  "
+            + "<color:#C2CBD3>вход по лицензии</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth unregister '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth unregister</bold></color><newline><newline> <color:#C2CBD3>удалить "
+            + "аккаунт</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "unregister</underlined></color> <color:#69747E><игрок></color></hover></click>  "
+            + "<color:#C2CBD3>удалить аккаунт</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth backup '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth backup</bold></color><newline><newline> <color:#C2CBD3>резервные "
+            + "копии</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "backup</underlined></color> <color:#69747E>[list | restore]</color></hover></click>  "
+            + "<color:#C2CBD3>резервные копии</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth migrate '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth migrate</bold></color><newline><newline> <color:#C2CBD3>перенос из "
+            + "другого плагина</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "migrate</underlined></color> <color:#69747E><плагин> <JDBC URL></color></hover></click>  "
+            + "<color:#C2CBD3>перенос из другого плагина</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth broadcast '><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth broadcast</bold></color><newline><newline> "
+            + "<color:#C2CBD3>объявление всем</color><newline><newline> "
+            + "<gradient:#FFB347:#FF772A>ЛКМ</gradient>  <color:#FFFFFF>Вставить в "
+            + "чат</color>'><color:#FFC27A><underlined>/pnauth broadcast</underlined></color> "
+            + "<color:#69747E><текст></color></hover></click>  <color:#C2CBD3>объявление всем</color>",
+        "  <color:#FFB347>▸</color> <click:suggest_command:'/pnauth reload'><hover:show_text:' "
+            + "<color:#FFC27A><bold>/pnauth reload</bold></color><newline><newline> <color:#C2CBD3>перечитать "
+            + "настройки</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
+            + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/pnauth "
+            + "reload</underlined></color></hover></click>  <color:#C2CBD3>перечитать настройки</color>"));
     public Broadcast BROADCAST = new Broadcast();
     public Config CONFIG = new Config();
 

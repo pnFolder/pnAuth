@@ -348,6 +348,9 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
             var waiting = bootstrap == null ? List.<Player>of() : proxy.getAllPlayers().stream()
                 .filter(player -> !bootstrap.authService.isAuthenticated(player.getUniqueId()))
                 .toList();
+            var entered = bootstrap == null ? List.<Player>of() : proxy.getAllPlayers().stream()
+                .filter(player -> bootstrap.authService.isAuthenticated(player.getUniqueId()))
+                .toList();
             shutdownComponents(true);
             onProxyInitialization(retainedLimbo, candidate);
             if (!isActive()) {
@@ -356,6 +359,8 @@ public class PnAuthVelocityRuntime implements PnAuthHandle {
                     Component.text(StartupFailure.PLAYER_MESSAGE)));
                 return fromConsole ? "" : "pnAuth не запустился, подробности в консоли.";
             }
+            waiting.forEach(player -> authListener.resume(player, false));
+            entered.forEach(player -> authListener.resume(player, true));
             return Config.TEXTS.ADMIN.CONFIG.RELOAD.SUCCESS.text();
         } catch (Exception error) {
             ConfigErrorNotice.showReloadError(

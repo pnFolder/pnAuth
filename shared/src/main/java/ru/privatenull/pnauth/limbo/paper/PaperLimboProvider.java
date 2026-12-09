@@ -128,7 +128,49 @@ public final class PaperLimboProvider implements LimboServerProvider {
             }
             Files.copy(in, plugins.resolve("pnAuthLobbyAgent.jar"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
+        copyOverlay(folder, pnAuth, process);
         writeAgentConfig(plugins.resolve("pnAuthLobbyAgent").resolve("config.yml"), agentConfig(pnAuth, process));
+    }
+
+    /** Переписывает файл агента по новым правилам: агент замечает это сам и применяет без перезапуска Paper. */
+    public static void refreshRules(LimboServerContext context) throws IOException {
+        LimboFile settings = context.settings();
+        Path pnAuth = context.dataDirectory().toAbsolutePath();
+        Path folder = context.limboFolder().resolve("paper-" + settings.version());
+        writeAgentConfig(folder.resolve("plugins").resolve("pnAuthLobbyAgent").resolve("config.yml"),
+            agentConfig(pnAuth, settings));
+    }
+
+    /** Копирует {@code limbo.overlay} поверх папки сервера: свои плагины, их настройки, мир. Агент не перезаписывается. */
+    static int copyOverlay(Path folder, Path pnAuth, LimboFile process) throws IOException {
+        String name = process.OVERLAY == null ? "" : process.OVERLAY.trim();
+        if (name.isEmpty()) {
+            return 0;
+        }
+        Path source = pnAuth.resolve(name).toAbsolutePath().normalize();
+        if (!Files.isDirectory(source)) {
+            LOG.log(System.Logger.Level.WARNING, "limbo.overlay: папки " + source + " нет, ничего не копирую");
+            return 0;
+        }
+        int copied = 0;
+        try (var files = Files.walk(source)) {
+            for (Path file : (Iterable<Path>) files.filter(Files::isRegularFile)::iterator) {
+                Path target = folder.resolve(source.relativize(file).toString()).normalize();
+                if (!target.startsWith(folder.toAbsolutePath().normalize()) && !target.startsWith(folder)) {
+                    continue;
+                }
+                String relative = source.relativize(file).toString().replace('\\', '/');
+                if (relative.equalsIgnoreCase("plugins/pnAuthLobbyAgent.jar")
+                    || relative.equalsIgnoreCase("plugins/pnAuthLobbyAgent/config.yml")) {
+                    continue;
+                }
+                Files.createDirectories(target.getParent());
+                Files.copy(file, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                copied++;
+            }
+        }
+        LOG.log(System.Logger.Level.INFO, "limbo.overlay: скопировано файлов в лобби — " + copied);
+        return copied;
     }
 
     /**
@@ -151,6 +193,20 @@ public final class PaperLimboProvider implements LimboServerProvider {
         config.put("spawn", spawn);
         config.put("schematic", world.schematic().isEmpty() ? "" : pnAuth.resolve(world.schematic()).toAbsolutePath().toString());
         config.put("book", world.book());
+        LimboFile.Rules rules = process.RULES;
+        Map<String, Object> section = new LinkedHashMap<>();
+        section.put("chat", rules.CHAT);
+        section.put("commands", rules.commands());
+        section.put("build", rules.BUILD);
+        section.put("interact", rules.INTERACT);
+        section.put("drop", rules.DROP);
+        section.put("damage", rules.DAMAGE);
+        section.put("mobs", rules.MOBS);
+        section.put("hunger", rules.HUNGER);
+        section.put("see-each-other", rules.SEE_EACH_OTHER);
+        section.put("join-messages", rules.JOIN_MESSAGES);
+        section.put("game-mode", rules.GAME_MODE == null ? "" : rules.GAME_MODE.trim().toLowerCase());
+        config.put("rules", section);
         return config;
     }
 

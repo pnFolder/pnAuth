@@ -65,7 +65,7 @@ public final class BotStartup {
                 logger.warning("messengers/telegram.yml → banners.off: нет таких картинок: " + String.join(", ", unknown));
             }
         } catch (IOException failure) {
-            logger.warning("Не удалось создать папку .data/banners/, берутся встроенные картинки: " + failure.getMessage());
+            logger.warning("Не удалось создать папку .data/banners/, картинки не загружены: " + failure.getMessage());
         }
         return banners;
     }

@@ -53,14 +53,19 @@ public final class AdminSectionTexts {
                         + "login</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  <color:#FFFFFF>Insert "
                         + "into chat</color>'><color:#FFC27A><underlined>/auth forcepremium</underlined></color> "
                         + "<color:#69747E><player></color></hover></click></color>");
-                MIGRATE = Message.of(
-                    "  <color:#FFB347>✦</color>  <color:#FFFFFF><color:#C2CBD3>Usage:</color> "
-                        + "<click:suggest_command:'/auth migrate '><hover:show_text:' <color:#FFC27A><bold>/auth "
-                        + "migrate</bold></color><newline><newline> <color:#C2CBD3>Import accounts from another "
-                        + "plugin</color><newline><newline> <gradient:#FFB347:#FF772A>LMB</gradient>  "
-                        + "<color:#FFFFFF>Insert into chat</color>'><color:#FFC27A><underlined>/auth "
-                        + "migrate</underlined></color> <color:#69747E><TIAUTH|AUTHME|MCAUTH|LIMBOAUTH|NLOGIN|JPREMIUM|LIBRELOGIN> <JDBC URL> "
-                        + "[user] [password] [--check]</color></hover></click></color>");
+                MIGRATE = Message.of(List.of(
+                "  <gradient:#FFB347:#FF772A><bold>Account import</bold></gradient>  <color:#69747E>click a plugin</color>",
+                "  <color:#FFB347>▸</color> <click:suggest_command:'/auth migrate baronessauth '><color:#FFC27A><underlined>BaronessAuth</underlined></color></click>  <color:#C2CBD3>passwords, premium, logins</color>",
+                "  <color:#FFB347>▸</color> <click:suggest_command:'/auth migrate authme '><color:#FFC27A><underlined>AuthMe</underlined></color></click>",
+                "  <color:#FFB347>▸</color> <click:suggest_command:'/auth migrate limboauth '><color:#FFC27A><underlined>LimboAuth</underlined></color></click>",
+                "  <color:#FFB347>▸</color> <click:suggest_command:'/auth migrate nlogin '><color:#FFC27A><underlined>nLogin</underlined></color></click>",
+                "  <color:#FFB347>▸</color> <click:suggest_command:'/auth migrate jpremium '><color:#FFC27A><underlined>JPremium</underlined></color></click>",
+                "  <color:#FFB347>▸</color> <click:suggest_command:'/auth migrate librelogin '><color:#FFC27A><underlined>LibreLogin</underlined></color></click>",
+                "  <color:#FFB347>▸</color> <click:suggest_command:'/auth migrate tiauth '><color:#FFC27A><underlined>TiAuth</underlined></color></click>",
+                "  <color:#FFB347>▸</color> <click:suggest_command:'/auth migrate mcauth '><color:#FFC27A><underlined>McAuth</underlined></color></click>",
+                "     <color:#69747E>↳</color> <color:#A7F3D0>/auth migrate plugin jdbc-url [user] [password]</color>",
+                "     <color:#69747E>↳</color> <color:#C2CBD3>add <color:#A7F3D0>--check</color> to count only, nothing is written</color>",
+                "     <color:#69747E>↳</color> <color:#C2CBD3>url: jdbc:h2:file:..., jdbc:sqlite:..., jdbc:mysql://..., jdbc:postgresql://...</color>"));
                 BROADCAST = Message.of(
                     "  <color:#FFB347>✦</color>  <color:#FFFFFF><color:#C2CBD3>Usage:</color> "
                         + "<click:suggest_command:'/auth broadcast '><hover:show_text:' <color:#FFC27A><bold>/auth "
@@ -151,14 +156,19 @@ public final class AdminSectionTexts {
                     + "игрока</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
                     + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/auth "
                     + "forcepremium</underlined></color> <color:#69747E><игрок></color></hover></click></color>");
-            public Message MIGRATE = Message.of(
-                "  <color:#FFB347>✦</color>  <color:#FFFFFF><color:#C2CBD3>Использование:</color> "
-                    + "<click:suggest_command:'/auth migrate '><hover:show_text:' <color:#FFC27A><bold>/auth "
-                    + "migrate</bold></color><newline><newline> <color:#C2CBD3>Перенести аккаунты из другого "
-                    + "плагина</color><newline><newline> <gradient:#FFB347:#FF772A>ЛКМ</gradient>  "
-                    + "<color:#FFFFFF>Вставить в чат</color>'><color:#FFC27A><underlined>/auth "
-                    + "migrate</underlined></color> <color:#69747E><TIAUTH|AUTHME|MCAUTH|LIMBOAUTH|NLOGIN|JPREMIUM|LIBRELOGIN> <JDBC URL> "
-                    + "[user] [password] [--check]</color></hover></click></color>");
+            public Message MIGRATE = Message.of(List.of(
+                "  <gradient:#FFB347:#FF772A><bold>Перенос аккаунтов</bold></gradient>  <color:#69747E>нажмите на плагин</color>",
+                "  <color:#FFB347>▸</color> <click:suggest_command:'/auth migrate baronessauth '><color:#FFC27A><underlined>BaronessAuth</underlined></color></click>  <color:#C2CBD3>пароли, лицензия, входы</color>",
+                "  <color:#FFB347>▸</color> <click:suggest_command:'/auth migrate authme '><color:#FFC27A><underlined>AuthMe</underlined></color></click>",
+                "  <color:#FFB347>▸</color> <click:suggest_command:'/auth migrate limboauth '><color:#FFC27A><underlined>LimboAuth</underlined></color></click>",
+                "  <color:#FFB347>▸</color> <click:suggest_command:'/auth migrate nlogin '><color:#FFC27A><underlined>nLogin</underlined></color></click>",
+                "  <color:#FFB347>▸</color> <click:suggest_command:'/auth migrate jpremium '><color:#FFC27A><underlined>JPremium</underlined></color></click>",
+                "  <color:#FFB347>▸</color> <click:suggest_command:'/auth migrate librelogin '><color:#FFC27A><underlined>LibreLogin</underlined></color></click>",
+                "  <color:#FFB347>▸</color> <click:suggest_command:'/auth migrate tiauth '><color:#FFC27A><underlined>TiAuth</underlined></color></click>",
+                "  <color:#FFB347>▸</color> <click:suggest_command:'/auth migrate mcauth '><color:#FFC27A><underlined>McAuth</underlined></color></click>",
+                "     <color:#69747E>↳</color> <color:#A7F3D0>/auth migrate плагин адрес-базы [логин] [пароль]</color>",
+                "     <color:#69747E>↳</color> <color:#C2CBD3>добавьте <color:#A7F3D0>--check</color> и ничего не запишется: только подсчёт</color>",
+                "     <color:#69747E>↳</color> <color:#C2CBD3>адрес: jdbc:h2:file:..., jdbc:sqlite:..., jdbc:mysql://..., jdbc:postgresql://...</color>"));
             public Message BROADCAST = Message.of(
                 "  <color:#FFB347>✦</color>  <color:#FFFFFF><color:#C2CBD3>Использование:</color> "
                     + "<click:suggest_command:'/auth broadcast '><hover:show_text:' <color:#FFC27A><bold>/auth "
