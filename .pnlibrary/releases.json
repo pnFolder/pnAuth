@@ -3,6 +3,29 @@
   "product": "pnauth",
   "releases": [
     {
+      "version": "2.0.0",
+      "channel": "stable",
+      "description": "Полный ремастер pnAuth.",
+      "changelogUrl": "https://github.com/PnFolder/pnAuth/blob/main/.pnlibrary/changelogs/2.0.0.md",
+      "publishedAt": "2026-12-09T23:44:28Z",
+      "api": {
+        "minimum": 3,
+        "maximum": 3
+      },
+      "artifacts": [
+        {
+          "file": "pnAuth-2.0.0-universal-java17.jar",
+          "platform": "UNIVERSAL",
+          "java": {
+            "minimum": 17
+          },
+          "url": "https://github.com/PnFolder/pnAuth/releases/download/v2.0.0/pnAuth-2.0.0-universal-java17.jar",
+          "sha256": "d14a4199332b1d9c5477a6dd657712903a9dc833075bac29f6aad70fe655036a",
+          "size": 3766984
+        }
+      ]
+    },
+    {
       "version": "1.3.3",
       "channel": "stable",
       "description": "Подключение к pnLibrary 0.1.0-dev.10.",
