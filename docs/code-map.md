@@ -42,6 +42,7 @@
 | `flow.request` | Запросы платформы к пути игрока без привязки к Velocity или Bungee. |
 | `hub.client` | Прокси в режиме HUB: запросы к Hub. |
 | `hub.client.wire` | Ответы Hub в том виде, в каком они приходят по сети. |
+| `libs` | Тяжёлые библиотеки вне jar: каталог и загрузка через pnLibrary при первом обращении (драйверы баз, JNA, BouncyCastle). |
 | `limbo` | Встроенный Limbo: общий порядок запуска и передача данных игрока. |
 | `limbo.nanolimbo` | Limbo на NanoLimbo. |
 | `limbo.paper` | Limbo на настоящем Paper. |

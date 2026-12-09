@@ -27,7 +27,7 @@ jobs:
 
       - name: Read pnLibrary version
         id: pnlibrary
-        run: echo "version=$(grep -m1 "^def pnLibraryVersion" plugin/build.gradle | cut -d"'" -f2)" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(grep -m1 "^ext.pnLibraryVersion" build.gradle | cut -d"'" -f2)" >> "$GITHUB_OUTPUT"
 
       - name: Checkout pnLibrary
         uses: actions/checkout@v4

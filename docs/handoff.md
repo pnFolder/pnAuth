@@ -459,3 +459,66 @@ Mojang, опционально привязка), `PremiumTrial` (режим с�
   sameAs ловит tab/boss-bar/dimension). `:shared:test` зелёный.
 - **Не проверено вживую:** как PicoLimbo-бинарник принимает boss_bar/title/tab_list/boundaries на реальном сервере и
   применяется ли изменённый мир по `/auth reload` без переподключения игроков (ждёт проверки на сервере пользователя).
+
+### Обновление 24: правила лобби-агента и оверлей папки сервера
+- `limbo.rules` (только paper): `chat`, `commands` (белый список), `build`, `interact`, `drop`, `damage`, `mobs`, `hunger`,
+  `see-each-other`, `join-messages`, `game-mode`. Дефолт — прежняя полная изоляция. `PaperLimboProvider.agentConfig` пишет
+  раздел `rules` в `plugins/pnAuthLobbyAgent/config.yml`, `LobbyListener` читает через `LobbyAgentConfig.Rules`.
+- `limbo.overlay`: папка (от папки pnAuth), чьё содержимое копируется поверх папки сервера при каждом запуске — свои плагины,
+  их `config.yml`, карта. Файлы самого агента не затираются (`copyOverlay`).
+- Тесты: `PaperLobbyOptionsTest`, `AgentPartsTest`. **Не проверено вживую** на реальном Paper (хунгер/режим игры/команды).
+- Не сделано: прямой канал агент↔прокси (см. обсуждение в чате: plugin-messaging `pnauth:lobby` через игрока).
+
+### Обновление 25: связь lobby-агента с прокси (`lobby-link`)
+- Новый модуль `lobby-link` (Java 8, без зависимостей): `LobbyLink` (канал `pnauth:lobby`, версия протокола),
+  `LobbyMessage` (`AgentHello` агент→прокси, `RulesUpdate` прокси→агент), `LobbyRules` (правила одним типом на обе стороны,
+  флаги + режим игры + команды). Формат — `DataOutputStream`, совместим с `MessageWriter` pnLibrary. Лежит внутри jar агента.
+- Агент: `AgentLink` регистрирует канал, при входе игрока шлёт `AgentHello` (через 1 с), принимает `RulesUpdate` и меняет
+  `LobbyAgentConfig.rules` на ходу (`LobbyListener.rulesChanged`: мобы, режим игры). Файл `config.yml` остаётся стартовой точкой.
+- Прокси: `limbo.link.LobbyLinkService` (на `NetworkProxy.channel`): на `AgentHello` запоминает агента и отвечает правилами,
+  `pushAll()` после reload шлёт правила всем лобби с игроками. `/auth limbo` показывает агента (`AdminLimbo.AGENT`).
+- Тесты: `LobbyMessageTest` (кодек, ошибки), `PaperLobbyOptionsTest.proxyRulesReachTheAgentExactlyAsConfigured`.
+- **Не проверено вживую:** доставка plugin-message на Velocity/BungeeCord с Paper 1.8.8–1.21 (имя канала с двоеточием на
+  старых версиях), задержка `HELLO_DELAY_TICKS`. Для пустого лобби правила придут при первом входе игрока.
+
+### Обновление 26: jar 45,5 → 7 МБ, библиотеки качает pnLibrary
+- `libs.Libraries` — каталог тяжёлых библиотек (SQLite, MySQL, MariaDB, H2, PostgreSQL, MongoDB, JNA, BouncyCastle) и
+  `ensure(Lib)`/`ensureJdbc(url)`: перед первым использованием зовут `ModuleLibraries.load`, который подключает
+  `PnLibraryRuntime` (`Libraries.use(...)`). Без загрузчика (тесты, Hub) вызов пуст.
+- Вызовы стоят в `JdbcAuthRepository`, `AuthMigrationService`, `SqlSource`, `DatabaseClusterTransport` (базы), `ScoutSource`
+  (Mongo), `PicoLimboProvider` и `PasswordHasher` (JNA), `PasswordHasher` перед `LegacyDigests` (BouncyCastle).
+- `plugin/build.gradle`: эти зависимости и их хвосты (protobuf, waffle, jna-platform, caffeine) исключены из shadowJar,
+  релокации mongodb/bson/bouncycastle убраны (в jar их нет). Версии в `Libraries` должны совпадать с `shared/build.gradle`.
+- Тест: `LibrariesTest`. **Не проверено вживую:** сама загрузка на Velocity/BungeeCord (на Velocity pnLibrary кладёт
+  библиотеки в свой загрузчик — видит ли их загрузчик pnAuth, нужно проверить), работа без интернета.
+
+### Обновление 27: lobby-link убран, агент читает config.yml
+- Модуль `lobby-link`, `AgentLink`, `LobbyLinkService`, канал `pnauth:lobby` и строка агента в `/auth limbo` удалены (Update 25
+  отменено): связь через игрока была лишней, правил хватало и в файле. `LobbyRules` теперь живёт в `paper-agent`.
+- Агент (`LobbyAgentPlugin.watchRules`) раз в 2 с сверяет `lastModified`/размер `config.yml` и перечитывает `rules`
+  (`LobbyAgentConfig.rulesOf`, `LobbyListener.rulesChanged`).
+- `LimboStartup`: если у Paper-Limbo изменились только `rules` (`LimboFile.sameApartFromRules`), вызывается
+  `PaperLimboProvider.refreshRules` (переписывает файл агента), сервер не перезапускается.
+- Тесты: `PaperLobbyOptionsTest` (rulesReachTheAgentFile…, onlyRulesChangedMeansNoRestart), `AgentPartsTest`.
+- **Не проверено вживую:** что агент на Paper 1.8.8–1.21 замечает перезапись файла и применяет мобов/режим игры.
+
+### Обновление 28: сайт-конфигуратор (`site/`)
+- Статический сайт: `index.html`, `app.js`, `yaml-tree.js` (разбор файла в дерево «ключ → описание → значение», вывод сохраняет
+  все комментарии и меняет только изменённые строки), `style.css`. Данные — `site/defaults.js`, создаётся
+  `SiteDefaultsTest` (нужна переменная `PNAUTH_SITE=site`) из настоящих созданных плагином файлов.
+- Возможности: файлы слева, поиск по всем файлам, «только изменённые», флажки для true/false, загрузка своего yml,
+  скачать один/все изменённые, копировать, сбросить. Проверено: разбор и обратная сборка всех 14 файлов без потерь (Node),
+  правка значения меняет только свою строку, страница работает в браузере.
+- Не сделано: публикация на GitHub Pages, пресеты, проверка значений (`check()`), английские тексты, панель в Hub.
+
+
+- Update 28, дополнение: site/index.html стал документацией (страницы в pages.js, оболочка docs.js, docs.css), прежний конфигуратор переехал в 
+eference.html. В страницах <cfg f p> вставляет кусок настоящего файла с подсказками по ключам, <k f p> — имя настройки с подсказкой, <nick-test> — живая проверка ника. Все 51 ссылка на настройки проверены скриптом. Страниц 11; не написано: боты по отдельности, команды Hub, GUI.
+- Update 28, итог: конфигуратор (`reference.html`, `app.js`, `style.css`) удалён, он игрокам не нужен. Раздел «Все настройки» создаётся в `docs.js` из `defaults.js` (страница на файл, строки «путь, тип, описание, значение по умолчанию», сообщения свёрнуты с превью MiniMessage, у настройки без комментария берётся описание раздела). Поиск Ctrl K по страницам и всем настройкам с переходом к строке (`#/cfg-…:путь`). Оформление без эмодзи и значков.
+
+
+### Обновление 29: 2.0.0 — вид входа, загрузка, перенос
+- Боссбар `compact` (`message/StepHud`), `/auth bar`; `/auth downloads`; подсказки Tab для `/auth migrate`, MySQL/MariaDB
+  читают BaronessAuth с `ANSI_QUOTES`; после `/auth reload` игрокам заново показывается вход.
+- Релиз 2.0.0 ждёт выхода pnLibrary 0.1.0-dev.14 (на GitHub последняя dev.13, с ней pnAuth не компилируется).
+- Не проверено вживую: reload с игроками, перенос из BaronessAuth на настоящей базе.
