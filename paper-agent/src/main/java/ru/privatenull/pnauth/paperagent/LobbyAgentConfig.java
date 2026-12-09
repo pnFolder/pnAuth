@@ -8,8 +8,9 @@ import java.util.List;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 /**
- * Настройки лобби: их пишет в {@code plugins/pnAuthLobbyAgent/config.yml} сам pnAuth при каждом запуске встроенного
- * сервера (из {@code config.yml → limbo}), поэтому править файл руками бессмысленно — правки пропадут.
+ * Настройки лобби: их пишет в {@code plugins/pnAuthLobbyAgent/config.yml} сам pnAuth при запуске встроенного сервера
+ * и при {@code /auth reload} (из {@code config.yml → limbo}), поэтому править файл руками бессмысленно — правки пропадут.
+ * Раздел {@code rules} агент перечитывает сам, остальное читается при старте.
  */
 final class LobbyAgentConfig {
     static final String FILE = "config.yml";
@@ -25,6 +26,7 @@ final class LobbyAgentConfig {
     private final float spawnPitch;
     private final Path schematic;
     private final List<String> bookPages;
+    private volatile LobbyRules rules = LobbyRules.strict();
 
     LobbyAgentConfig(long ownerProcessPid, String time, boolean lockTime, boolean weather, double[] spawn,
                      float yaw, float pitch, Path schematic, List<String> bookPages) {
@@ -54,7 +56,7 @@ final class LobbyAgentConfig {
                 pages.add(page);
             }
         }
-        return new LobbyAgentConfig(
+        LobbyAgentConfig config = new LobbyAgentConfig(
             yaml.getLong("owner-pid", -1L),
             yaml.getString("time", "day"),
             yaml.getBoolean("lock-time", true),
@@ -64,6 +66,34 @@ final class LobbyAgentConfig {
             (float) yaml.getDouble("spawn.pitch", 0.0),
             schematicPath.isEmpty() ? null : Paths.get(schematicPath),
             pages);
+        config.rules = rulesOf(yaml);
+        return config;
+    }
+
+    /** Только раздел {@code rules}: его агент перечитывает на лету, когда pnAuth переписывает файл. */
+    static LobbyRules rulesOf(YamlConfiguration yaml) {
+        return LobbyRules.builder()
+            .chat(yaml.getBoolean("rules.chat", false))
+            .build(yaml.getBoolean("rules.build", false))
+            .interact(yaml.getBoolean("rules.interact", false))
+            .drop(yaml.getBoolean("rules.drop", false))
+            .damage(yaml.getBoolean("rules.damage", false))
+            .mobs(yaml.getBoolean("rules.mobs", false))
+            .hunger(yaml.getBoolean("rules.hunger", false))
+            .seeEachOther(yaml.getBoolean("rules.see-each-other", false))
+            .joinMessages(yaml.getBoolean("rules.join-messages", false))
+            .gameMode(yaml.getString("rules.game-mode", ""))
+            .commands(yaml.getStringList("rules.commands"))
+            .build();
+    }
+
+    /** Действующие правила. */
+    LobbyRules rules() {
+        return rules;
+    }
+
+    void rules(LobbyRules updated) {
+        this.rules = updated;
     }
 
     long ownerProcessPid() {

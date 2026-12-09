@@ -34,6 +34,7 @@ final class LobbyListener implements Listener {
     private final LobbyAgentPlugin plugin;
     private final LobbyAgentConfig config;
     private Location spawn;
+    private volatile boolean schematicPasted;
 
     LobbyListener(LobbyAgentPlugin plugin, LobbyAgentConfig config) {
         this.plugin = plugin;
@@ -52,9 +53,25 @@ final class LobbyListener implements Listener {
         world.setAutoSave(false);
         applyTime(world);
         world.setGameRuleValue("doWeatherCycle", Boolean.toString(config.weather()));
-        world.setGameRuleValue("doMobSpawning", "false");
+        world.setGameRuleValue("doMobSpawning", Boolean.toString(config.rules().mobs()));
         pasteSchematic(world);
         plugin.getLogger().info("Лобби готово");
+    }
+
+    /** Вставлена ли схематика: сообщается прокси при знакомстве. */
+    boolean schematicPasted() {
+        return schematicPasted;
+    }
+
+    /** Правила изменились на ходу: что применялось один раз при загрузке мира, применяем заново. */
+    void rulesChanged() {
+        if (spawn == null) {
+            return;
+        }
+        spawn.getWorld().setGameRuleValue("doMobSpawning", Boolean.toString(config.rules().mobs()));
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            applyGameMode(player);
+        }
     }
 
     private void pasteSchematic(World world) {
@@ -77,6 +94,7 @@ final class LobbyListener implements Listener {
                 return;
             }
             paster.paste(world, config.schematic());
+            schematicPasted = true;
         } catch (Exception | LinkageError broken) {
             plugin.getLogger().log(Level.SEVERE, "Не удалось вставить схематику " + config.schematic(), broken);
         }
@@ -116,7 +134,7 @@ final class LobbyListener implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         for (Player other : plugin.getServer().getOnlinePlayers()) {
-            if (!other.equals(player)) {
+            if (!config.rules().seeEachOther() && !other.equals(player)) {
                 Visibility.hide(plugin, player, other);
                 Visibility.hide(plugin, other, player);
             }
@@ -127,12 +145,36 @@ final class LobbyListener implements Listener {
         if (!config.bookPages().isEmpty()) {
             player.getInventory().addItem(instructionBook(config.bookPages()));
         }
-        event.setJoinMessage(null);
+        applyGameMode(player);
+        if (!config.rules().joinMessages()) {
+            event.setJoinMessage(null);
+        }
+    }
+
+    private void applyGameMode(Player player) {
+        String mode = config.rules().gameMode();
+        if (mode.isEmpty()) {
+            return;
+        }
+        try {
+            player.setGameMode(org.bukkit.GameMode.valueOf(mode));
+        } catch (IllegalArgumentException unknown) {
+            plugin.getLogger().warning("rules.game-mode: неизвестный режим '" + mode + "'");
+        }
+    }
+
+    @EventHandler
+    public void onHunger(org.bukkit.event.entity.FoodLevelChangeEvent event) {
+        if (!config.rules().hunger()) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        event.setQuitMessage(null);
+        if (!config.rules().joinMessages()) {
+            event.setQuitMessage(null);
+        }
     }
 
     @EventHandler
@@ -158,26 +200,26 @@ final class LobbyListener implements Listener {
     public void onDamage(EntityDamageEvent event) {
         Entity entity = event.getEntity();
         if (entity instanceof Player) {
-            event.setCancelled(true);
+            event.setCancelled(!config.rules().damage());
             // Падение и огонь просто не наносят урона; вернуть на спавн нужно только упавшему в бездну.
             if (event.getCause() == EntityDamageEvent.DamageCause.VOID && spawn != null) {
                 entity.teleport(spawn);
             }
-        } else {
+        } else if (!config.rules().mobs()) {
             entity.remove();
         }
     }
 
     @EventHandler
     public void onSpawn(EntitySpawnEvent event) {
-        event.setCancelled(!(event.getEntity() instanceof Player));
+        event.setCancelled(!config.rules().mobs() && !(event.getEntity() instanceof Player));
     }
 
     @EventHandler
     public void onInteract(PlayerInteractEvent event) {
         boolean readingBook = !config.bookPages().isEmpty() && event.getItem() != null
             && event.getItem().getType() == Material.WRITTEN_BOOK;
-        event.setCancelled(!readingBook);
+        event.setCancelled(!config.rules().interact() && !readingBook);
         if (readingBook) {
             event.setUseItemInHand(Event.Result.ALLOW);
         }
@@ -185,27 +227,27 @@ final class LobbyListener implements Listener {
 
     @EventHandler
     public void onBreak(BlockBreakEvent event) {
-        event.setCancelled(true);
+        event.setCancelled(!config.rules().build());
     }
 
     @EventHandler
     public void onPlace(BlockPlaceEvent event) {
-        event.setCancelled(true);
+        event.setCancelled(!config.rules().build());
     }
 
     @EventHandler
     public void onDrop(PlayerDropItemEvent event) {
-        event.setCancelled(true);
+        event.setCancelled(!config.rules().drop());
     }
 
     @EventHandler
     public void onCommand(PlayerCommandPreprocessEvent event) {
-        event.setCancelled(true);
+        event.setCancelled(!config.rules().commandAllowed(event.getMessage()));
     }
 
     @EventHandler
     public void onChat(AsyncPlayerChatEvent event) {
-        event.setCancelled(true);
+        event.setCancelled(!config.rules().chat());
     }
 
     private ItemStack instructionBook(List<String> pages) {

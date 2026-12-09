@@ -2,6 +2,7 @@ package ru.privatenull.pnauth.paperagent;
 
 import java.io.File;
 import java.util.logging.Level;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -29,12 +30,38 @@ public final class LobbyAgentPlugin extends JavaPlugin {
             if (config.ownerProcessPid() > 0) {
                 OwnerWatch.start(config.ownerProcessPid(), 5, this::shutdownBecauseOwnerIsGone);
             }
-            getServer().getPluginManager().registerEvents(new LobbyListener(this, config), this);
+            LobbyListener lobby = new LobbyListener(this, config);
+            getServer().getPluginManager().registerEvents(lobby, this);
+            watchRules(new File(getDataFolder(), LobbyAgentConfig.FILE), lobby);
             getLogger().info("pnAuth lobby-агент на Minecraft 1." + ServerVersion.minor());
         } catch (RuntimeException broken) {
             getLogger().log(Level.SEVERE, "Не удалось запустить lobby-агент", broken);
             getServer().shutdown();
         }
+    }
+
+    /** Раз в две секунды смотрит на файл: pnAuth переписал его при /auth reload — правила применяются без перезапуска. */
+    private void watchRules(final File file, final LobbyListener lobby) {
+        final long[] seen = {file.lastModified(), file.length()};
+        getServer().getScheduler().runTaskTimer(this, new Runnable() {
+            @Override
+            public void run() {
+                long modified = file.lastModified();
+                long size = file.length();
+                if (modified == seen[0] && size == seen[1]) {
+                    return;
+                }
+                seen[0] = modified;
+                seen[1] = size;
+                try {
+                    config.rules(LobbyAgentConfig.rulesOf(YamlConfiguration.loadConfiguration(file)));
+                    lobby.rulesChanged();
+                    getLogger().info("Правила лобби обновлены из config.yml");
+                } catch (RuntimeException broken) {
+                    getLogger().log(Level.WARNING, "Не удалось перечитать правила, остаются прежние", broken);
+                }
+            }
+        }, 40L, 40L);
     }
 
     private void shutdownBecauseOwnerIsGone() {

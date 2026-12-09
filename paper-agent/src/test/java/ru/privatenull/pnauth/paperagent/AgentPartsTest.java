@@ -102,4 +102,19 @@ class AgentPartsTest {
         long pid = Long.parseLong(ManagementFactory.getRuntimeMXBean().getName().split("@")[0]);
         assertTrue(OwnerWatch.alive(pid));
     }
+
+    @Test
+    void rulesAreStrictByDefaultAndReadFromTheFile() {
+        LobbyRules strict = LobbyAgentConfig.from(new org.bukkit.configuration.file.YamlConfiguration()).rules();
+        assertFalse(strict.chat());
+        assertFalse(strict.commandAllowed("/rules"));
+
+        org.bukkit.configuration.file.YamlConfiguration yaml = new org.bukkit.configuration.file.YamlConfiguration();
+        yaml.set("rules.chat", true);
+        yaml.set("rules.commands", java.util.Arrays.asList("Rules"));
+        LobbyRules open = LobbyAgentConfig.from(yaml).rules();
+        assertTrue(open.chat());
+        assertTrue(open.commandAllowed("/RULES now"));
+        assertFalse(open.commandAllowed("/op me"));
+    }
 }
