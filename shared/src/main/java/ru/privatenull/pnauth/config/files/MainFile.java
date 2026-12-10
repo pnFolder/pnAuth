@@ -316,8 +316,8 @@ public class MainFile {
     }
 
     public static class Dialogs {
-        @ConfigComment("Показывать окно входа.")
-        public boolean ENABLED = true;
+        @ConfigComment("Показывать окно входа на клиентах 1.21.6 и новее. По умолчанию выключено.")
+        public boolean ENABLED = false;
 
         @ConfigComment("Если окно показать нельзя, входить командами.")
         public boolean FALLBACK_TO_COMMANDS = true;

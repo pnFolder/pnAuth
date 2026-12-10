@@ -1,6 +1,7 @@
 package ru.privatenull.pnauth.bungee.listener;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import ru.privatenull.pnauth.platform.StartupFailure;
 import net.md_5.bungee.api.chat.TextComponent;
 
@@ -12,10 +13,11 @@ import net.md_5.bungee.api.event.PlayerDisconnectEvent;
 import net.md_5.bungee.api.event.PostLoginEvent;
 import net.md_5.bungee.api.event.PreLoginEvent;
 import net.md_5.bungee.api.event.ServerConnectEvent;
-import net.md_5.bungee.api.event.ServerConnectedEvent;
+import net.md_5.bungee.api.event.ServerSwitchEvent;
 import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.api.plugin.Plugin;
 import net.md_5.bungee.event.EventHandler;
+import org.pnfolder.pnlibrary.api.network.NetworkPlayer;
 import org.pnfolder.pnlibrary.api.tasks.TaskHandle;
 import org.pnfolder.pnlibrary.api.tasks.spec.TaskSpec;
 import ru.privatenull.pnauth.api.AuthApi;
@@ -32,6 +34,7 @@ import ru.privatenull.pnauth.flow.PlayerConnection;
 import ru.privatenull.pnauth.flow.ProxyAuthFlow;
 import ru.privatenull.pnauth.flow.FirstShow;
 import ru.privatenull.pnauth.message.AuthMessages;
+import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
 import ru.privatenull.pnauth.ui.AuthUiCoordinator;
 import ru.privatenull.pnauth.ui.AuthUiMessages;
@@ -113,7 +116,6 @@ public class BungeeAuthListener implements Listener, AutoCloseable {
         ProxiedPlayer player = event.getPlayer();
         onlineIps.track(player.getUniqueId(), player.getAddress());
         flow.join(new PlayerConnection(player.getUniqueId(), player.getName(), BungeePreLoginRequest.extractIp(player.getAddress())));
-        scheduleDialog(player);
     }
 
     @EventHandler
@@ -122,20 +124,34 @@ public class BungeeAuthListener implements Listener, AutoCloseable {
     }
 
     @EventHandler
-    public void onServerConnected(ServerConnectedEvent event) {
+    public void onServerSwitch(ServerSwitchEvent event) {
+        // Не ServerConnectedEvent: тогда клиент ещё не зашёл на сервер, и первые надписи теряются.
         ProxiedPlayer player = event.getPlayer();
-        if (!flow.isAuthServer(event.getServer().getInfo().getName())) {
+        if (player.getServer() == null) {
+            return;
+        }
+        if (!flow.isAuthServer(player.getServer().getInfo().getName())) {
             deadlines.cancel(player.getUniqueId());
             scheduleDialog(player);
             return;
         }
-        FirstShow.run(() -> {
+        whenInGame(player, () -> FirstShow.run(() -> {
             // За время задержки игрок мог выйти или уже уйти с сервера входа.
             if (player.isConnected() && (player.getServer() == null || flow.isAuthServer(player.getServer().getInfo().getName()))) {
                 deadlines.start(player.getUniqueId(), player.getPendingConnection().getVersion());
                 scheduleDialog(player);
             }
-        });
+        }));
+    }
+
+    /** Ждёт, пока клиент зайдёт в игру, и ещё немного, пока он получит сам вход на сервер. */
+    private void whenInGame(ProxiedPlayer player, Runnable action) {
+        if (!player.isConnected()) {
+            return;
+        }
+        boolean ready = GameState.ready(player);
+        CompletableFuture.delayedExecutor(ready ? 500 : 100, TimeUnit.MILLISECONDS)
+            .execute(ready ? action : () -> whenInGame(player, action));
     }
 
     @EventHandler
@@ -220,19 +236,37 @@ public class BungeeAuthListener implements Listener, AutoCloseable {
                     .delay(Duration.ofMillis(50))
                     .interval(Duration.ofMillis(50))
                     .action(ctx -> {
-                        if (!player.isConnected() || auth.status(playerId) != AuthStatus.NOT_LOADED) {
+                        if (!player.isConnected()
+                            || auth.status(playerId) != AuthStatus.NOT_LOADED && GameState.ready(player)) {
                             TaskHandle handle = pendingDialogs.remove(playerId);
                             if (handle != null) {
                                 handle.cancel();
                             }
                             if (player.isConnected()) {
-                                ui.show(playerId, auth.status(playerId), player.getPendingConnection().getVersion());
+                                showAuthPrompt(player);
                             }
                         }
                     })
                     .build()
             )
         );
+    }
+
+    /** Окно входа, а если его не будет — приветствие с подсказкой в чат (как на Velocity). */
+    private void showAuthPrompt(ProxiedPlayer player) {
+        UUID playerId = player.getUniqueId();
+        AuthStatus status = auth.status(playerId);
+        int protocol = player.getPendingConnection().getVersion();
+        if (ui.show(playerId, status, protocol) || status == AuthStatus.AUTHENTICATED
+                || player.getServer() == null || !flow.isAuthServer(player.getServer().getInfo().getName())) {
+            return;
+        }
+        boolean usesDialogFlow = status == AuthStatus.UNREGISTERED || status == AuthStatus.UNAUTHENTICATED;
+        NetworkPlayer receiver = platform.getProxy().player(playerId);
+        if (receiver != null && (!usesDialogFlow || auth.shouldUseCommandFallback(playerId, protocol, true))) {
+            receiver.sendMessage(MessageComponents.deserialize(
+                messages.welcome(status, player.getName(), playerId), messages.format()));
+        }
     }
 
     @Override
