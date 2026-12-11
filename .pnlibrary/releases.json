@@ -3,6 +3,29 @@
   "product": "pnauth",
   "releases": [
     {
+      "version": "2.0.2",
+      "channel": "stable",
+      "description": "Подтверждение входа приходит в бота: и при 2FA, и когда место по IP неизвестно.",
+      "changelogUrl": "https://github.com/PnFolder/pnAuth/blob/main/.pnlibrary/changelogs/2.0.2.md",
+      "publishedAt": "2026-12-11T21:25:10Z",
+      "api": {
+        "minimum": 3,
+        "maximum": 3
+      },
+      "artifacts": [
+        {
+          "file": "pnAuth-2.0.2-universal-java17.jar",
+          "platform": "UNIVERSAL",
+          "java": {
+            "minimum": 17
+          },
+          "url": "https://github.com/PnFolder/pnAuth/releases/download/v2.0.2/pnAuth-2.0.2-universal-java17.jar",
+          "sha256": "cfeda2f2b9cb6b1924727277da5431ce805e80f5f4813a7bd10ccc01bcaf943f",
+          "size": 3770182
+        }
+      ]
+    },
+    {
       "version": "2.0.1",
       "channel": "stable",
       "description": "Исправлен запуск на Paper без прокси.",
