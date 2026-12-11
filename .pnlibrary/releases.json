@@ -3,6 +3,29 @@
   "product": "pnauth",
   "releases": [
     {
+      "version": "2.0.1",
+      "channel": "stable",
+      "description": "Исправлен запуск на Paper без прокси.",
+      "changelogUrl": "https://github.com/PnFolder/pnAuth/blob/main/.pnlibrary/changelogs/2.0.1.md",
+      "publishedAt": "2026-12-11T16:55:47Z",
+      "api": {
+        "minimum": 3,
+        "maximum": 3
+      },
+      "artifacts": [
+        {
+          "file": "pnAuth-2.0.1-universal-java17.jar",
+          "platform": "UNIVERSAL",
+          "java": {
+            "minimum": 17
+          },
+          "url": "https://github.com/PnFolder/pnAuth/releases/download/v2.0.1/pnAuth-2.0.1-universal-java17.jar",
+          "sha256": "3488924c39e3fdc896d0344901341b935644d57d25fa067183d3c512e4430930",
+          "size": 3769571
+        }
+      ]
+    },
+    {
       "version": "2.0.0",
       "channel": "stable",
       "description": "Полный ремастер pnAuth.",
