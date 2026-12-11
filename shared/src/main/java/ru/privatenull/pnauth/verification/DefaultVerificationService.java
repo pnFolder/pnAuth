@@ -81,7 +81,9 @@ public final class DefaultVerificationService implements VerificationService, Au
     private final ConcurrentHashMap<UUID, ManagedRequest> requestsByPlayer = new ConcurrentHashMap<>();
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    private volatile Set<AuthOperation> verifiedOperations = Set.of(AuthOperation.LOGIN);
+    /** Вход по паролю и вход по коду 2FA: у игрока с TOTP пароль даёт TOTP_REQUIRED, подтверждение идёт после кода. */
+    private volatile Set<AuthOperation> verifiedOperations = Collections.unmodifiableSet(
+            EnumSet.of(AuthOperation.LOGIN, AuthOperation.TOTP_VERIFY));
     private volatile boolean delegateToHub;
 
     public DefaultVerificationService(
@@ -717,7 +719,9 @@ public final class DefaultVerificationService implements VerificationService, Au
     }
 
     private static boolean isTargetPhase(AuthOperation operation, AuthPhase phase) {
-        return operation == AuthOperation.LOGIN
+        // Вход идёт в два этапа: пароль или код 2FA проверены, дальше решает подтверждение.
+        // Настройка 2FA (тоже TOTP_VERIFY, фаза REQUEST) подтверждения не требует.
+        return operation == AuthOperation.LOGIN || operation == AuthOperation.TOTP_VERIFY
                 ? phase == AuthPhase.CREDENTIAL_VERIFIED
                 : phase == AuthPhase.REQUEST;
     }

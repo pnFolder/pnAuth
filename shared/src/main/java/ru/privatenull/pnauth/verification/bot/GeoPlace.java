@@ -89,8 +89,24 @@ public final class GeoPlace {
         if (!place.isEmpty()) {
             return template.replace("{place}", place);
         }
-        return String.join("\n", java.util.Arrays.stream(template.split("\n", -1))
-            .filter(line -> !line.contains("{place}")).toList());
+        // Закрывающие теги пропавшей строки остаются: иначе цитата в Telegram не закроется и сообщение не уйдёт.
+        java.util.List<String> kept = new java.util.ArrayList<>();
+        java.util.regex.Pattern closing = java.util.regex.Pattern.compile("</[a-zA-Z]+>");
+        for (String line : template.split("\n", -1)) {
+            if (!line.contains("{place}")) {
+                kept.add(line);
+                continue;
+            }
+            StringBuilder tags = new StringBuilder();
+            java.util.regex.Matcher found = closing.matcher(line);
+            while (found.find()) {
+                tags.append(found.group());
+            }
+            if (tags.length() > 0 && !kept.isEmpty()) {
+                kept.set(kept.size() - 1, kept.get(kept.size() - 1) + tags);
+            }
+        }
+        return String.join("\n", kept);
     }
 
     static void clearCache() {

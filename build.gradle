@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'ru.privatenull'
-version = '2.0.1'
+version = '2.0.2'
 ext.pnLibraryVersion = '0.1.0-dev.14'
 
 allprojects {

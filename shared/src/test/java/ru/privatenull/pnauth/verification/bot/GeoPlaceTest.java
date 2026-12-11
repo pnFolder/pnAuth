@@ -46,6 +46,12 @@ class GeoPlaceTest {
     }
 
     @Test
+    void unknownPlaceKeepsClosingTagsOfItsLine() {
+        String template = "<blockquote>IP: <code>{ip}</code>\n📍 {place}</blockquote>\nНе вы?";
+        assertEquals("<blockquote>IP: <code>{ip}</code></blockquote>\nНе вы?", GeoPlace.applyPlace(template, ""));
+    }
+
+    @Test
     void disabledByDefaultAndCachedWhenOn() throws Exception {
         AtomicInteger calls = new AtomicInteger();
         GeoPlace.fetch = url -> {

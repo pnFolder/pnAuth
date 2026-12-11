@@ -12,6 +12,9 @@ import ru.privatenull.pnauth.event.VerificationBoundEvent;
 import ru.privatenull.pnauth.event.VerificationCompletedEvent;
 import ru.privatenull.pnauth.event.VerificationUnboundEvent;
 import ru.privatenull.pnauth.extension.AuthOperation;
+import ru.privatenull.pnauth.extension.AuthOperationContext;
+import ru.privatenull.pnauth.extension.AuthPhase;
+import ru.privatenull.pnauth.extension.AuthPolicyDecision;
 import ru.privatenull.pnauth.extension.DefaultAuthExtensionRegistry;
 import ru.privatenull.pnauth.security.totp.TotpKeyStore;
 import ru.privatenull.pnauth.security.totp.TotpService;
@@ -166,6 +169,39 @@ class VerificationServiceTest {
             assertTrue(verification.unbind(playerId).join());
             assertTrue(verification.binding(playerId).join().isEmpty());
             assertTrue(boundProviders.containsAll(List.of("unbound:telegram", "unbound:discord")), boundProviders.toString());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    /** Игрок с 2FA: пароль даёт TOTP_REQUIRED, подтверждение в боте должно прийти после кода. */
+    @Test
+    void asksBotConfirmationAfterTotpCode(@TempDir Path dir) throws Exception {
+        ScheduledExecutorService executor = Executors.newScheduledThreadPool(2);
+        try (JdbcAuthRepository repository = new JdbcAuthRepository("jdbc:sqlite:" + dir.resolve("totp.db"), "", "");
+             AuthService service = new AuthService(repository, SecurityFile.plain(),
+                     new TotpService(repository, TotpKeyStore.loadOrCreate(dir.resolve("totp.key"))),
+                     PnAuthYamlConfig.plain(), AuthEvents.authEvents(), new DefaultAuthExtensionRegistry(), executor)) {
+            DefaultVerificationService verification = (DefaultVerificationService) service.verification();
+            assertTrue(verification.verifiedOperations().contains(AuthOperation.TOTP_VERIFY));
+            UUID id = UUID.randomUUID();
+            verification.bind(id, "telegram", "tg-1", Map.of()).join();
+            verification.registerProvider(new VerificationProvider() {
+                @Override public String id() { return "telegram"; }
+                @Override public String displayName() { return "Telegram"; }
+                @Override public void verify(VerificationRequest request) { }
+                @Override public void onCodeInput(VerificationRequest request, String code) { }
+                @Override public void onClose(VerificationRequest request, VerificationEndReason reason) { }
+            });
+            AuthPolicyDecision afterCode = verification.evaluateOperation(new AuthOperationContext(
+                    AuthOperation.TOTP_VERIFY, AuthPhase.CREDENTIAL_VERIFIED, id, "Alex", "127.0.0.1", Map.of()))
+                    .toCompletableFuture().join();
+            assertTrue(afterCode instanceof AuthPolicyDecision.Challenge, "после кода 2FA нужно подтверждение в боте");
+            // Настройка 2FA (фаза REQUEST) подтверждения не просит.
+            AuthPolicyDecision setup = verification.evaluateOperation(new AuthOperationContext(
+                    AuthOperation.TOTP_VERIFY, AuthPhase.REQUEST, id, "Alex", "127.0.0.1", Map.of()))
+                    .toCompletableFuture().join();
+            assertFalse(setup instanceof AuthPolicyDecision.Challenge);
         } finally {
             executor.shutdownNow();
         }
