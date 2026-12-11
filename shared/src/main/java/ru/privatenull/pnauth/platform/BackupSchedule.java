@@ -1,6 +1,6 @@
 package ru.privatenull.pnauth.platform;
 
-import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -26,24 +26,37 @@ public final class BackupSchedule {
             return null;
         }
         long interval = Config.DATABASE.BACKUP.interval().toMillis();
-        long delay = interval;
-        try {
-            List<AuthBackupService.Backup> existing = backups.list().join();
-            long age = existing.isEmpty() ? Long.MAX_VALUE
-                : System.currentTimeMillis() - existing.get(0).createdAt().toEpochMilli();
-            delay = Math.max(60_000L, interval - age);
-        } catch (RuntimeException failure) {
-            delay = 60_000L;
-        }
-        ScheduledFuture<?> task = executor.scheduleAtFixedRate(() -> backups.create()
-            .thenCompose(backup -> backups.prune(Config.DATABASE.BACKUP.keep()).thenApply(removed -> backup))
-            .whenComplete((backup, error) -> {
-                if (error != null) {
-                    logger.warning("Автокопия базы не удалась: " + error.getMessage());
-                } else {
-                    logger.info("Автокопия базы: " + backup.name() + " (" + backup.accounts() + " акк.)");
+        int keep = Config.DATABASE.BACKUP.keep();
+        CompletableFuture<ScheduledFuture<?>> task = new CompletableFuture<>();
+        // Ждать список здесь нельзя: на Paper задачи начинаются только после первого тика, а это главный поток.
+        backups.list().whenComplete((existing, failure) -> {
+            long delay = 60_000L;
+            if (failure == null) {
+                long age = existing.isEmpty() ? Long.MAX_VALUE
+                    : System.currentTimeMillis() - existing.get(0).createdAt().toEpochMilli();
+                delay = Math.max(60_000L, interval - age);
+            }
+            synchronized (task) {
+                if (task.isCancelled() || executor.isShutdown()) {
+                    return;
                 }
-            }), delay, interval, TimeUnit.MILLISECONDS);
-        return () -> task.cancel(false);
+                task.complete(executor.scheduleAtFixedRate(() -> backups.create()
+                    .thenCompose(backup -> backups.prune(keep).thenApply(removed -> backup))
+                    .whenComplete((backup, error) -> {
+                        if (error != null) {
+                            logger.warning("Автокопия базы не удалась: " + error.getMessage());
+                        } else {
+                            logger.info("Автокопия базы: " + backup.name() + " (" + backup.accounts() + " акк.)");
+                        }
+                    }), delay, interval, TimeUnit.MILLISECONDS));
+            }
+        });
+        return () -> {
+            synchronized (task) {
+                if (!task.cancel(false)) {
+                    task.join().cancel(false);
+                }
+            }
+        };
     }
 }

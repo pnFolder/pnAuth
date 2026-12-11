@@ -2,6 +2,7 @@ package ru.privatenull.pnauth.command;
 
 import ru.privatenull.pnauth.message.Figures;
 import static ru.privatenull.pnauth.command.CommandSupport.normalize;
+import java.util.concurrent.TimeUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -77,7 +78,8 @@ final class CommandSuggestions {
             }
             String prefix = arguments.get(2);
             try {
-                return service.list().join().stream().map(AuthBackupService.Backup::name)
+                // С пределом: на главном потоке Paper задача не начнётся, пока мы ждём.
+                return service.list().completeOnTimeout(List.of(), 200, TimeUnit.MILLISECONDS).join().stream().map(AuthBackupService.Backup::name)
                     .filter(name -> name.startsWith(prefix)).limit(20).toList();
             } catch (RuntimeException failure) {
                 return List.of();

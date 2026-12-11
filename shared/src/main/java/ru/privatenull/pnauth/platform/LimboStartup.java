@@ -41,6 +41,11 @@ final class LimboStartup {
         if (wanted.isEmpty()) {
             return null;
         }
+        if (proxyAdapter == null) {
+            // Без прокси перевести игрока в Limbo нечем: он входит прямо на этом сервере.
+            logger.info("Это сервер без прокси: встроенный Limbo не нужен и не запускается.");
+            return null;
+        }
         Map<String, LimboServer> retained = retainedLimbo instanceof LimboServers group
             ? group.entries() : Map.of();
         // С какими настройками эти серверы запущены: сравниваем, чтобы при /auth reload перезапустить только изменённый.

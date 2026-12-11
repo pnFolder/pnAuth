@@ -158,6 +158,13 @@ public class PicoLimboServer implements LimboServer {
                 pool
             );
 
+            // До ожидания: если порт не откроется, stop() должен остановить уже запущенный PicoLimbo.
+            synchronized (nativeLock) {
+                nativeApi = api;
+                cancellationToken = token;
+                workerPool = pool;
+            }
+
             startupFuture.whenComplete((ignored, throwable) -> {
                 if (throwable != null) {
                     synchronized (nativeLock) {
@@ -166,12 +173,9 @@ public class PicoLimboServer implements LimboServer {
                 }
             });
 
-            waitForPortReady(new InetSocketAddress(host(), port()), 10_000L);
+            waitForPortReady(new InetSocketAddress(host(), port()), 60_000L, startupFuture);
 
             synchronized (nativeLock) {
-                nativeApi = api;
-                cancellationToken = token;
-                workerPool = pool;
                 state = LimboServerState.RUNNING;
             }
         } catch (Exception exception) {
@@ -230,13 +234,17 @@ public class PicoLimboServer implements LimboServer {
         state = LimboServerState.STOPPED;
     }
 
-    private void waitForPortReady(InetSocketAddress address, long timeoutMillis) throws IOException {
+    private void waitForPortReady(InetSocketAddress address, long timeoutMillis,
+                                  CompletableFuture<Void> process) throws IOException {
         long deadline = System.currentTimeMillis() + timeoutMillis;
         while (System.currentTimeMillis() < deadline) {
             try (Socket socket = new Socket()) {
                 socket.connect(address, 200);
                 return;
             } catch (IOException ignored) {
+                if (process.isDone()) {
+                    throw new IOException("PicoLimbo stopped before opening " + address);
+                }
                 try {
                     Thread.sleep(100);
                 } catch (InterruptedException interrupted) {
