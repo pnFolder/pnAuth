@@ -34,6 +34,7 @@ import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
 import ru.privatenull.pnauth.platform.PnAuthBootstrap;
+import ru.privatenull.pnauth.transport.packetevents.PacketEventsInventoryHider;
 import ru.privatenull.pnauth.transport.packetevents.PacketEventsPlayerDialogs;
 import ru.privatenull.pnauth.ui.AuthUiCoordinator;
 import ru.privatenull.pnauth.ui.AuthUiMessages;
@@ -80,6 +81,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
     private AuthEnvironment platform;
     private PacketEventsPlayerDialogs dialogs;
     private PaperAccessListener accessListener;
+    private PacketEventsInventoryHider inventoryHider;
     private AuthDeadlines deadlines;
     private AuthUiCoordinator uiCoordinator;
     private AutoCloseable commandRegistration;
@@ -223,6 +225,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
                 });
             ui.mapView(new PacketEventsCaptchaMap(
                 uniqueId -> plugin.getServer().getPlayer(uniqueId), false, log()));
+            this.inventoryHider = Config.PAPER.BLOCK.HIDE_INVENTORY ? new PacketEventsInventoryHider(boot.authService, log()) : null;
             ui.connection(
                 uniqueId -> {
                     Player player = plugin.getServer().getPlayer(uniqueId);
@@ -258,6 +261,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
             HandlerList.unregisterAll(accessListener);
         }
         originalLocations.clear();
+        if (inventoryHider != null) { inventoryHider.close(); inventoryHider = null; }
         if (deadlines != null) {
             deadlines.close();
             deadlines = null;
@@ -556,6 +560,7 @@ public class PnAuthPaperRuntime implements PnAuthHandle, Listener {
         if (player == null) {
             return;
         }
+        if (inventoryHider != null) { schedule(player, player::updateInventory); }
         Location target = switch (after.destination()) {
             case ORIGINAL -> originalLocations.remove(playerId);
             case SPAWN -> {

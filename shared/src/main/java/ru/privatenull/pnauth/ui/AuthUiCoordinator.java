@@ -28,6 +28,8 @@ import ru.privatenull.pnauth.display.model.TitleOptions;
 import ru.privatenull.pnauth.message.AuthMessages;
 import ru.privatenull.pnauth.message.render.MessageComponents;
 import ru.privatenull.pnauth.platform.AuthEnvironment;
+import org.pnfolder.pnlibrary.api.events.listener.EventSubscription;
+import ru.privatenull.pnauth.event.UserAuthenticatedEvent;
 import ru.privatenull.pnauth.platform.CaptchaMapView;
 import ru.privatenull.pnauth.security.CaptchaGuard;
 import ru.privatenull.pnauth.security.ClickCaptchaService;
@@ -88,6 +90,7 @@ public class AuthUiCoordinator implements AutoCloseable {
     private volatile Function<UUID, String> addresses = id -> null;
     private volatile BiConsumer<UUID, Component> disconnect;
     private final AutoCloseable actionRegistration;
+    private final EventSubscription authenticatedSubscription;
 
     public AuthUiCoordinator(
         AuthApi auth,
@@ -109,6 +112,7 @@ public class AuthUiCoordinator implements AutoCloseable {
         this.renderer = renderer;
         this.logger = platform.getModule().getLogger().with("component", "auth-ui");
         this.captcha = new ClickCaptchaService(files.methods.CAPTCHA);
+        this.authenticatedSubscription = platform.events().subscribe(UserAuthenticatedEvent.class, e -> dropCaptcha(e.uniqueId()));
         this.guard = new CaptchaGuard(files.methods.CAPTCHA.PROTECTION, Clock.systemUTC());
         if (auth instanceof AuthService service) {
             guard.share(service.limits());
@@ -181,10 +185,8 @@ public class AuthUiCoordinator implements AutoCloseable {
     public void mapView(CaptchaMapView view) { this.mapView = view; }
 
     /** Откуда брать IP игрока и как его отключать: нужно для блокировки за подбор капчи. */
-    public void connection(Function<UUID, String> addresses,
-                           BiConsumer<UUID, Component> disconnect) {
-        this.addresses = addresses;
-        this.disconnect = disconnect;
+    public void connection(Function<UUID, String> addresses, BiConsumer<UUID, Component> disconnect) {
+        this.addresses = addresses; this.disconnect = disconnect;
     }
 
     /** Перехватчик чата, который нужно снять вместе с координатором. */
@@ -531,6 +533,7 @@ public class AuthUiCoordinator implements AutoCloseable {
         sessions.clear();
         captcha.clearAll();
         protocols.clear();
+        authenticatedSubscription.close();
         try {
             commandRegistration.close();
             answerRegistration.close();
@@ -796,7 +799,7 @@ public class AuthUiCoordinator implements AutoCloseable {
         // Лимбо может прислать свой инвентарь уже после нас, поэтому показываем ещё раз.
         schedule(player, files.methods.CAPTCHA.MAP_REFRESH, null, () -> {
             // Только если задание не сменилось: иначе вернулась бы старая картинка.
-            if (holdingMap.contains(playerId) && captcha.pending(playerId) && shownMaps.get(playerId) == challenge.image()) {
+            if (holdingMap.contains(playerId) && !auth.isAuthenticated(playerId) && captcha.pending(playerId) && shownMaps.get(playerId) == challenge.image()) {
                 view.show(playerId, challenge.image());
             }
         });
@@ -830,6 +833,9 @@ public class AuthUiCoordinator implements AutoCloseable {
     }
 
     private boolean notice(String way) { return files.methods.CAPTCHA.NOTICE.contains(way); }
+
+    /** Вошёл без ответа (сессия, премиум): капча и карта в инвентаре не нужны. */
+    private void dropCaptcha(UUID id) { captcha.clear(id); captchaVisitors.remove(id); shownMaps.remove(id); hideMap(id); messages.steps().pause(id, false); }
 
     private void hideMap(UUID playerId) {
         CaptchaMapView view = mapView;

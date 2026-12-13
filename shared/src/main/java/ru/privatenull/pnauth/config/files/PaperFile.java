@@ -112,5 +112,8 @@ public class PaperFile {
 
         @ConfigComment("Открывать и менять инвентарь.")
         public boolean INVENTORY = true;
+
+        @ConfigComment("Прятать предметы в инвентаре до входа. После входа они появятся. Нужен PacketEvents.")
+        public boolean HIDE_INVENTORY = true;
     }
 }

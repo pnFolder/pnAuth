@@ -232,15 +232,21 @@ public final class TelegramBot extends ChatBot implements ChannelGate {
                 return;
             }
             warned = false;
-            for (JsonNode update : updates) {
-                offset = update.path("update_id").asLong() + 1;
-                try {
-                    handle(update);
-                } catch (RuntimeException failure) {
-                    logger.warning("Telegram: не удалось обработать сообщение: " + cause(failure));
+            try {
+                if (updates != null) {
+                    for (JsonNode update : updates) {
+                        offset = update.path("update_id").asLong() + 1;
+                        try {
+                            handle(update);
+                        } catch (RuntimeException failure) {
+                            logger.warning("Telegram: не удалось обработать сообщение: " + cause(failure));
+                        }
+                    }
                 }
+            } finally {
+                // Опрос не должен умирать: иначе кнопки в боте зависают, хотя сообщения уходят.
+                poll();
             }
-            poll();
         });
     }
 
