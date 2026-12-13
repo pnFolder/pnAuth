@@ -3,6 +3,29 @@
   "product": "pnauth",
   "releases": [
     {
+      "version": "2.0.4",
+      "channel": "stable",
+      "description": "Вход по сессии без капчи и надписи на экране.",
+      "changelogUrl": "https://github.com/PnFolder/pnAuth/blob/main/.pnlibrary/changelogs/2.0.4.md",
+      "publishedAt": "2026-12-13T15:43:10Z",
+      "api": {
+        "minimum": 3,
+        "maximum": 3
+      },
+      "artifacts": [
+        {
+          "file": "pnAuth-2.0.4-universal-java17.jar",
+          "platform": "UNIVERSAL",
+          "java": {
+            "minimum": 17
+          },
+          "url": "https://github.com/PnFolder/pnAuth/releases/download/v2.0.4/pnAuth-2.0.4-universal-java17.jar",
+          "sha256": "ae0983d1f77ac0f8596b369444375c9c03f76bff9475b1049ecfcd2ad63eb60c",
+          "size": 3775193
+        }
+      ]
+    },
+    {
       "version": "2.0.3",
       "channel": "stable",
       "description": "Капча с сессиями, кнопки Telegram и скрытый инвентарь до входа.",
