@@ -41,11 +41,16 @@ record SqlSource(String url, String user, String password) implements ScoutSourc
 
     @Override
     public void each(String table, Consumer<Map<String, String>> row) throws SQLException {
-        try (Connection connection = open(); Statement statement = connection.createStatement();
-             ResultSet result = statement.executeQuery("SELECT * FROM " + names(connection).get(table))) {
-            List<String> columns = columns(result);
-            while (result.next()) {
-                row.accept(row(result, columns));
+        try (Connection connection = open(); Statement statement = connection.createStatement()) {
+            String queryName = names(connection).get(table);
+            if (queryName == null) {
+                throw new SQLException("Таблица не найдена: " + table);
+            }
+            try (ResultSet result = statement.executeQuery("SELECT * FROM " + queryName)) {
+                List<String> columns = columns(result);
+                while (result.next()) {
+                    row.accept(row(result, columns));
+                }
             }
         }
     }
