@@ -3,6 +3,29 @@
   "product": "pnauth",
   "releases": [
     {
+      "version": "2.0.3",
+      "channel": "stable",
+      "description": "Капча с сессиями, кнопки Telegram и скрытый инвентарь до входа.",
+      "changelogUrl": "https://github.com/PnFolder/pnAuth/blob/main/.pnlibrary/changelogs/2.0.3.md",
+      "publishedAt": "2026-12-13T13:17:52Z",
+      "api": {
+        "minimum": 3,
+        "maximum": 3
+      },
+      "artifacts": [
+        {
+          "file": "pnAuth-2.0.3-universal-java17.jar",
+          "platform": "UNIVERSAL",
+          "java": {
+            "minimum": 17
+          },
+          "url": "https://github.com/PnFolder/pnAuth/releases/download/v2.0.3/pnAuth-2.0.3-universal-java17.jar",
+          "sha256": "dee2fee8e5f344fafdc04cd700d1015f62bb909e8cc9823a1f90cc991f211464",
+          "size": 3774749
+        }
+      ]
+    },
+    {
       "version": "2.0.2",
       "channel": "stable",
       "description": "Подтверждение входа приходит в бота: и при 2FA, и когда место по IP неизвестно.",
