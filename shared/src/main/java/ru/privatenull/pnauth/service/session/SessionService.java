@@ -89,6 +89,8 @@ public class SessionService {
         });
         state.rejoin.joined(uniqueId, username, ip);
         String normalizedUsername = Credentials.normalizeUsername(username);
+        // Пока проверяется клиент, ответ не отдаётся: иначе игроку на мгновение покажется капча и надпись входа.
+        CompletableFuture<Boolean> checked = new CompletableFuture<>();
         return state.async(() -> {
             AuthRecord record = loadRecord(uniqueId, username, normalizedUsername);
             boolean trusted = record != null && record.premium() && state.files.methods.PREMIUM.ENABLED
@@ -133,13 +135,16 @@ public class SessionService {
             if (install(uniqueId, generation, new Session(generation, record, status, ip), username, cause)) {
                 if (checkClient) {
                     awaitClient(uniqueId, generation, state.clock.millis()
-                        + state.files.methods.SESSION.CLIENT.WAIT.toMillis());
+                        + state.files.methods.SESSION.CLIENT.WAIT.toMillis(), checked);
+                } else {
+                    checked.complete(false);
                 }
                 return status;
             } else {
+                checked.complete(false);
                 return AuthStatus.NOT_LOADED;
             }
-        });
+        }).thenCompose(status -> checked.thenApply(waited -> waited ? status(uniqueId) : status));
     }
 
     public void onQuit(UUID uniqueId) {
@@ -230,11 +235,12 @@ public class SessionService {
         });
     }
 
-    private void awaitClient(UUID uniqueId, long generation, long deadline) {
+    private void awaitClient(UUID uniqueId, long generation, long deadline, CompletableFuture<Boolean> done) {
         CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> {
             Session session = state.sessions.get(uniqueId);
             if (state.closed.get() || session == null || session.generation() != generation
                 || session.status() != AuthStatus.UNAUTHENTICATED || session.record() == null) {
+                done.complete(true);
                 return;
             }
             try {
@@ -242,7 +248,9 @@ public class SessionService {
                 Map<String, String> current = source != null ? source.apply(uniqueId) : null;
                 if (current == null) {
                     if (source != null && state.clock.millis() < deadline) {
-                        awaitClient(uniqueId, generation, deadline);
+                        awaitClient(uniqueId, generation, deadline, done);
+                    } else {
+                        done.complete(true);
                     }
                     return;
                 }
@@ -250,6 +258,7 @@ public class SessionService {
             } catch (RuntimeException error) {
                 System.getLogger("pnAuth").log(System.Logger.Level.WARNING, "Не удалось проверить клиент игрока", error);
             }
+            done.complete(true);
         });
     }
 
