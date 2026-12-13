@@ -19,6 +19,11 @@ public final class PnAuthHub {
     }
 
     public static void main(String[] args) throws Exception {
+        // Встроенный HTTP-сервер JDK по умолчанию не обрывает медленные соединения: без этого несколько
+        // «висящих» клиентов (slowloris) занимают все потоки. Свойства читаются при создании сервера.
+        System.getProperties().putIfAbsent("sun.net.httpserver.maxReqTime", "30");
+        System.getProperties().putIfAbsent("sun.net.httpserver.maxRspTime", "120");
+        System.getProperties().putIfAbsent("sun.net.httpserver.idleInterval", "30");
         Path dataFolder = Path.of(args.length > 0 ? args[0] : ".").toAbsolutePath().normalize();
         HubConfig.Runtime config = HubConfig.loadRuntime(dataFolder.resolve("hub.yml"));
         JdbcAuthRepository repository = new JdbcAuthRepository(
