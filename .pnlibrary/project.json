@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "name": "pnAuth",
+  "platforms": {
+    "hangar": {
+      "slug": "pnAuth",
+      "platform_versions": "1.21.x"
+    }
+  }
+}
