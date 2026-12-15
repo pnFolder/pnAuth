@@ -5,6 +5,11 @@
     "hangar": {
       "slug": "pnAuth",
       "platform_versions": "1.21.x"
+    },
+    "modrinth": {
+      "project_id": "GCPkBAwj",
+      "game_versions": "1.21.x",
+      "loaders": "paper,spigot,bukkit"
     }
   }
 }
