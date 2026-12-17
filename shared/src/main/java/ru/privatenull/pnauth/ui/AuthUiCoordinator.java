@@ -540,9 +540,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             if (chatCapture != null) {
                 chatCapture.close();
             }
-            if (mapView != null) {
-                mapView.close();
-            }
+            if (mapView != null) { mapView.close(); }
             if (actionRegistration != null) {
                 actionRegistration.close();
             }
