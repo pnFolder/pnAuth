@@ -3,6 +3,29 @@
   "product": "pnauth",
   "releases": [
     {
+      "version": "2.0.5",
+      "channel": "stable",
+      "description": "Карту с капчей больше нельзя выбросить.",
+      "changelogUrl": "https://github.com/PnFolder/pnAuth/blob/main/.pnlibrary/changelogs/2.0.5.md",
+      "publishedAt": "2026-12-17T18:41:34Z",
+      "api": {
+        "minimum": 3,
+        "maximum": 3
+      },
+      "artifacts": [
+        {
+          "file": "pnAuth-2.0.5-universal-java17.jar",
+          "platform": "UNIVERSAL",
+          "java": {
+            "minimum": 17
+          },
+          "url": "https://github.com/PnFolder/pnAuth/releases/download/v2.0.5/pnAuth-2.0.5-universal-java17.jar",
+          "sha256": "39419d807ba5590495c839380fa31376ba79635a3115751af13272650465258f",
+          "size": 3779414
+        }
+      ]
+    },
+    {
       "version": "2.0.4",
       "channel": "stable",
       "description": "Вход по сессии без капчи и надписи на экране.",
