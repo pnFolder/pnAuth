@@ -514,7 +514,7 @@ public class AuthUiCoordinator implements AutoCloseable {
             guard.reroll(visitor[0], visitor[1]);
         }
         captcha.clear(playerId);
-        holdingMap.remove(playerId);
+        hideMap(playerId);
         shownMaps.remove(playerId);
         protocols.remove(playerId);
         clear(playerId);
@@ -539,6 +539,9 @@ public class AuthUiCoordinator implements AutoCloseable {
             answerRegistration.close();
             if (chatCapture != null) {
                 chatCapture.close();
+            }
+            if (mapView != null) {
+                mapView.close();
             }
             if (actionRegistration != null) {
                 actionRegistration.close();
